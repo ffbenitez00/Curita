@@ -8,8 +8,10 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
+    "lint:staged": "eslint --fix --no-warn-ignored",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "format:staged": "prettier --write",
     "preview": "vite preview"
   },
   "dependencies": {
