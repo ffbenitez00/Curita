@@ -1,19 +1,45 @@
+import { useMutation } from '@tanstack/react-query';
 import { Button, Card } from '@heroui/react';
 
+import { CodeBlock } from '@/components/CodeBlock';
+import { ping } from '@/lib/api';
+
 function Home() {
+  const { data, error, isPending, mutate } = useMutation({ mutationFn: ping });
+
+  const response = JSON.stringify(
+    error ? { error: error.message } : (data?.body ?? {}),
+    null,
+    2,
+  );
+
+  const label = data ? `GET /api/ping · ${data.status} OK` : 'GET /api/ping';
+
   return (
     <main className="flex min-h-screen items-center justify-center p-6">
-      <Card className="w-full max-w-sm">
+      <Card className="w-full max-w-md">
         <Card.Header>
           <Card.Title>Curita</Card.Title>
           <Card.Description>
             React + Vite + HeroUI + Tailwind CSS v4
           </Card.Description>
         </Card.Header>
-        <Card.Content>
-          <Button variant="primary" className="w-full">
-            My Button
+        <Card.Content className="space-y-4">
+          <Button
+            variant="primary"
+            className="w-full"
+            isDisabled={isPending}
+            onPress={() => mutate()}
+          >
+            {isPending ? 'Consultando…' : 'Consultar /ping'}
           </Button>
+          <CodeBlock>
+            <CodeBlock.Header>
+              <span>{label}</span>
+              <CodeBlock.CopyButton code={response} />
+            </CodeBlock.Header>
+            <CodeBlock.Code code={response} language="json" />
+          </CodeBlock>
         </Card.Content>
       </Card>
     </main>
