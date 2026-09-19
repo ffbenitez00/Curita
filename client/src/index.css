@@ -1,2 +1,34 @@
 @import 'tailwindcss';
 @import '@heroui/styles';
+
+@theme {
+  --color-pale-grey: #fafafa;
+  --color-darkest-primary: #072125;
+  --color-primary-dark: #20484f;
+  --color-primary-light: #b8e4da;
+  --color-primary-lighter: #dcf2ed;
+  --color-pure-white: #ffffff;
+  --color-border-hover: color-mix(in srgb, #20484f 20%, transparent);
+}
+
+:root {
+  --background: #fafafa;
+  --foreground: #072125;
+
+  --surface: #ffffff;
+  --overlay: #ffffff;
+  --field-background: #ffffff;
+
+  --accent: #20484f;
+  --accent-foreground: #ffffff;
+  --accent-soft: #b8e4da;
+  --accent-soft-foreground: #20484f;
+
+  --default: #dcf2ed;
+  --default-foreground: #20484f;
+
+  --border: color-mix(in srgb, #20484f 10%, transparent);
+  --field-border: color-mix(in srgb, #20484f 10%, transparent);
+  --field-border-hover: color-mix(in srgb, #20484f 20%, transparent);
+  --field-border-focus: #20484f;
+}
