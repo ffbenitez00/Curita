@@ -8,7 +8,7 @@ Monorepo de la aplicación Curita. Contiene el frontend web, la API y (a futuro)
 | -------- | ---------------------------------------------------------------- |
 | `client` | React 19, Vite 8, TypeScript, Tailwind CSS v4, HeroUI, Storybook |
 | `server` | Node.js, Express 5, TypeScript, PostgreSQL                       |
-| `native` | _Pendiente_                                                      |
+| `native` | Expo SDK 57, React Native, HeroUI Native, Uniwind, TanStack Query |
 
 ## Estructura
 
@@ -16,7 +16,7 @@ Monorepo de la aplicación Curita. Contiene el frontend web, la API y (a futuro)
 curita/
 ├── client/              # Frontend (React + Vite + Storybook)
 ├── server/              # API (Express + TypeScript + Postgres)
-├── native/              # App nativa (pendiente)
+├── native/              # App nativa Android (Expo + React Native)
 ├── docker-compose.yml   # Stack completo (db + server + client)
 └── .env.example         # Variables para Docker Compose
 ```
@@ -73,7 +73,21 @@ cd client
 npm run storybook   # http://localhost:6006
 ```
 
-### 5. Tests y lint
+### 5. App nativa (Android)
+
+Requiere el `server` corriendo. Necesitás un emulador Android o la app Expo Go.
+
+```bash
+cd native
+cp .env.example .env
+npm install
+npm run android
+```
+
+En el emulador, la app apunta a la API vía `EXPO_PUBLIC_API_URL=http://10.0.2.2:3000`
+(`10.0.2.2` es el `localhost` de la máquina host vista desde el emulador).
+
+### 6. Tests y lint
 
 ```bash
 cd server
@@ -83,6 +97,10 @@ npm run typecheck
 
 cd ../client
 npm run lint
+
+cd ../native
+npm run lint
+npm run typecheck
 ```
 
 ## Opción B — Empaquetado con Docker
