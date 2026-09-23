@@ -1,0 +1,32 @@
+import { pgTable, primaryKey, timestamp, uuid } from 'drizzle-orm/pg-core';
+
+import { hospital } from './hospital.js';
+import { rol } from './rol.js';
+import { usuario } from './usuario.js';
+
+export const usuarioRol = pgTable(
+  'usuario_rol',
+  {
+    idUsuario: uuid('id_usuario')
+      .notNull()
+      .references(() => usuario.id, { onDelete: 'cascade' }),
+    idRol: uuid('id_rol')
+      .notNull()
+      .references(() => rol.id, { onDelete: 'cascade' }),
+    idHospital: uuid('id_hospital')
+      .notNull()
+      .references(() => hospital.id, { onDelete: 'cascade' }),
+    fechaBaja: timestamp('fecha_baja', { withTimezone: true }),
+    fechaAlta: timestamp('fecha_alta', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    fechaActualizacion: timestamp('fecha_actualizacion', {
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.idUsuario, table.idRol, table.idHospital] }),
+  ],
+);

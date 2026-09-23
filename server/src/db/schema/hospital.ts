@@ -1,0 +1,32 @@
+import { sql } from 'drizzle-orm';
+import {
+  pgTable,
+  timestamp,
+  uniqueIndex,
+  uuid,
+  varchar,
+} from 'drizzle-orm/pg-core';
+
+export const hospital = pgTable(
+  'hospital',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    nombre: varchar('nombre', { length: 100 }).notNull().unique(),
+    cuit: varchar('cuit', { length: 13 }).notNull().unique(),
+    telefono: varchar('telefono', { length: 20 }),
+    email: varchar('email', { length: 255 }),
+    direccion: varchar('direccion', { length: 255 }),
+    ciudad: varchar('ciudad', { length: 100 }),
+    provincia: varchar('provincia', { length: 100 }),
+    fechaBaja: timestamp('fecha_baja', { withTimezone: true }),
+    fechaAlta: timestamp('fecha_alta', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    fechaActualizacion: timestamp('fecha_actualizacion', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('hospital_email_lower_idx').on(sql`lower(${table.email})`),
+  ],
+);
