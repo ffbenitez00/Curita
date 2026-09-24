@@ -1,13 +1,13 @@
 import type { AccessData, FieldErrors, PersonalData } from '@/types/auth';
 
-const SOLO_LETRAS = /^[\p{L} ]+$/u;
-const SOLO_DIGITOS = /^\d+$/;
-const TELEFONO = /^[\d\s+()-]+$/;
-const FORMATO_FECHA = /^\d{4}-\d{2}-\d{2}$/;
-const FORMATO_EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const LETTERS_ONLY = /^[\p{L} ]+$/u;
+const DIGITS_ONLY = /^\d+$/;
+const PHONE_PATTERN = /^[\d\s+()-]+$/;
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
-function esFechaNacimientoValida(value: string): boolean {
-  if (!FORMATO_FECHA.test(value)) {
+function isValidBirthDate(value: string): boolean {
+  if (!DATE_PATTERN.test(value)) {
     return false;
   }
   const date = new Date(`${value}T00:00:00Z`);
@@ -29,7 +29,7 @@ export function validatePersonalData(
     errors.nombre = 'Ingresá tu nombre.';
   } else if (values.nombre.trim().length > 100) {
     errors.nombre = 'Máximo 100 caracteres.';
-  } else if (!SOLO_LETRAS.test(values.nombre.trim())) {
+  } else if (!LETTERS_ONLY.test(values.nombre.trim())) {
     errors.nombre = 'El nombre solo puede contener letras y espacios.';
   }
 
@@ -37,11 +37,11 @@ export function validatePersonalData(
     errors.apellido = 'Ingresá tu apellido.';
   } else if (values.apellido.trim().length > 100) {
     errors.apellido = 'Máximo 100 caracteres.';
-  } else if (!SOLO_LETRAS.test(values.apellido.trim())) {
+  } else if (!LETTERS_ONLY.test(values.apellido.trim())) {
     errors.apellido = 'El apellido solo puede contener letras y espacios.';
   }
 
-  if (!SOLO_DIGITOS.test(values.numeroDocumento.trim())) {
+  if (!DIGITS_ONLY.test(values.numeroDocumento.trim())) {
     errors.numeroDocumento =
       'El número de documento debe contener solo dígitos.';
   } else if (!Number.isSafeInteger(Number(values.numeroDocumento))) {
@@ -50,7 +50,7 @@ export function validatePersonalData(
 
   if (!values.fechaNacimiento.trim()) {
     errors.fechaNacimiento = 'Ingresá tu fecha de nacimiento.';
-  } else if (!esFechaNacimientoValida(values.fechaNacimiento.trim())) {
+  } else if (!isValidBirthDate(values.fechaNacimiento.trim())) {
     errors.fechaNacimiento = 'Ingresá una fecha válida (no puede ser futura).';
   }
 
@@ -62,7 +62,7 @@ export function validatePersonalData(
     errors.telefono = 'Ingresá tu teléfono.';
   } else if (values.telefono.trim().length > 20) {
     errors.telefono = 'Máximo 20 caracteres.';
-  } else if (!TELEFONO.test(values.telefono.trim())) {
+  } else if (!PHONE_PATTERN.test(values.telefono.trim())) {
     errors.telefono = 'El teléfono contiene caracteres inválidos.';
   }
 
@@ -85,7 +85,7 @@ export function validateAccessData(
     errors.email = 'Ingresá tu correo electrónico.';
   } else if (email.length > 255) {
     errors.email = 'Máximo 255 caracteres.';
-  } else if (!FORMATO_EMAIL.test(email)) {
+  } else if (!EMAIL_PATTERN.test(email)) {
     errors.email = 'Ingresá un correo válido.';
   }
 

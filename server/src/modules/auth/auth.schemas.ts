@@ -1,12 +1,12 @@
 import { z } from 'zod';
 
-const SOLO_LETRAS = /^[\p{L} ]+$/u;
-const SOLO_DIGITOS = /^\d+$/;
-const TELEFONO = /^[\d\s+()-]+$/;
-const FORMATO_FECHA = /^\d{4}-\d{2}-\d{2}$/;
+const LETTERS_ONLY = /^[\p{L} ]+$/u;
+const DIGITS_ONLY = /^\d+$/;
+const PHONE_PATTERN = /^[\d\s+()-]+$/;
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-function esFechaNacimientoValida(value: string): boolean {
-  if (!FORMATO_FECHA.test(value)) {
+function isValidBirthDate(value: string): boolean {
+  if (!DATE_PATTERN.test(value)) {
     return false;
   }
   const date = new Date(`${value}T00:00:00Z`);
@@ -26,7 +26,7 @@ export const signUpSchema = z
       .trim()
       .min(1, { message: 'Ingresá tu nombre.' })
       .max(100, { message: 'Máximo 100 caracteres.' })
-      .regex(SOLO_LETRAS, {
+      .regex(LETTERS_ONLY, {
         message: 'El nombre solo puede contener letras y espacios.',
       }),
     apellido: z
@@ -34,20 +34,20 @@ export const signUpSchema = z
       .trim()
       .min(1, { message: 'Ingresá tu apellido.' })
       .max(100, { message: 'Máximo 100 caracteres.' })
-      .regex(SOLO_LETRAS, {
+      .regex(LETTERS_ONLY, {
         message: 'El apellido solo puede contener letras y espacios.',
       }),
     numeroDocumento: z
       .string()
       .trim()
-      .regex(SOLO_DIGITOS, {
+      .regex(DIGITS_ONLY, {
         message: 'El número de documento debe contener solo dígitos.',
       })
       .transform((value) => Number(value))
       .refine((value) => Number.isSafeInteger(value) && value > 0, {
         message: 'El número de documento no es válido.',
       }),
-    fechaNacimiento: z.string().trim().refine(esFechaNacimientoValida, {
+    fechaNacimiento: z.string().trim().refine(isValidBirthDate, {
       message: 'Ingresá una fecha válida (no puede ser futura).',
     }),
     sexo: z.enum(['Masculino', 'Femenino', 'Otro'], {
@@ -58,7 +58,7 @@ export const signUpSchema = z
       .trim()
       .min(1, { message: 'Ingresá tu teléfono.' })
       .max(20, { message: 'Máximo 20 caracteres.' })
-      .regex(TELEFONO, {
+      .regex(PHONE_PATTERN, {
         message: 'El teléfono contiene caracteres inválidos.',
       }),
     domicilio: z
