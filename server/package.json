@@ -21,6 +21,7 @@
     "format:staged": "prettier --write"
   },
   "dependencies": {
+    "argon2": "^0.45.1",
     "cors": "^2.8.6",
     "dotenv": "^18.0.1",
     "drizzle-orm": "^0.45.3",
