@@ -5,10 +5,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { AppError } from '../src/lib/http-error.js';
 
+function nombreValido(generate: () => string): string {
+  const value = generate()
+    .replace(/[^\p{L} ]/gu, '')
+    .trim();
+  return value.length > 0 ? value : 'Ana';
+}
+
 function buildPayload() {
   return {
-    nombre: faker.person.firstName(),
-    apellido: faker.person.lastName(),
+    nombre: nombreValido(() => faker.person.firstName()),
+    apellido: nombreValido(() => faker.person.lastName()),
     numeroDocumento: faker.string.numeric(8),
     fechaNacimiento: '1990-05-14',
     sexo: 'Femenino',
