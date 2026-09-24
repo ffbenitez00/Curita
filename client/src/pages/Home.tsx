@@ -1,10 +1,12 @@
 import { useMutation } from '@tanstack/react-query';
 import { Button, Card } from '@heroui/react';
+import { useNavigate } from 'react-router';
 
 import { CodeBlock } from '@/components/CodeBlock';
 import { ping } from '@/lib/api';
 
 function Home() {
+  const navigate = useNavigate();
   const { data, error, isPending, mutate } = useMutation({ mutationFn: ping });
 
   const response = JSON.stringify(
@@ -40,6 +42,13 @@ function Home() {
             </CodeBlock.Header>
             <CodeBlock.Code code={response} language="json" />
           </CodeBlock>
+          <Button
+            variant="ghost"
+            className="w-full"
+            onPress={() => navigate('/auth/sign-up')}
+          >
+            Crear una cuenta
+          </Button>
         </Card.Content>
       </Card>
     </main>
