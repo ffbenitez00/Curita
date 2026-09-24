@@ -49,6 +49,33 @@ describe('POST /auth/sign-up', () => {
     expect(signUp).toHaveBeenCalledOnce();
   });
 
+  it('pasa al service los datos saneados por el middleware', async () => {
+    const signUp = vi.fn().mockResolvedValue({
+      id: 'usuario-1',
+      personaId: 'persona-1',
+      nombre: 'Ana',
+      apellido: 'Pérez',
+      numeroDocumento: 30123456,
+      email: 'ana@example.com',
+    });
+    const app = createApp({ authService: { signUp } });
+
+    await request(app)
+      .post('/auth/sign-up')
+      .send({
+        ...buildPayload(),
+        numeroDocumento: '30123456',
+        email: '  ANA@Example.COM  ',
+      });
+
+    expect(signUp).toHaveBeenCalledWith(
+      expect.objectContaining({
+        numeroDocumento: 30123456,
+        email: 'ana@example.com',
+      }),
+    );
+  });
+
   it('responde 400 con el detalle por campo cuando el body es inválido', async () => {
     const app = createApp({ authService: { signUp: vi.fn() } });
 
