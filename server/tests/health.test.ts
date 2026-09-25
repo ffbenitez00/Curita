@@ -5,7 +5,11 @@ import { app } from '../src/app.js';
 
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
 
-vi.mock('../src/db.js', () => ({ pool: { query } }));
+vi.mock('../src/db.js', () => ({
+  pool: { query },
+  db: {},
+  withTransaction: vi.fn(),
+}));
 
 describe('GET /health', () => {
   afterEach(() => {

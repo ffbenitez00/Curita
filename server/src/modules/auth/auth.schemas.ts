@@ -1,0 +1,113 @@
+import { z } from 'zod';
+
+const LETTERS_ONLY = /^[\p{L} ]+$/u;
+const DIGITS_ONLY = /^\d+$/;
+const PHONE_PATTERN = /^[\d\s+()-]+$/;
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+function isValidBirthDate(value: string): boolean {
+  if (!DATE_PATTERN.test(value)) {
+    return false;
+  }
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) {
+    return false;
+  }
+  if (date.toISOString().slice(0, 10) !== value) {
+    return false;
+  }
+  return date.getTime() <= Date.now();
+}
+
+export const numeroDocumentoSchema = z
+  .string({ message: 'Ingresá tu número de documento.' })
+  .trim()
+  .regex(DIGITS_ONLY, {
+    message: 'El número de documento debe contener solo dígitos.',
+  })
+  .transform((value) => Number(value))
+  .refine((value) => Number.isSafeInteger(value) && value > 0, {
+    message: 'El número de documento no es válido.',
+  });
+
+export const emailSchema = z
+  .string({ message: 'Ingresá tu correo electrónico.' })
+  .trim()
+  .toLowerCase()
+  .min(1, { message: 'Ingresá tu correo electrónico.' })
+  .max(255, { message: 'Máximo 255 caracteres.' })
+  .pipe(z.email({ message: 'Ingresá un correo válido.' }));
+
+export const signUpSchema = z
+  .object({
+    nombre: z
+      .string({ message: 'Ingresá tu nombre.' })
+      .trim()
+      .min(1, { message: 'Ingresá tu nombre.' })
+      .max(100, { message: 'Máximo 100 caracteres.' })
+      .regex(LETTERS_ONLY, {
+        message: 'El nombre solo puede contener letras y espacios.',
+      }),
+    apellido: z
+      .string({ message: 'Ingresá tu apellido.' })
+      .trim()
+      .min(1, { message: 'Ingresá tu apellido.' })
+      .max(100, { message: 'Máximo 100 caracteres.' })
+      .regex(LETTERS_ONLY, {
+        message: 'El apellido solo puede contener letras y espacios.',
+      }),
+    numeroDocumento: numeroDocumentoSchema,
+    fechaNacimiento: z
+      .string({ message: 'Ingresá tu fecha de nacimiento.' })
+      .trim()
+      .refine(isValidBirthDate, {
+        message: 'Ingresá una fecha válida (no puede ser futura).',
+      }),
+    sexo: z.enum(['Masculino', 'Femenino', 'Otro'], {
+      message: 'Seleccioná una opción.',
+    }),
+    telefono: z
+      .string({ message: 'Ingresá tu teléfono.' })
+      .trim()
+      .min(1, { message: 'Ingresá tu teléfono.' })
+      .max(20, { message: 'Máximo 20 caracteres.' })
+      .regex(PHONE_PATTERN, {
+        message: 'El teléfono contiene caracteres inválidos.',
+      }),
+    domicilio: z
+      .string({ message: 'Ingresá tu domicilio.' })
+      .trim()
+      .min(1, { message: 'Ingresá tu domicilio.' })
+      .max(255, { message: 'Máximo 255 caracteres.' }),
+    email: emailSchema,
+    password: z
+      .string({ message: 'Ingresá una contraseña.' })
+      .min(8, { message: 'La contraseña debe tener al menos 8 caracteres.' })
+      .max(128, {
+        message: 'La contraseña no puede superar los 128 caracteres.',
+      }),
+    passwordConfirmation: z
+      .string({ message: 'Confirmá tu contraseña.' })
+      .min(1, { message: 'Confirmá tu contraseña.' }),
+  })
+  .refine((data) => data.password === data.passwordConfirmation, {
+    message: 'Las contraseñas no coinciden.',
+    path: ['passwordConfirmation'],
+  });
+
+export type SignUpInput = z.infer<typeof signUpSchema>;
+
+export const availabilitySchema = z
+  .object({
+    numeroDocumento: numeroDocumentoSchema.optional(),
+    email: emailSchema.optional(),
+  })
+  .refine(
+    (data) => data.numeroDocumento !== undefined || data.email !== undefined,
+    {
+      message: 'Enviá al menos un dato para verificar.',
+      path: ['body'],
+    },
+  );
+
+export type AvailabilityInput = z.infer<typeof availabilitySchema>;
