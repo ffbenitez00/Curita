@@ -44,6 +44,8 @@ export function validatePersonalData(
   if (!DIGITS_ONLY.test(values.numeroDocumento.trim())) {
     errors.numeroDocumento =
       'El número de documento debe contener solo dígitos.';
+  } else if (values.numeroDocumento.trim().length !== 8) {
+    errors.numeroDocumento = 'El número de documento debe tener 8 dígitos.';
   } else if (!Number.isSafeInteger(Number(values.numeroDocumento))) {
     errors.numeroDocumento = 'El número de documento no es válido.';
   }

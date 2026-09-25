@@ -55,11 +55,12 @@ export function PersonalDataStep({ values, errors, onChange }: Props) {
         <Label>Número de documento</Label>
         <Input
           inputMode="numeric"
+          maxLength={8}
           value={values.numeroDocumento}
           placeholder="30123456"
           onChange={(event) => onChange('numeroDocumento', event.target.value)}
         />
-        <Description>Sin puntos ni espacios.</Description>
+        <Description>Sin puntos ni espacios, 8 dígitos.</Description>
         <ErrorText message={errors.numeroDocumento} />
       </TextField>
 
