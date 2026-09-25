@@ -4,6 +4,16 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createApp } from '../src/app.js';
 import { AppError } from '../src/lib/http-error.js';
+import type { AuthService } from '../src/modules/auth/auth.service.js';
+
+function buildService(overrides: Partial<AuthService> = {}): AuthService {
+  return {
+    signUp: vi.fn(),
+    checkDocumento: vi.fn(),
+    checkEmail: vi.fn(),
+    ...overrides,
+  };
+}
 
 function nombreValido(generate: () => string): string {
   const value = generate()
@@ -37,7 +47,7 @@ describe('POST /auth/sign-up', () => {
       numeroDocumento: 30123456,
       email: 'ana@example.com',
     });
-    const app = createApp({ authService: { signUp } });
+    const app = createApp({ authService: buildService({ signUp }) });
 
     const response = await request(app)
       .post('/auth/sign-up')
@@ -65,7 +75,7 @@ describe('POST /auth/sign-up', () => {
       numeroDocumento: 30123456,
       email: 'ana@example.com',
     });
-    const app = createApp({ authService: { signUp } });
+    const app = createApp({ authService: buildService({ signUp }) });
 
     await request(app)
       .post('/auth/sign-up')
@@ -84,7 +94,7 @@ describe('POST /auth/sign-up', () => {
   });
 
   it('responde 400 con el detalle por campo cuando el body es inválido', async () => {
-    const app = createApp({ authService: { signUp: vi.fn() } });
+    const app = createApp({ authService: buildService() });
 
     const response = await request(app)
       .post('/auth/sign-up')
@@ -114,7 +124,7 @@ describe('POST /auth/sign-up', () => {
           'El correo electrónico ya se encuentra registrado.',
         ),
       );
-    const app = createApp({ authService: { signUp } });
+    const app = createApp({ authService: buildService({ signUp }) });
 
     const response = await request(app)
       .post('/auth/sign-up')
@@ -122,5 +132,60 @@ describe('POST /auth/sign-up', () => {
 
     expect(response.status).toBe(409);
     expect(response.body.error.code).toBe('EMAIL_ALREADY_REGISTERED');
+  });
+});
+
+describe('POST /auth/availability', () => {
+  it('informa que el documento está disponible', async () => {
+    const checkDocumento = vi.fn().mockResolvedValue({ disponible: true });
+    const app = createApp({ authService: buildService({ checkDocumento }) });
+
+    const response = await request(app)
+      .post('/auth/availability')
+      .send({ numeroDocumento: '30123456' });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ numeroDocumentoDisponible: true });
+    expect(checkDocumento).toHaveBeenCalledWith(30123456);
+  });
+
+  it('informa que el email ya está registrado, normalizado', async () => {
+    const checkEmail = vi.fn().mockResolvedValue({ disponible: false });
+    const app = createApp({ authService: buildService({ checkEmail }) });
+
+    const response = await request(app)
+      .post('/auth/availability')
+      .send({ email: '  Ana@Example.COM  ' });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ emailDisponible: false });
+    expect(checkEmail).toHaveBeenCalledWith('ana@example.com');
+  });
+
+  it('verifica ambos campos cuando se envían juntos', async () => {
+    const checkDocumento = vi.fn().mockResolvedValue({ disponible: true });
+    const checkEmail = vi.fn().mockResolvedValue({ disponible: false });
+    const app = createApp({
+      authService: buildService({ checkDocumento, checkEmail }),
+    });
+
+    const response = await request(app)
+      .post('/auth/availability')
+      .send({ numeroDocumento: '30123456', email: 'ana@example.com' });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      numeroDocumentoDisponible: true,
+      emailDisponible: false,
+    });
+  });
+
+  it('responde 400 cuando no se envía ningún dato', async () => {
+    const app = createApp({ authService: buildService() });
+
+    const response = await request(app).post('/auth/availability').send({});
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
   });
 });

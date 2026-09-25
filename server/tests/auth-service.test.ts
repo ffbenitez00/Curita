@@ -59,7 +59,11 @@ function buildDeps(overrides?: {
     hash: vi.fn().mockResolvedValue('hash-seguro'),
     verify: vi.fn().mockResolvedValue(true),
   };
-  const deps: AuthDependencies = { transaction, hasher };
+  const deps: AuthDependencies = {
+    transaction,
+    hasher,
+    personaRepository: persona,
+  };
   const service = createAuthService(deps);
   return { service, persona, usuario, hasher };
 }
@@ -143,5 +147,51 @@ describe('authService.signUp', () => {
     });
 
     await expect(service.signUp(input)).rejects.toThrow('falló la base');
+  });
+});
+
+describe('authService.checkDocumento', () => {
+  it('informa disponible cuando no existe una persona con ese documento', async () => {
+    const { service } = buildDeps();
+
+    await expect(service.checkDocumento(30123456)).resolves.toEqual({
+      disponible: true,
+    });
+  });
+
+  it('informa no disponible cuando ya existe una persona con ese documento', async () => {
+    const { service } = buildDeps({
+      persona: {
+        buscarPorNumeroDocumento: vi
+          .fn()
+          .mockResolvedValue({ id: 'existente' }),
+      },
+    });
+
+    await expect(service.checkDocumento(30123456)).resolves.toEqual({
+      disponible: false,
+    });
+  });
+});
+
+describe('authService.checkEmail', () => {
+  it('informa disponible cuando no existe una persona con ese email', async () => {
+    const { service } = buildDeps();
+
+    await expect(service.checkEmail('ana@example.com')).resolves.toEqual({
+      disponible: true,
+    });
+  });
+
+  it('informa no disponible cuando ya existe una persona con ese email', async () => {
+    const { service } = buildDeps({
+      persona: {
+        buscarPorEmail: vi.fn().mockResolvedValue({ id: 'existente' }),
+      },
+    });
+
+    await expect(service.checkEmail('ana@example.com')).resolves.toEqual({
+      disponible: false,
+    });
   });
 });

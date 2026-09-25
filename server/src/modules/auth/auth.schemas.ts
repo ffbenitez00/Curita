@@ -19,6 +19,25 @@ function isValidBirthDate(value: string): boolean {
   return date.getTime() <= Date.now();
 }
 
+export const numeroDocumentoSchema = z
+  .string({ message: 'Ingresá tu número de documento.' })
+  .trim()
+  .regex(DIGITS_ONLY, {
+    message: 'El número de documento debe contener solo dígitos.',
+  })
+  .transform((value) => Number(value))
+  .refine((value) => Number.isSafeInteger(value) && value > 0, {
+    message: 'El número de documento no es válido.',
+  });
+
+export const emailSchema = z
+  .string({ message: 'Ingresá tu correo electrónico.' })
+  .trim()
+  .toLowerCase()
+  .min(1, { message: 'Ingresá tu correo electrónico.' })
+  .max(255, { message: 'Máximo 255 caracteres.' })
+  .pipe(z.email({ message: 'Ingresá un correo válido.' }));
+
 export const signUpSchema = z
   .object({
     nombre: z
@@ -37,16 +56,7 @@ export const signUpSchema = z
       .regex(LETTERS_ONLY, {
         message: 'El apellido solo puede contener letras y espacios.',
       }),
-    numeroDocumento: z
-      .string({ message: 'Ingresá tu número de documento.' })
-      .trim()
-      .regex(DIGITS_ONLY, {
-        message: 'El número de documento debe contener solo dígitos.',
-      })
-      .transform((value) => Number(value))
-      .refine((value) => Number.isSafeInteger(value) && value > 0, {
-        message: 'El número de documento no es válido.',
-      }),
+    numeroDocumento: numeroDocumentoSchema,
     fechaNacimiento: z
       .string({ message: 'Ingresá tu fecha de nacimiento.' })
       .trim()
@@ -69,13 +79,7 @@ export const signUpSchema = z
       .trim()
       .min(1, { message: 'Ingresá tu domicilio.' })
       .max(255, { message: 'Máximo 255 caracteres.' }),
-    email: z
-      .string({ message: 'Ingresá tu correo electrónico.' })
-      .trim()
-      .toLowerCase()
-      .min(1, { message: 'Ingresá tu correo electrónico.' })
-      .max(255, { message: 'Máximo 255 caracteres.' })
-      .pipe(z.email({ message: 'Ingresá un correo válido.' })),
+    email: emailSchema,
     password: z
       .string({ message: 'Ingresá una contraseña.' })
       .min(8, { message: 'La contraseña debe tener al menos 8 caracteres.' })
@@ -92,3 +96,18 @@ export const signUpSchema = z
   });
 
 export type SignUpInput = z.infer<typeof signUpSchema>;
+
+export const availabilitySchema = z
+  .object({
+    numeroDocumento: numeroDocumentoSchema.optional(),
+    email: emailSchema.optional(),
+  })
+  .refine(
+    (data) => data.numeroDocumento !== undefined || data.email !== undefined,
+    {
+      message: 'Enviá al menos un dato para verificar.',
+      path: ['body'],
+    },
+  );
+
+export type AvailabilityInput = z.infer<typeof availabilitySchema>;

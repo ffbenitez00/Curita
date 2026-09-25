@@ -16,6 +16,7 @@ export type TransactionRunner = <T>(
 export type AuthDependencies = {
   transaction: TransactionRunner;
   hasher: PasswordHasher;
+  personaRepository: PersonaRepository;
 };
 
 export type SignUpResult = {
@@ -27,13 +28,21 @@ export type SignUpResult = {
   email: string;
 };
 
+export type AvailabilityResponse = {
+  numeroDocumentoDisponible?: boolean;
+  emailDisponible?: boolean;
+};
+
 export interface AuthService {
   signUp(input: SignUpInput): Promise<SignUpResult>;
+  checkDocumento(numeroDocumento: number): Promise<{ disponible: boolean }>;
+  checkEmail(email: string): Promise<{ disponible: boolean }>;
 }
 
 export function createAuthService({
   transaction,
   hasher,
+  personaRepository,
 }: AuthDependencies): AuthService {
   return {
     async signUp(input) {
@@ -85,6 +94,17 @@ export function createAuthService({
           email: input.email,
         };
       });
+    },
+
+    async checkDocumento(numeroDocumento) {
+      const existente =
+        await personaRepository.buscarPorNumeroDocumento(numeroDocumento);
+      return { disponible: !existente };
+    },
+
+    async checkEmail(email) {
+      const existente = await personaRepository.buscarPorEmail(email);
+      return { disponible: !existente };
     },
   };
 }
