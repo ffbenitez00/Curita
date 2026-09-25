@@ -22,6 +22,16 @@ export type SignUpResponse = {
   email: string;
 };
 
+export type AvailabilityRequest = {
+  numeroDocumento?: string;
+  email?: string;
+};
+
+export type AvailabilityResponse = {
+  numeroDocumentoDisponible?: boolean;
+  emailDisponible?: boolean;
+};
+
 export type PersonalData = {
   nombre: string;
   apellido: string;

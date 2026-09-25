@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import { useCheckAvailability } from '@/hooks/useCheckAvailability';
 import { useSignUp } from '@/hooks/useSignUp';
 import { ApiError } from '@/lib/http';
 import {
@@ -31,6 +32,7 @@ type SignUpContextValue = {
   accessErrors: FieldErrors<AccessData>;
   serverError: string | null;
   isSubmitting: boolean;
+  isChecking: boolean;
   setPersonalField: (field: keyof PersonalData, value: string) => void;
   setAccessField: (field: keyof AccessData, value: string) => void;
   goNext: () => void;
@@ -77,6 +79,7 @@ export function SignUpProvider({ children }: { children: ReactNode }) {
   const [serverError, setServerError] = useState<string | null>(null);
 
   const mutation = useSignUp();
+  const availability = useCheckAvailability();
 
   const setPersonalField = useCallback(
     (field: keyof PersonalData, value: string) => {
@@ -92,24 +95,66 @@ export function SignUpProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const goNext = useCallback(() => {
-    if (step === 0) {
-      const errors = validatePersonalData(personal);
-      setPersonalErrors(errors);
-      if (Object.keys(errors).length === 0) {
-        setStep(1);
-      }
+  const advanceFromPersonal = useCallback(async () => {
+    setServerError(null);
+    const errors = validatePersonalData(personal);
+    setPersonalErrors(errors);
+    if (Object.keys(errors).length > 0) {
       return;
     }
 
-    if (step === 1) {
-      const errors = validateAccessData(access);
-      setAccessErrors(errors);
-      if (Object.keys(errors).length === 0) {
-        setStep(2);
+    try {
+      const { numeroDocumentoDisponible } = await availability.mutateAsync({
+        numeroDocumento: personal.numeroDocumento,
+      });
+      if (numeroDocumentoDisponible === false) {
+        setPersonalErrors({
+          numeroDocumento:
+            'Ya existe una persona registrada con ese número de documento.',
+        });
+        return;
       }
+      setStep(1);
+    } catch {
+      setServerError(
+        'No se pudo verificar el número de documento. Intentá de nuevo.',
+      );
     }
-  }, [step, personal, access]);
+  }, [personal, availability]);
+
+  const advanceFromAccess = useCallback(async () => {
+    setServerError(null);
+    const errors = validateAccessData(access);
+    setAccessErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      return;
+    }
+
+    try {
+      const { emailDisponible } = await availability.mutateAsync({
+        email: access.email,
+      });
+      if (emailDisponible === false) {
+        setAccessErrors({
+          email: 'Ese correo electrónico ya está registrado.',
+        });
+        return;
+      }
+      setStep(2);
+    } catch {
+      setServerError(
+        'No se pudo verificar el correo electrónico. Intentá de nuevo.',
+      );
+    }
+  }, [access, availability]);
+
+  const goNext = useCallback(() => {
+    if (step === 0) {
+      void advanceFromPersonal();
+    } else if (step === 1) {
+      void advanceFromAccess();
+    }
+  }, [step, advanceFromPersonal, advanceFromAccess]);
 
   const goBack = useCallback(() => {
     setStep((current) => Math.max(0, current - 1));
@@ -164,6 +209,7 @@ export function SignUpProvider({ children }: { children: ReactNode }) {
       accessErrors,
       serverError,
       isSubmitting: mutation.isPending,
+      isChecking: availability.isPending,
       setPersonalField,
       setAccessField,
       goNext,
@@ -178,6 +224,7 @@ export function SignUpProvider({ children }: { children: ReactNode }) {
       accessErrors,
       serverError,
       mutation.isPending,
+      availability.isPending,
       setPersonalField,
       setAccessField,
       goNext,

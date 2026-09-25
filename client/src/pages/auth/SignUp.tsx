@@ -18,6 +18,7 @@ function SignUpContent() {
     accessErrors,
     serverError,
     isSubmitting,
+    isChecking,
     setPersonalField,
     setAccessField,
     goNext,
@@ -101,8 +102,13 @@ function SignUpContent() {
                   Volver
                 </Button>
               ) : null}
-              <Button variant="primary" className="w-full" onPress={goNext}>
-                Continuar
+              <Button
+                variant="primary"
+                className="w-full"
+                isDisabled={isChecking}
+                onPress={goNext}
+              >
+                {isChecking ? 'Verificando…' : 'Continuar'}
               </Button>
             </div>
           ) : null}
