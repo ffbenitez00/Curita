@@ -84,6 +84,15 @@ export function SignUpProvider({ children }: { children: ReactNode }) {
   const setPersonalField = useCallback(
     (field: keyof PersonalData, value: string) => {
       setPersonal((previous) => ({ ...previous, [field]: value }));
+      setPersonalErrors((previous) => {
+        if (previous[field] === undefined) {
+          return previous;
+        }
+        const next = { ...previous };
+        delete next[field];
+        return next;
+      });
+      setServerError(null);
     },
     [],
   );
@@ -91,6 +100,15 @@ export function SignUpProvider({ children }: { children: ReactNode }) {
   const setAccessField = useCallback(
     (field: keyof AccessData, value: string) => {
       setAccess((previous) => ({ ...previous, [field]: value }));
+      setAccessErrors((previous) => {
+        if (previous[field] === undefined) {
+          return previous;
+        }
+        const next = { ...previous };
+        delete next[field];
+        return next;
+      });
+      setServerError(null);
     },
     [],
   );
