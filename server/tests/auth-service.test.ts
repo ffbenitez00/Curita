@@ -104,7 +104,7 @@ describe('authService.signUp', () => {
   });
 
   it('rechaza un documento ya registrado sin crear nada', async () => {
-    const { service, usuario } = buildDeps({
+    const { service, persona, usuario } = buildDeps({
       persona: {
         buscarPorNumeroDocumento: vi
           .fn()
@@ -116,11 +116,12 @@ describe('authService.signUp', () => {
       status: 409,
       code: 'DOCUMENT_ALREADY_REGISTERED',
     });
+    expect(persona.crear).not.toHaveBeenCalled();
     expect(usuario.crear).not.toHaveBeenCalled();
   });
 
   it('rechaza un correo ya registrado sin crear nada', async () => {
-    const { service, usuario } = buildDeps({
+    const { service, persona, usuario } = buildDeps({
       persona: {
         buscarPorEmail: vi.fn().mockResolvedValue({ id: 'existente' }),
       },
@@ -130,6 +131,7 @@ describe('authService.signUp', () => {
       status: 409,
       code: 'EMAIL_ALREADY_REGISTERED',
     });
+    expect(persona.crear).not.toHaveBeenCalled();
     expect(usuario.crear).not.toHaveBeenCalled();
   });
 
