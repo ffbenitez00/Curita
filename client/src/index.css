@@ -32,3 +32,40 @@
   --field-border-hover: color-mix(in srgb, #20484f 20%, transparent);
   --field-border-focus: #20484f;
 }
+
+@keyframes signup-step-forward {
+  from {
+    opacity: 0;
+    transform: translateX(1rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes signup-step-back {
+  from {
+    opacity: 0;
+    transform: translateX(-1rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.signup-step-forward {
+  animation: signup-step-forward 260ms ease-out both;
+}
+
+.signup-step-back {
+  animation: signup-step-back 260ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .signup-step-forward,
+  .signup-step-back {
+    animation: none;
+  }
+}

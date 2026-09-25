@@ -26,6 +26,7 @@ const SUCCESS_STEP = 3;
 
 type SignUpContextValue = {
   step: number;
+  direction: 1 | -1;
   personal: PersonalData;
   access: AccessData;
   personalErrors: FieldErrors<PersonalData>;
@@ -70,6 +71,7 @@ const PERSONAL_FIELDS = new Set<keyof PersonalData>([
 
 export function SignUpProvider({ children }: { children: ReactNode }) {
   const [step, setStep] = useState(0);
+  const [direction, setDirection] = useState<1 | -1>(1);
   const [personal, setPersonal] = useState<PersonalData>(EMPTY_PERSONAL);
   const [access, setAccess] = useState<AccessData>(EMPTY_ACCESS);
   const [personalErrors, setPersonalErrors] = useState<
@@ -132,6 +134,7 @@ export function SignUpProvider({ children }: { children: ReactNode }) {
         });
         return;
       }
+      setDirection(1);
       setStep(1);
     } catch {
       setServerError(
@@ -158,6 +161,7 @@ export function SignUpProvider({ children }: { children: ReactNode }) {
         });
         return;
       }
+      setDirection(1);
       setStep(2);
     } catch {
       setServerError(
@@ -175,6 +179,7 @@ export function SignUpProvider({ children }: { children: ReactNode }) {
   }, [step, advanceFromPersonal, advanceFromAccess]);
 
   const goBack = useCallback(() => {
+    setDirection(-1);
     setStep((current) => Math.max(0, current - 1));
   }, []);
 
@@ -187,7 +192,10 @@ export function SignUpProvider({ children }: { children: ReactNode }) {
     };
 
     mutation.mutate(payload, {
-      onSuccess: () => setStep(SUCCESS_STEP),
+      onSuccess: () => {
+        setDirection(1);
+        setStep(SUCCESS_STEP);
+      },
       onError: (error) => {
         if (!(error instanceof ApiError)) {
           setServerError('No se pudo completar el registro.');
@@ -221,6 +229,7 @@ export function SignUpProvider({ children }: { children: ReactNode }) {
   const value = useMemo<SignUpContextValue>(
     () => ({
       step,
+      direction,
       personal,
       access,
       personalErrors,
@@ -236,6 +245,7 @@ export function SignUpProvider({ children }: { children: ReactNode }) {
     }),
     [
       step,
+      direction,
       personal,
       access,
       personalErrors,
