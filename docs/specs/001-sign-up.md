@@ -266,7 +266,7 @@ Todos los campos son obligatorios (CA02, CA03). Reglas por campo:
 | ----------------------- | ------------------------------------------------------------------------------------------------------ |
 | `nombre`                | string, trim, 1–100, letras (incluidas acentuadas) y espacios                                           |
 | `apellido`              | string, trim, 1–100, letras (incluidas acentuadas) y espacios                                           |
-| `numeroDocumento`       | string de dígitos, positivo, dentro del rango de `bigint`; se persiste como número                     |
+| `numeroDocumento`       | string de dígitos; el cliente exige exactamente 8 dígitos; positivo y dentro del rango de `bigint`; se persiste como número |
 | `fechaNacimiento`       | fecha ISO `YYYY-MM-DD`, válida y no futura                                                              |
 | `sexo`                  | uno de `Masculino`, `Femenino`, `Otro`                                                                  |
 | `telefono`              | string, trim, 1–20, dígitos, espacios y `+ - ( )`                                                       |
