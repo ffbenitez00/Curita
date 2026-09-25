@@ -64,6 +64,44 @@ describe('errorHandler', () => {
     );
   });
 
+  it('mapea la violación de email envuelta por Drizzle a 409 EMAIL_ALREADY_REGISTERED', async () => {
+    const pg = Object.assign(new Error('duplicate'), {
+      code: '23505',
+      constraint: 'persona_email_lower_idx',
+    });
+    const wrapped = Object.assign(new Error('Failed query'), {
+      name: 'DrizzleQueryError',
+      cause: pg,
+    });
+
+    const response = await request(createTestApp(wrapped)).get('/boom');
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('EMAIL_ALREADY_REGISTERED');
+    expect(response.body.error.message).toBe(
+      'El correo electrónico ya se encuentra registrado.',
+    );
+  });
+
+  it('mapea la violación de documento envuelta por Drizzle a 409 DOCUMENT_ALREADY_REGISTERED', async () => {
+    const pg = Object.assign(new Error('duplicate'), {
+      code: '23505',
+      constraint: 'persona_numero_documento_unique',
+    });
+    const wrapped = Object.assign(new Error('Failed query'), {
+      name: 'DrizzleQueryError',
+      cause: pg,
+    });
+
+    const response = await request(createTestApp(wrapped)).get('/boom');
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('DOCUMENT_ALREADY_REGISTERED');
+    expect(response.body.error.message).toBe(
+      'Los datos proporcionados ya se encuentran registrados.',
+    );
+  });
+
   it('responde 500 genérico sin filtrar información sensible', async () => {
     const response = await request(
       createTestApp(new Error('password_hash=abc password=secreto')),
