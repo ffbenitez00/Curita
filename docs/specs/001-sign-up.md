@@ -239,7 +239,7 @@ Todos los campos son obligatorios (CA02, CA03). Reglas por campo:
 
 ## Flujo — client
 
-- Se agrega la ruta `/auth/sign-up` en `client/src/App.tsx`.
+- Se agrega la ruta `/auth/sign-up` en `client/src/routes/AppRoutes.tsx`.
 - `client/src/pages/auth/SignUp.tsx`: wizard de tres pasos con estado local:
   1. **Datos personales** — nombre, apellido, número de documento, fecha de
      nacimiento, sexo, teléfono, domicilio.
@@ -252,8 +252,9 @@ Todos los campos son obligatorios (CA02, CA03). Reglas por campo:
 - Los errores del servidor se mapean al paso/campo correspondiente: `409` de
   documento/email al paso 1/2 y `400` a sus campos; el `500` muestra un mensaje
   genérico (CA10).
-- `client/src/lib/api.ts`: se agrega `signUp()` y sus tipos, reutilizando el
-  prefijo `/api` y el proxy de Vite.
+- `client/src/services/auth.service.ts` implementa `signUp()` sobre la primitiva
+  `client/src/lib/http.ts` (`apiFetch`), reutilizando el prefijo `/api` y el proxy
+  de Vite.
 - `client/src/pages/auth/SignIn.tsx`: página placeholder mínima para que la ruta
   `/auth/sign-in` exista; el login real se implementa en 002.
 - Se agregan stories de Storybook para los pasos del wizard.
