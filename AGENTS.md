@@ -11,6 +11,9 @@ frontend, an HTTP API and an Android app that share the same API contract and vi
 | `server/`            | HTTP API                            |
 | `native/`            | Android app (Expo / React Native)   |
 | `docs/models/`       | Reference SQL data model (Mer)      |
+| `docs/specs/`        | Feature specs                       |
+| `docs/plans/`        | Implementation plans                |
+| `docs/flows/`        | Mermaid process flow diagrams       |
 | `docker-compose.yml` | Full stack (db + server + client)   |
 | `.husky/`            | Git hooks (lint-staged, commitlint) |
 

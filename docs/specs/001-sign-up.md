@@ -76,6 +76,8 @@ pasos, ingresando sus datos personales y credenciales, para crear de forma
   encuentre asociado a una `Persona` existente.
 - El sistema debe informar al usuario que los datos proporcionados ya se
   encuentran registrados.
+- El sistema debe verificar la disponibilidad del número de documento al
+  completar el paso de datos personales, antes de habilitar el paso siguiente.
 
 ### CA05 — Validación de cuenta existente
 
@@ -91,6 +93,9 @@ pasos, ingresando sus datos personales y credenciales, para crear de forma
   sean válidos.
 - El sistema no debe permitir avanzar cuando existan errores de validación en el
   paso actual.
+- El avance de cada paso incluye la verificación de unicidad que corresponda:
+  disponibilidad del número de documento al salir del paso 1 y disponibilidad
+  del correo al salir del paso 2. El paso 3 (confirmación) llega ya validado.
 
 ### CA07 — Confirmación
 
@@ -135,7 +140,7 @@ server/src/
     error-handler.ts                  # mapea AppError/Zod/pg → JSON uniforme
   modules/
     auth/
-      auth.routes.ts                  # POST /auth/sign-up
+      auth.routes.ts                  # POST /auth/sign-up y POST /auth/availability
       auth.controller.ts              # parsea request, llama service, da forma a la respuesta
       auth.service.ts                 # reglas de negocio + orquestación transaccional
       auth.schemas.ts                 # esquemas Zod de request/response
@@ -150,10 +155,10 @@ repositorios reciben el executor (`tx`) como parámetro, de modo que el service
 compone ambos dentro de la misma transacción.
 
 **Inyección de dependencias.** El service se construye con
-`{ personaRepository, usuarioRepository, transactionRunner, hasher }`; en
-producción recibe las implementaciones reales y en tests recibe dobles (repos
-fake, transaction runner fake, hasher fake). El controller usa la instancia de
-producción.
+`{ transaction, hasher, personaRepository }`; en producción recibe las
+implementaciones reales y en tests recibe dobles (repos fake, transaction runner
+fake, hasher fake). El controller usa la instancia de producción. El
+`personaRepository` de lectura se usa para las consultas de disponibilidad.
 
 **Manejo de errores (CA10).** `error-handler` centraliza la traducción a
 respuestas HTTP, sin exponer stack traces, mensajes de base de datos ni detalles
@@ -220,6 +225,39 @@ Los mensajes de error y de UI están en español. El servicio lanza errores de
 dominio (`AppError`) que el `error-handler` mapea a HTTP; los errores de
 validación de Zod se mapean a `400` con `details`.
 
+### `POST /auth/availability`
+
+Verifica la disponibilidad de un número de documento y/o un correo antes de
+confirmar el registro. Se invoca al salir de cada paso del onboarding. Es una
+operación de solo lectura y su resultado es **advisory**: la unicidad
+autoritativa la garantizan los constraints al confirmar el registro.
+
+Request `application/json` (al menos un campo):
+
+```json
+{ "numeroDocumento": "30123456" }
+```
+
+o
+
+```json
+{ "email": "ana@example.com" }
+```
+
+Respuesta `200 OK` (solo los campos consultados):
+
+```json
+{ "numeroDocumentoDisponible": true }
+```
+
+```json
+{ "emailDisponible": false }
+```
+
+| Status | `code`             | Cuándo                                            |
+| ------ | ------------------ | ------------------------------------------------- |
+| 400    | `VALIDATION_ERROR` | No se envió ningún dato o el formato es inválido  |
+
 ## Reglas de validación
 
 Todos los campos son obligatorios (CA02, CA03). Reglas por campo:
@@ -245,16 +283,23 @@ Todos los campos son obligatorios (CA02, CA03). Reglas por campo:
      nacimiento, sexo, teléfono, domicilio.
   2. **Datos de acceso** — correo, contraseña y confirmación.
   3. **Confirmación** — resumen de los datos ingresados y acción de confirmar.
-- Cada paso valida sus campos y bloquea el avance si hay errores (CA06). Se
-  indica qué campos son obligatorios (CA02).
-- El envío final usa `useMutation` sobre `signUp()` y, en caso de éxito, muestra
-  el mensaje de registro correcto con acceso a `/auth/sign-in` (CA09).
-- Los errores del servidor se mapean al paso/campo correspondiente: `409` de
-  documento/email al paso 1/2 y `400` a sus campos; el `500` muestra un mensaje
-  genérico (CA10).
-- `client/src/services/auth.service.ts` implementa `signUp()` sobre la primitiva
-  `client/src/lib/http.ts` (`apiFetch`), reutilizando el prefijo `/api` y el proxy
-  de Vite.
+- Cada paso valida el formato de sus campos y bloquea el avance si hay errores
+  (CA02, CA03, CA06). Se indica qué campos son obligatorios (CA02).
+- Al salir del paso 1 se verifica la disponibilidad del documento y al salir del
+  paso 2 la del correo, vía `checkAvailability()` (`POST /auth/availability`); si
+  el dato ya está registrado se muestra el error en el campo y no se avanza
+  (CA04, CA05). Si la verificación falla por red/servidor, se muestra un error
+  genérico y no se avanza.
+- El paso 3 (confirmación) llega con los datos ya validados; el envío final usa
+  `useMutation` sobre `signUp()` y, en caso de éxito, muestra el mensaje de
+  registro correcto con acceso a `/auth/sign-in` (CA09).
+- Como respaldo ante una carrera, los `409` del submit se mapean al paso/campo
+  correspondiente y el `400` a sus campos; el `500` muestra un mensaje genérico
+  (CA10).
+- `client/src/services/auth.service.ts` implementa `signUp()` y
+  `checkAvailability()` sobre la primitiva `client/src/lib/http.ts` (`apiFetch`),
+  y `client/src/hooks/{useSignUp,useCheckAvailability}.ts` exponen las
+  mutaciones; reutilizan el prefijo `/api` y el proxy de Vite.
 - `client/src/pages/auth/SignIn.tsx`: página placeholder mínima para que la ruta
   `/auth/sign-in` exista; el login real se implementa en 002.
 - Se agregan stories de Storybook para los pasos del wizard.
@@ -281,9 +326,9 @@ Todos los campos son obligatorios (CA02, CA03). Reglas por campo:
 | CA01 | Ruta `/auth/sign-up` + acceso desde la UI                              |
 | CA02 | Wizard paso 1 + esquema Zod de datos personales                        |
 | CA03 | Wizard paso 2 + hashing argon2id                                       |
-| CA04 | Pre-chequeo + `23505` de `persona.numero_documento` → `409`            |
-| CA05 | Pre-chequeo + `23505` de `persona.email` → `409`                       |
-| CA06 | Validación por paso que bloquea el avance                              |
+| CA04 | `POST /auth/availability` (documento) + pre-chequeo + `23505` → `409`  |
+| CA05 | `POST /auth/availability` (email) + pre-chequeo + `23505` → `409`      |
+| CA06 | Validación por paso (formato + disponibilidad) que bloquea el avance   |
 | CA07 | Paso 3: resumen + confirmación                                         |
 | CA08 | `withTransaction`: `persona` + `usuario` en una transacción            |
 | CA09 | `201` + pantalla de éxito + acceso a `/auth/sign-in`                   |
