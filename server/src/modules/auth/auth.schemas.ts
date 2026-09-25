@@ -22,7 +22,7 @@ function isValidBirthDate(value: string): boolean {
 export const signUpSchema = z
   .object({
     nombre: z
-      .string()
+      .string({ message: 'Ingresá tu nombre.' })
       .trim()
       .min(1, { message: 'Ingresá tu nombre.' })
       .max(100, { message: 'Máximo 100 caracteres.' })
@@ -30,7 +30,7 @@ export const signUpSchema = z
         message: 'El nombre solo puede contener letras y espacios.',
       }),
     apellido: z
-      .string()
+      .string({ message: 'Ingresá tu apellido.' })
       .trim()
       .min(1, { message: 'Ingresá tu apellido.' })
       .max(100, { message: 'Máximo 100 caracteres.' })
@@ -38,7 +38,7 @@ export const signUpSchema = z
         message: 'El apellido solo puede contener letras y espacios.',
       }),
     numeroDocumento: z
-      .string()
+      .string({ message: 'Ingresá tu número de documento.' })
       .trim()
       .regex(DIGITS_ONLY, {
         message: 'El número de documento debe contener solo dígitos.',
@@ -47,14 +47,17 @@ export const signUpSchema = z
       .refine((value) => Number.isSafeInteger(value) && value > 0, {
         message: 'El número de documento no es válido.',
       }),
-    fechaNacimiento: z.string().trim().refine(isValidBirthDate, {
-      message: 'Ingresá una fecha válida (no puede ser futura).',
-    }),
+    fechaNacimiento: z
+      .string({ message: 'Ingresá tu fecha de nacimiento.' })
+      .trim()
+      .refine(isValidBirthDate, {
+        message: 'Ingresá una fecha válida (no puede ser futura).',
+      }),
     sexo: z.enum(['Masculino', 'Femenino', 'Otro'], {
       message: 'Seleccioná una opción.',
     }),
     telefono: z
-      .string()
+      .string({ message: 'Ingresá tu teléfono.' })
       .trim()
       .min(1, { message: 'Ingresá tu teléfono.' })
       .max(20, { message: 'Máximo 20 caracteres.' })
@@ -62,24 +65,26 @@ export const signUpSchema = z
         message: 'El teléfono contiene caracteres inválidos.',
       }),
     domicilio: z
-      .string()
+      .string({ message: 'Ingresá tu domicilio.' })
       .trim()
       .min(1, { message: 'Ingresá tu domicilio.' })
       .max(255, { message: 'Máximo 255 caracteres.' }),
     email: z
-      .string()
+      .string({ message: 'Ingresá tu correo electrónico.' })
       .trim()
       .toLowerCase()
       .min(1, { message: 'Ingresá tu correo electrónico.' })
       .max(255, { message: 'Máximo 255 caracteres.' })
       .pipe(z.email({ message: 'Ingresá un correo válido.' })),
     password: z
-      .string()
+      .string({ message: 'Ingresá una contraseña.' })
       .min(8, { message: 'La contraseña debe tener al menos 8 caracteres.' })
       .max(128, {
         message: 'La contraseña no puede superar los 128 caracteres.',
       }),
-    passwordConfirmation: z.string(),
+    passwordConfirmation: z
+      .string({ message: 'Confirmá tu contraseña.' })
+      .min(1, { message: 'Confirmá tu contraseña.' }),
   })
   .refine((data) => data.password === data.passwordConfirmation, {
     message: 'Las contraseñas no coinciden.',

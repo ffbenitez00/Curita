@@ -135,4 +135,19 @@ describe('signUpSchema', () => {
       ),
     ).toBe('La contraseña no puede superar los 128 caracteres.');
   });
+
+  it('rechaza un nombre ausente con mensaje en español', () => {
+    expect(mensajeDeError({ ...validInput, nombre: undefined }, 'nombre')).toBe(
+      'Ingresá tu nombre.',
+    );
+  });
+
+  it('rechaza una confirmación de contraseña ausente con mensaje en español', () => {
+    expect(
+      mensajeDeError(
+        { ...validInput, passwordConfirmation: undefined },
+        'passwordConfirmation',
+      ),
+    ).toBe('Confirmá tu contraseña.');
+  });
 });
