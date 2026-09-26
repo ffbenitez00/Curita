@@ -1,6 +1,10 @@
 import type { Request, Response } from 'express';
 
-import type { AvailabilityInput, SignUpInput } from './auth.schemas.js';
+import type {
+  AvailabilityInput,
+  SignInInput,
+  SignUpInput,
+} from './auth.schemas.js';
 import type { AuthService, AvailabilityResponse } from './auth.service.js';
 
 export function createAuthController(service: AuthService) {
@@ -28,6 +32,18 @@ export function createAuthController(service: AuthService) {
       }
 
       res.json(result);
+    },
+
+    async signIn(_req: Request, res: Response): Promise<void> {
+      const input = res.locals.body as SignInInput;
+      const result = await service.signIn(input);
+      res.json(result);
+    },
+
+    async me(_req: Request, res: Response): Promise<void> {
+      const auth = res.locals.auth as { usuarioId: string };
+      const session = await service.getSession(auth.usuarioId);
+      res.json(session);
     },
   };
 }

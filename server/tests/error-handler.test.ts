@@ -111,7 +111,7 @@ describe('errorHandler', () => {
     expect(response.body).toEqual({
       error: {
         code: 'INTERNAL_ERROR',
-        message: 'No se pudo completar el registro.',
+        message: 'No se pudo completar la operación.',
       },
     });
     expect(JSON.stringify(response.body)).not.toContain('secreto');
