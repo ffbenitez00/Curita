@@ -49,3 +49,34 @@ export type AccessData = {
 };
 
 export type FieldErrors<T> = Partial<Record<keyof T, string>>;
+
+export type SignInRequest = {
+  email: string;
+  password: string;
+};
+
+export type SignInResponse = {
+  accessToken: string;
+  tokenType: 'Bearer';
+  expiresIn: number;
+};
+
+export type SessionRol = {
+  id: string;
+  nombre: string;
+  idHospital: string | null;
+};
+
+export type SessionHospital = {
+  id: string;
+  nombre: string;
+  roles: string[];
+};
+
+export type Session = {
+  usuario: { id: string; personaId: string };
+  persona: { id: string; nombre: string; apellido: string; email: string | null };
+  roles: SessionRol[];
+  permisos: string[];
+  hospitales: SessionHospital[];
+};

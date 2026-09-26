@@ -1,3 +1,4 @@
+import { getToken } from '@/lib/auth-token';
 import type { ApiErrorBody, ApiErrorDetail } from '@/types/api';
 
 const baseUrl = process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:3000';
@@ -17,10 +18,15 @@ export class ApiError extends Error {
 }
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = getToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(init.headers as Record<string, string> | undefined),
   };
+
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
 
   const response = await fetch(`${baseUrl}${path}`, { ...init, headers });
   const body = (await response.json()) as T | ApiErrorBody;
