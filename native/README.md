@@ -33,9 +33,9 @@ npm install
 
 Variables de entorno (prefijo `EXPO_PUBLIC_`, expuestas al bundle):
 
-| Variable              | Descripción                                                            |
-| --------------------- | ---------------------------------------------------------------------- |
-| `EXPO_PUBLIC_API_URL` | URL base del `server`. En emulador Android usar `http://10.0.2.2:3000` |
+| Variable              | Descripción                                                                                                                       |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `EXPO_PUBLIC_API_URL` | URL base del `server`. Emulador Android: `http://10.0.2.2:3000`. Expo Go en teléfono físico: `http://<IP-LAN-de-la-máquina>:3000` |
 
 ## Correr la app
 
@@ -66,10 +66,18 @@ native/
 ├── src/
 │   ├── app/              # Rutas de Expo Router
 │   │   ├── _layout.tsx   # Providers: GestureHandler + HeroUI + QueryClient
-│   │   └── index.tsx     # Pantalla /ping
+│   │   ├── index.tsx     # Inicio: acceso a registro/inicio de sesión + /ping
+│   │   └── auth/         # sign-up (wizard) y sign-in (placeholder)
+│   ├── components/auth/  # Pasos, inputs y stepper del registro
+│   ├── context/          # SignUpContext
+│   ├── hooks/            # Mutaciones (TanStack Query)
+│   ├── services/         # Llamadas HTTP a /auth/*
 │   ├── lib/
-│   │   ├── api.ts        # Cliente de la API (EXPO_PUBLIC_API_URL)
+│   │   ├── api.ts        # Cliente de /ping (EXPO_PUBLIC_API_URL)
+│   │   ├── http.ts       # ApiError + apiFetch
+│   │   ├── validation/   # Validación por paso del registro
 │   │   └── queryClient.ts
+│   ├── types/            # Tipos de API y de auth
 │   └── global.css        # Tailwind + Uniwind + tokens de Curita
 ├── app.json              # Config de Expo (Android, cleartext en dev)
 └── metro.config.js       # Uniwind
@@ -79,3 +87,8 @@ native/
 
 - **Android y `localhost`**: el emulador accede al host mediante `10.0.2.2`.
 - **HTTP en claro**: habilitado vía `expo-build-properties` (`usesCleartextTraffic`) para desarrollo.
+- **Expo Go en iPhone**: Expo Go ignora los config plugins (por eso el build nativo no es
+  necesario para probar). Apuntá `EXPO_PUBLIC_API_URL` a la IP LAN de tu máquina
+  (`http://192.168.x.x:3000`) y asegurate de estar en la misma red Wi-Fi. iOS permite HTTP a
+  IPs locales vía `NSAllowsLocalNetworking`; evitá `npx expo start --tunnel` (ATS lo bloquea).
+- **Fecha de nacimiento**: usa `@react-native-community/datetimepicker` (incluido en Expo Go).
