@@ -10,6 +10,13 @@ describe('durationToSeconds', () => {
     expect(durationToSeconds('30m')).toBe(1800);
     expect(durationToSeconds('45s')).toBe(45);
   });
+
+  it('rechaza un valor inválido en lugar de devolver NaN', () => {
+    expect(() => durationToSeconds('ocho horas')).toThrow(
+      /JWT_EXPIRES_IN inválido/,
+    );
+    expect(() => durationToSeconds('')).toThrow();
+  });
 });
 
 describe('createTokenService', () => {

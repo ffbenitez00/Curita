@@ -17,7 +17,7 @@ const UNIT_FACTORS: Record<string, number> = {
 export function durationToSeconds(value: string): number {
   const match = /^(\d+)([smhd])$/.exec(value.trim());
   if (!match) {
-    return Number(value);
+    throw new Error(`JWT_EXPIRES_IN inválido: "${value}".`);
   }
   const amount = Number(match[1]);
   const factor = UNIT_FACTORS[match[2]];
@@ -40,7 +40,9 @@ export function createTokenService(input: {
         .sign(key);
     },
     async verify(token) {
-      const { payload } = await jwtVerify(token, key);
+      const { payload } = await jwtVerify(token, key, {
+        algorithms: ['HS256'],
+      });
       if (typeof payload.sub !== 'string') {
         throw new Error('Token sin subject.');
       }
