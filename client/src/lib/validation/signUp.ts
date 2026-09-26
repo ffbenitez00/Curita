@@ -4,7 +4,7 @@ const LETTERS_ONLY = /^[\p{L} ]+$/u;
 const DIGITS_ONLY = /^\d+$/;
 const PHONE_PATTERN = /^[\d\s+()-]+$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+export const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 function isValidBirthDate(value: string): boolean {
   if (!DATE_PATTERN.test(value)) {
