@@ -1,4 +1,4 @@
-import { Button } from '@heroui/react';
+import { Button, Spinner } from '@heroui/react';
 
 import type { AccessData, PersonalData } from '@/types/auth';
 
@@ -54,7 +54,14 @@ export function ConfirmationStep({
           isDisabled={isSubmitting}
           onPress={onConfirm}
         >
-          {isSubmitting ? 'Registrando…' : 'Confirmar registro'}
+          {isSubmitting ? (
+            <>
+              <Spinner size="sm" color="current" />
+              Registrando…
+            </>
+          ) : (
+            'Confirmar registro'
+          )}
         </Button>
       </div>
     </div>

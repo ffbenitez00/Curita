@@ -1,4 +1,4 @@
-import { Button, Card } from '@heroui/react';
+import { Button, Card, Spinner } from '@heroui/react';
 import { useNavigate } from 'react-router';
 
 import { AccessDataStep } from '@/components/auth/AccessDataStep';
@@ -113,7 +113,14 @@ function SignUpContent() {
                     isDisabled={isChecking}
                     onPress={goNext}
                   >
-                    {isChecking ? 'Verificando…' : 'Continuar'}
+                    {isChecking ? (
+                      <>
+                        <Spinner size="sm" color="current" />
+                        Verificando…
+                      </>
+                    ) : (
+                      'Continuar'
+                    )}
                   </Button>
                 </div>
               ) : null}
