@@ -65,17 +65,21 @@ npm run start     # inicia Metro y muestra las opciones
 native/
 ├── src/
 │   ├── app/              # Rutas de Expo Router
-│   │   ├── _layout.tsx   # Providers: GestureHandler + HeroUI + QueryClient
-│   │   ├── index.tsx     # Inicio: acceso a registro/inicio de sesión + /ping
-│   │   └── auth/         # sign-up (wizard) y sign-in (placeholder)
-│   ├── components/auth/  # Pasos, inputs y stepper del registro
-│   ├── context/          # SignUpContext
-│   ├── hooks/            # Mutaciones (TanStack Query)
+│   │   ├── _layout.tsx    # Providers: GestureHandler + HeroUI + QueryClient
+│   │   ├── index.tsx      # Inicio: acceso a registro/inicio de sesión + /ping
+│   │   ├── auth/          # sign-up (wizard) y sign-in real (solo pacientes)
+│   │   ├── (patient)/     # /portal (protegido) + guarda de paciente
+│   │   └── sin-acceso.tsx # Aviso para no pacientes
+│   ├── components/auth/  # Pasos, inputs, stepper del registro y SignInForm
+│   ├── context/          # AuthContext + SignUpContext
+│   ├── hooks/            # Mutaciones + useMe (TanStack Query)
 │   ├── services/         # Llamadas HTTP a /auth/*
 │   ├── lib/
 │   │   ├── api.ts        # Cliente de /ping (EXPO_PUBLIC_API_URL)
 │   │   ├── http.ts       # ApiError + apiFetch
-│   │   ├── validation/   # Validación por paso del registro
+│   │   ├── auth-token.ts # Token de sesión en memoria
+│   │   ├── landing.ts    # esPaciente / resolveLanding
+│   │   ├── validation/   # Validación de registro e inicio de sesión
 │   │   └── queryClient.ts
 │   ├── types/            # Tipos de API y de auth
 │   └── global.css        # Tailwind + Uniwind + tokens de Curita
