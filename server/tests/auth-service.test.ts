@@ -5,10 +5,13 @@ import {
   type AuthDependencies,
   type RepositoryContext,
 } from '../src/modules/auth/auth.service.js';
+import type { PacienteRepository } from '../src/modules/paciente/paciente.repository.js';
 import type {
   PersonaCreada,
   PersonaRepository,
 } from '../src/modules/persona/persona.repository.js';
+import type { RolRepository } from '../src/modules/rol/rol.repository.js';
+import type { UsuarioRolRepository } from '../src/modules/usuario/usuarioRol.repository.js';
 import type { UsuarioRepository } from '../src/modules/usuario/usuario.repository.js';
 
 const input = {
@@ -27,6 +30,9 @@ const input = {
 function buildDeps(overrides?: {
   persona?: Partial<PersonaRepository>;
   usuario?: Partial<UsuarioRepository>;
+  rol?: Partial<RolRepository>;
+  usuarioRol?: Partial<UsuarioRolRepository>;
+  paciente?: Partial<PacienteRepository>;
 }) {
   const personaCreada: PersonaCreada = {
     id: 'persona-1',
@@ -51,7 +57,25 @@ function buildDeps(overrides?: {
       .mockResolvedValue({ id: 'usuario-1', personaId: 'persona-1' }),
     ...overrides?.usuario,
   };
-  const repos: RepositoryContext = { persona, usuario };
+  const rol: RolRepository = {
+    buscarPorNombre: vi.fn().mockResolvedValue({ id: 'rol-paciente' }),
+    ...overrides?.rol,
+  };
+  const usuarioRol: UsuarioRolRepository = {
+    asignar: vi.fn().mockResolvedValue(undefined),
+    ...overrides?.usuarioRol,
+  };
+  const paciente: PacienteRepository = {
+    crear: vi.fn().mockResolvedValue({ personaId: 'persona-1' }),
+    ...overrides?.paciente,
+  };
+  const repos: RepositoryContext = {
+    persona,
+    usuario,
+    rol,
+    usuarioRol,
+    paciente,
+  };
   const transaction = <T>(
     fn: (repos: RepositoryContext) => Promise<T>,
   ): Promise<T> => fn(repos);
@@ -65,7 +89,7 @@ function buildDeps(overrides?: {
     personaRepository: persona,
   };
   const service = createAuthService(deps);
-  return { service, persona, usuario, hasher };
+  return { service, persona, usuario, rol, usuarioRol, paciente, hasher };
 }
 
 describe('authService.signUp', () => {
@@ -147,6 +171,32 @@ describe('authService.signUp', () => {
     });
 
     await expect(service.signUp(input)).rejects.toThrow('falló la base');
+  });
+
+  it('asigna PACIENTE global y crea paciente en la misma transacción', async () => {
+    const { service, usuarioRol, paciente } = buildDeps();
+
+    await service.signUp(input);
+
+    expect(usuarioRol.asignar).toHaveBeenCalledWith({
+      idUsuario: 'usuario-1',
+      idRol: 'rol-paciente',
+      idHospital: null,
+    });
+    expect(paciente.crear).toHaveBeenCalledWith({ personaId: 'persona-1' });
+  });
+
+  it('falla con 500 si el rol PACIENTE no está sembrado', async () => {
+    const { service, usuarioRol, paciente } = buildDeps({
+      rol: { buscarPorNombre: vi.fn().mockResolvedValue(undefined) },
+    });
+
+    await expect(service.signUp(input)).rejects.toMatchObject({
+      status: 500,
+      code: 'REQUIRED_ROLE_MISSING',
+    });
+    expect(usuarioRol.asignar).not.toHaveBeenCalled();
+    expect(paciente.crear).not.toHaveBeenCalled();
   });
 });
 

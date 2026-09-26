@@ -25,6 +25,7 @@ Diagramas de flujo de los procesos del sistema, escritos en
 
 ## Índice
 
-| Flujo                                | Descripción                                       |
-| ------------------------------------ | ------------------------------------------------- |
-| [`001-sign-up.md`](./001-sign-up.md) | Alta de usuario (onboarding, API y persistencia). |
+| Flujo                                      | Descripción                                                        |
+| ------------------------------------------ | ------------------------------------------------------------------ |
+| [`001-sign-up.md`](./001-sign-up.md)       | Alta de usuario (onboarding, API y persistencia).                  |
+| [`002-roles-base.md`](./002-roles-base.md) | Seed de roles, backfill y asignación de `PACIENTE` en el registro. |

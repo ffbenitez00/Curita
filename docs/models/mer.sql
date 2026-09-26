@@ -61,6 +61,9 @@ ALTER TABLE permiso_rol
 -- ============================================================================
 -- usuario_rol
 -- ============================================================================
+-- id_hospital es nullable: NULL representa un rol global (p. ej. PACIENTE,
+-- SUPER_ADMIN). Unicidad solo sobre asignaciones activas, tratando NULL como
+-- valor, vía usuario_rol_asignacion_activa_idx.
 ALTER TABLE usuario_rol
   ADD CONSTRAINT fk_usuario_rol_usuario
   FOREIGN KEY (id_usuario) REFERENCES usuario (id)
@@ -79,6 +82,8 @@ ALTER TABLE usuario_rol
 -- ============================================================================
 -- usuario_permiso
 -- ============================================================================
+-- id_hospital es nullable: NULL representa un permiso global. Unicidad solo
+-- sobre asignaciones activas vía usuario_permiso_asignacion_activa_idx.
 ALTER TABLE usuario_permiso
   ADD CONSTRAINT fk_usuario_permiso_usuario
   FOREIGN KEY (id_usuario) REFERENCES usuario (id)

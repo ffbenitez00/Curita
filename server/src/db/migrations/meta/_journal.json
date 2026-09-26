@@ -8,6 +8,27 @@
       "when": 1790122427492,
       "tag": "0000_brainy_expediter",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1790429154315,
+      "tag": "0001_true_maria_hill",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1790429355600,
+      "tag": "0002_seed_roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1790429486159,
+      "tag": "0003_backfill_paciente",
+      "breakpoints": true
     }
   ]
 }
