@@ -1,12 +1,16 @@
 import { AppError } from '../../lib/http-error.js';
+import type { TokenService } from '../../lib/jwt.js';
 import type { PasswordHasher } from '../../lib/password.js';
+import type { HospitalRepository } from '../hospital/hospital.repository.js';
 import type { PacienteRepository } from '../paciente/paciente.repository.js';
+import type { PermisoRepository } from '../permiso/permiso.repository.js';
 import type { PersonaRepository } from '../persona/persona.repository.js';
 import { ROLES } from '../rol/rol.constants.js';
 import type { RolRepository } from '../rol/rol.repository.js';
+import type { UsuarioPermisoRepository } from '../usuario/usuarioPermiso.repository.js';
 import type { UsuarioRolRepository } from '../usuario/usuarioRol.repository.js';
 import type { UsuarioRepository } from '../usuario/usuario.repository.js';
-import type { SignUpInput } from './auth.schemas.js';
+import type { SignInInput, SignUpInput } from './auth.schemas.js';
 
 export type RepositoryContext = {
   persona: PersonaRepository;
@@ -24,6 +28,13 @@ export type AuthDependencies = {
   transaction: TransactionRunner;
   hasher: PasswordHasher;
   personaRepository: PersonaRepository;
+  usuarioRepository: UsuarioRepository;
+  usuarioRolRepository: UsuarioRolRepository;
+  usuarioPermisoRepository: UsuarioPermisoRepository;
+  permisoRepository: PermisoRepository;
+  hospitalRepository: HospitalRepository;
+  tokenService: TokenService;
+  expiresInSeconds: number;
 };
 
 export type SignUpResult = {
@@ -40,16 +51,29 @@ export type AvailabilityResponse = {
   emailDisponible?: boolean;
 };
 
+export type SignInResult = {
+  accessToken: string;
+  tokenType: 'Bearer';
+  expiresIn: number;
+};
+
+const DUMMY_PASSWORD_HASH =
+  '$argon2id$v=19$m=65536,p=4,t=3$txmQCMBa8aCI66u0+bM/+A$TgJh3dURTiTpmV/Memmg17m1DVWKdfXEmHTKIw31JWs';
+
 export interface AuthService {
   signUp(input: SignUpInput): Promise<SignUpResult>;
   checkDocumento(numeroDocumento: number): Promise<{ disponible: boolean }>;
   checkEmail(email: string): Promise<{ disponible: boolean }>;
+  signIn(input: SignInInput): Promise<SignInResult>;
 }
 
 export function createAuthService({
   transaction,
   hasher,
   personaRepository,
+  usuarioRepository,
+  tokenService,
+  expiresInSeconds,
 }: AuthDependencies): AuthService {
   return {
     async signUp(input) {
@@ -131,6 +155,35 @@ export function createAuthService({
     async checkEmail(email) {
       const existente = await personaRepository.buscarPorEmail(email);
       return { disponible: !existente };
+    },
+
+    async signIn(input) {
+      const usuarioEncontrado =
+        await usuarioRepository.buscarPorEmailConCredenciales(input.email);
+
+      // Siempre se verifica un hash (real o dummy) para no filtrar por timing.
+      const passwordHash =
+        usuarioEncontrado?.passwordHash ?? DUMMY_PASSWORD_HASH;
+      const passwordValida = await hasher.verify(passwordHash, input.password);
+
+      const puedeIngresar =
+        usuarioEncontrado !== undefined &&
+        usuarioEncontrado.fechaBaja === null &&
+        passwordValida;
+
+      if (!puedeIngresar) {
+        throw new AppError(
+          401,
+          'INVALID_CREDENTIALS',
+          'El correo o la contraseña no son correctos.',
+        );
+      }
+
+      const accessToken = await tokenService.sign({
+        sub: usuarioEncontrado.id,
+      });
+
+      return { accessToken, tokenType: 'Bearer', expiresIn: expiresInSeconds };
     },
   };
 }
