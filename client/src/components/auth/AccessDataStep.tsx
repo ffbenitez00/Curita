@@ -1,5 +1,6 @@
-import { Description, Input, Label, TextField } from '@heroui/react';
+import { Input, Label, TextField } from '@heroui/react';
 
+import { PasswordField } from '@/components/auth/PasswordField';
 import type { AccessData, FieldErrors } from '@/types/auth';
 
 type Props = {
@@ -33,28 +34,20 @@ export function AccessDataStep({ values, errors, onChange }: Props) {
         <ErrorText message={errors.email} />
       </TextField>
 
-      <TextField isRequired isInvalid={Boolean(errors.password)}>
-        <Label>Contraseña</Label>
-        <Input
-          type="password"
-          value={values.password}
-          onChange={(event) => onChange('password', event.target.value)}
-        />
-        <Description>Mínimo 8 caracteres.</Description>
-        <ErrorText message={errors.password} />
-      </TextField>
+      <PasswordField
+        label="Contraseña"
+        description="Mínimo 8 caracteres."
+        value={values.password}
+        error={errors.password}
+        onChange={(value) => onChange('password', value)}
+      />
 
-      <TextField isRequired isInvalid={Boolean(errors.passwordConfirmation)}>
-        <Label>Confirmar contraseña</Label>
-        <Input
-          type="password"
-          value={values.passwordConfirmation}
-          onChange={(event) =>
-            onChange('passwordConfirmation', event.target.value)
-          }
-        />
-        <ErrorText message={errors.passwordConfirmation} />
-      </TextField>
+      <PasswordField
+        label="Confirmar contraseña"
+        value={values.passwordConfirmation}
+        error={errors.passwordConfirmation}
+        onChange={(value) => onChange('passwordConfirmation', value)}
+      />
     </div>
   );
 }

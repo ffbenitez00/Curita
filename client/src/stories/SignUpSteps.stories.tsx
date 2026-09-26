@@ -107,3 +107,18 @@ export const Confirmacion: Story = {
     </div>
   ),
 };
+
+export const ConfirmacionEnviando: Story = {
+  name: 'Confirmación enviando',
+  render: () => (
+    <div className="w-96">
+      <ConfirmationStep
+        personal={personalInicial}
+        access={accessInicial}
+        isSubmitting
+        onBack={() => {}}
+        onConfirm={() => {}}
+      />
+    </div>
+  ),
+};
