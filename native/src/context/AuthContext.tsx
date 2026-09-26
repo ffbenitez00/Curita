@@ -63,12 +63,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { accessToken } = await signInRequest(input);
       setToken(accessToken);
       setHasToken(true);
-      return queryClient.fetchQuery({
-        queryKey: ['auth', 'me'],
-        queryFn: getMe,
-      });
+      try {
+        return await queryClient.fetchQuery({
+          queryKey: ['auth', 'me'],
+          queryFn: getMe,
+        });
+      } catch (error) {
+        signOut();
+        throw error;
+      }
     },
-    [queryClient],
+    [queryClient, signOut],
   );
 
   const session = meQuery.data ?? null;

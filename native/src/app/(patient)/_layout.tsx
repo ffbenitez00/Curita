@@ -6,6 +6,10 @@ import { esPaciente } from '@/lib/landing';
 export default function PatientLayout() {
   const { status, session } = useAuth();
 
+  if (status === 'loading') {
+    return null;
+  }
+
   if (status === 'unauthenticated') {
     return <Redirect href="/auth/sign-in" />;
   }

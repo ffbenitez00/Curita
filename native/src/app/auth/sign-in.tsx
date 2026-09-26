@@ -7,7 +7,7 @@ import { SignInForm } from '@/components/auth/SignInForm';
 import { StyledSafeAreaView } from '@/components/StyledSafeAreaView';
 import { useAuth } from '@/context/AuthContext';
 import { ApiError } from '@/lib/http';
-import { esPaciente } from '@/lib/landing';
+import { resolveLanding } from '@/lib/landing';
 import { validateSignIn } from '@/lib/validation/signIn';
 import type { FieldErrors, SignInRequest } from '@/types/auth';
 
@@ -48,12 +48,11 @@ export default function SignInScreen() {
     setIsSubmitting(true);
     try {
       const session = await signIn(values);
-      if (esPaciente(session)) {
-        router.replace('/portal');
-      } else {
+      const landing = resolveLanding(session);
+      if (landing === '/sin-acceso') {
         signOut();
-        router.replace('/sin-acceso');
       }
+      router.replace(landing);
     } catch (error) {
       if (error instanceof ApiError && error.code === 'INVALID_CREDENTIALS') {
         setServerError('El correo o la contraseña no son correctos.');
