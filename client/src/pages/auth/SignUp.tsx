@@ -33,7 +33,7 @@ function SignUpContent() {
 
   if (step === 3) {
     return (
-      <main className="flex min-h-screen items-center justify-center p-6">
+      <div className="flex min-h-[70vh] items-center justify-center px-4 py-12 sm:py-16">
         <Card className={`w-full max-w-md ${stepAnimationClass}`}>
           <Card.Header>
             <Card.Title>¡Registro exitoso!</Card.Title>
@@ -51,12 +51,12 @@ function SignUpContent() {
             </Button>
           </Card.Content>
         </Card>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-6">
+    <div className="flex min-h-[70vh] items-center justify-center px-4 py-12 sm:py-16">
       <Card className="w-full max-w-lg">
         <Card.Header className="gap-2">
           <Card.Title>Crear cuenta</Card.Title>
@@ -128,7 +128,7 @@ function SignUpContent() {
           </div>
         </Card.Content>
       </Card>
-    </main>
+    </div>
   );
 }
 
