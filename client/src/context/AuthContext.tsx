@@ -37,16 +37,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryClient.removeQueries({ queryKey: ['auth', 'me'] });
   }, [queryClient]);
 
-  // Un 401 UNAUTHENTICATED limpia el token y deja la sesión como no autenticada.
+  // Un 401 UNAUTHENTICATED de cualquier query o mutación limpia el token y
+  // deja la sesión como no autenticada (CA11), sin depender de una query puntual.
   useEffect(() => {
-    if (
-      meQuery.error instanceof ApiError &&
-      meQuery.error.code === 'UNAUTHENTICATED'
-    ) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- el token invalidado por el servidor se refleja como sesión no autenticada
-      signOut();
-    }
-  }, [meQuery.error, signOut]);
+    const handleError = (error: unknown) => {
+      if (error instanceof ApiError && error.code === 'UNAUTHENTICATED') {
+        signOut();
+      }
+    };
+
+    const unsubscribeQueries = queryClient
+      .getQueryCache()
+      .subscribe((event) => {
+        handleError(event.query.state.error);
+      });
+
+    const unsubscribeMutations = queryClient
+      .getMutationCache()
+      .subscribe((event) => {
+        handleError(event.mutation?.state.error);
+      });
+
+    return () => {
+      unsubscribeQueries();
+      unsubscribeMutations();
+    };
+  }, [queryClient, signOut]);
 
   const signIn = useCallback(
     async (input: SignInRequest) => {

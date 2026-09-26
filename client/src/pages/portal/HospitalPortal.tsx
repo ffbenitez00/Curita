@@ -18,12 +18,14 @@ function HospitalPortal() {
           : 'Portal del hospital.'
       }
     >
-      <Link
-        className="text-primary block text-center text-sm"
-        to="/portal/select"
-      >
-        Cambiar de hospital
-      </Link>
+      {session && session.hospitales.length > 1 ? (
+        <Link
+          className="text-primary block text-center text-sm"
+          to="/portal/select"
+        >
+          Cambiar de hospital
+        </Link>
+      ) : null}
     </SessionPanel>
   );
 }

@@ -33,6 +33,10 @@ function SignIn() {
   };
 
   const onSubmit = async () => {
+    if (isSubmitting) {
+      return;
+    }
+
     const validation = validateSignIn(values);
     setErrors(validation);
     if (Object.keys(validation).length > 0) {
