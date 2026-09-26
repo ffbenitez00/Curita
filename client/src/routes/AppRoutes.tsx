@@ -1,5 +1,6 @@
 import { Route, Routes } from 'react-router';
 
+import { PublicLayout } from '@/components/layout/PublicLayout';
 import Home from '@/pages/Home';
 import NotFound from '@/pages/NotFound';
 import SinAcceso from '@/pages/SinAcceso';
@@ -19,11 +20,13 @@ import {
 export function AppRoutes() {
   return (
     <Routes>
-      <Route path="/" element={<Home />} />
+      <Route element={<PublicLayout />}>
+        <Route path="/" element={<Home />} />
 
-      <Route element={<RequireGuest />}>
-        <Route path="/auth/sign-up" element={<SignUp />} />
-        <Route path="/auth/sign-in" element={<SignIn />} />
+        <Route element={<RequireGuest />}>
+          <Route path="/auth/sign-up" element={<SignUp />} />
+          <Route path="/auth/sign-in" element={<SignIn />} />
+        </Route>
       </Route>
 
       <Route element={<RequireAuth />}>

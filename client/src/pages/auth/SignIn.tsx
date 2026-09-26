@@ -59,7 +59,7 @@ function SignIn() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-6">
+    <div className="flex min-h-[70vh] items-center justify-center px-4 py-12 sm:py-16">
       <Card className="w-full max-w-md">
         <Card.Header>
           <Card.Title>Iniciar sesión</Card.Title>
@@ -84,7 +84,7 @@ function SignIn() {
           </p>
         </Card.Content>
       </Card>
-    </main>
+    </div>
   );
 }
 
