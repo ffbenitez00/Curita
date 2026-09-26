@@ -1,29 +1,103 @@
 import { Button, Card } from 'heroui-native';
 import { useRouter } from 'expo-router';
-import { View } from 'react-native';
+import { useState } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 
+import { SignInForm } from '@/components/auth/SignInForm';
 import { StyledSafeAreaView } from '@/components/StyledSafeAreaView';
+import { useAuth } from '@/context/AuthContext';
+import { ApiError } from '@/lib/http';
+import { esPaciente } from '@/lib/landing';
+import { validateSignIn } from '@/lib/validation/signIn';
+import type { FieldErrors, SignInRequest } from '@/types/auth';
+
+const EMPTY: SignInRequest = { email: '', password: '' };
 
 export default function SignInScreen() {
   const router = useRouter();
+  const { signIn, signOut } = useAuth();
+  const [values, setValues] = useState<SignInRequest>(EMPTY);
+  const [errors, setErrors] = useState<FieldErrors<SignInRequest>>({});
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const onChange = (field: keyof SignInRequest, value: string) => {
+    setValues((previous) => ({ ...previous, [field]: value }));
+    setErrors((previous) => {
+      if (previous[field] === undefined) {
+        return previous;
+      }
+      const next = { ...previous };
+      delete next[field];
+      return next;
+    });
+    setServerError(null);
+  };
+
+  const onSubmit = async () => {
+    if (isSubmitting) {
+      return;
+    }
+
+    const validation = validateSignIn(values);
+    setErrors(validation);
+    if (Object.keys(validation).length > 0) {
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const session = await signIn(values);
+      if (esPaciente(session)) {
+        router.replace('/portal');
+      } else {
+        await signOut();
+        router.replace('/sin-acceso');
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'INVALID_CREDENTIALS') {
+        setServerError('El correo o la contraseña no son correctos.');
+      } else {
+        setServerError('No se pudo iniciar sesión. Intentá de nuevo.');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return (
     <StyledSafeAreaView className="flex-1 bg-background">
-      <View className="flex-1 justify-center px-6">
-        <Card className="gap-4">
-          <Card.Header>
-            <Card.Title>Iniciar sesión</Card.Title>
-            <Card.Description>
-              Próximamente vas a poder ingresar con tu correo y contraseña.
-            </Card.Description>
-          </Card.Header>
-          <Card.Body>
-            <Button variant="secondary" onPress={() => router.replace('/')}>
-              <Button.Label>Volver al inicio</Button.Label>
-            </Button>
-          </Card.Body>
-        </Card>
-      </View>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        className="flex-1"
+      >
+        <ScrollView
+          className="flex-1"
+          contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24 }}
+          keyboardShouldPersistTaps="handled"
+        >
+          <Card className="gap-4">
+            <Card.Header>
+              <Card.Title>Iniciar sesión</Card.Title>
+              <Card.Description>Ingresá con tu correo y contraseña.</Card.Description>
+            </Card.Header>
+            <Card.Body className="gap-4">
+              <SignInForm
+                values={values}
+                errors={errors}
+                serverError={serverError}
+                isSubmitting={isSubmitting}
+                onChange={onChange}
+                onSubmit={onSubmit}
+              />
+              <Pressable className="flex-row justify-center" onPress={() => router.push('/auth/sign-up')}>
+                <Text className="text-sm text-muted">¿No tenés cuenta? </Text>
+                <Text className="text-sm font-semibold text-primary-dark">Crear una cuenta</Text>
+              </Pressable>
+            </Card.Body>
+          </Card>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </StyledSafeAreaView>
   );
 }
