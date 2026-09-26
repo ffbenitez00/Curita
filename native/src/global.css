@@ -18,34 +18,67 @@
   --color-border-hover: color-mix(in srgb, #20484f 20%, transparent);
 }
 
-/* Tokens semánticos de HeroUI Native alineados a la identidad de Curita */
+/* Tokens semánticos de HeroUI Native alineados a la identidad de Curita.
+   Deben vivir dentro de :root para que Uniwind los aplique; si no, las
+   componentes usan la paleta por defecto (accent azul). */
 @layer theme {
-  @variant light {
-    --background: #fafafa;
-    --foreground: #072125;
+  :root {
+    @variant light {
+      --background: #fafafa;
+      --foreground: #072125;
 
-    --surface: #ffffff;
-    --surface-foreground: #072125;
+      --surface: #ffffff;
+      --surface-foreground: #072125;
 
-    --overlay: #ffffff;
-    --overlay-foreground: #072125;
+      --overlay: #ffffff;
+      --overlay-foreground: #072125;
 
-    --default: #dcf2ed;
-    --default-foreground: #20484f;
+      --default: #dcf2ed;
+      --default-foreground: #20484f;
 
-    --accent: #20484f;
-    --accent-foreground: #ffffff;
+      --accent: #20484f;
+      --accent-foreground: #ffffff;
 
-    --muted: #5f7476;
+      --muted: #5f7476;
 
-    --field-background: #ffffff;
-    --field-foreground: #072125;
-    --field-placeholder: var(--muted);
-    --field-border: #e2ecea;
+      --field-background: #ffffff;
+      --field-foreground: #072125;
+      --field-placeholder: var(--muted);
+      --field-border: #e2ecea;
 
-    --border: color-mix(in srgb, #20484f 12%, transparent);
-    --separator: #e2ecea;
-    --focus: #20484f;
-    --link: #20484f;
+      --border: color-mix(in srgb, #20484f 12%, transparent);
+      --separator: #e2ecea;
+      --focus: #20484f;
+      --link: #20484f;
+    }
+
+    @variant dark {
+      --background: #fafafa;
+      --foreground: #072125;
+
+      --surface: #ffffff;
+      --surface-foreground: #072125;
+
+      --overlay: #ffffff;
+      --overlay-foreground: #072125;
+
+      --default: #dcf2ed;
+      --default-foreground: #20484f;
+
+      --accent: #20484f;
+      --accent-foreground: #ffffff;
+
+      --muted: #5f7476;
+
+      --field-background: #ffffff;
+      --field-foreground: #072125;
+      --field-placeholder: var(--muted);
+      --field-border: #e2ecea;
+
+      --border: color-mix(in srgb, #20484f 12%, transparent);
+      --separator: #e2ecea;
+      --focus: #20484f;
+      --link: #20484f;
+    }
   }
 }
