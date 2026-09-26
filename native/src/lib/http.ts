@@ -2,6 +2,9 @@ import { getToken } from '@/lib/auth-token';
 import type { ApiErrorBody, ApiErrorDetail } from '@/types/api';
 
 const baseUrl = process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:3000';
+const TIMEOUT_MS = 15000;
+
+const NETWORK_ERROR_MESSAGE = 'No se pudo conectar con el servidor. Verificá tu conexión.';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -28,7 +31,22 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const response = await fetch(`${baseUrl}${path}`, { ...init, headers });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS);
+
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}${path}`, {
+      ...init,
+      headers,
+      signal: controller.signal,
+    });
+  } catch {
+    throw new ApiError(0, 'NETWORK_ERROR', NETWORK_ERROR_MESSAGE);
+  } finally {
+    clearTimeout(timeoutId);
+  }
+
   const body = (await response.json()) as T | ApiErrorBody;
 
   if (!response.ok) {

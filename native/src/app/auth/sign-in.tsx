@@ -56,6 +56,8 @@ export default function SignInScreen() {
     } catch (error) {
       if (error instanceof ApiError && error.code === 'INVALID_CREDENTIALS') {
         setServerError('El correo o la contraseña no son correctos.');
+      } else if (error instanceof ApiError && error.code === 'NETWORK_ERROR') {
+        setServerError('No se pudo conectar con el servidor. Verificá tu conexión.');
       } else {
         setServerError('No se pudo iniciar sesión. Intentá de nuevo.');
       }
