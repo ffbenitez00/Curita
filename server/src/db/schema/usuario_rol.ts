@@ -29,6 +29,9 @@ export const usuarioRol = pgTable(
       .defaultNow(),
   },
   (table) => [
+    // Índice único parcial sobre asignaciones activas. El modificador
+    // NULLS NOT DISTINCT se aplica a mano en la migración 0001 porque la
+    // versión instalada de drizzle no puede expresarlo: no recrear con db:push.
     uniqueIndex('usuario_rol_asignacion_activa_idx')
       .on(table.idUsuario, table.idRol, table.idHospital)
       .where(sql`${table.fechaBaja} is null`),
