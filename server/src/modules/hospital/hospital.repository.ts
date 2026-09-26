@@ -1,4 +1,4 @@
-import { inArray } from 'drizzle-orm';
+import { and, inArray, isNull } from 'drizzle-orm';
 
 import type { Executor } from '../../db.js';
 import { hospital } from '../../db/schema/index.js';
@@ -23,7 +23,7 @@ export function createHospitalRepository(
       return executor
         .select({ id: hospital.id, nombre: hospital.nombre })
         .from(hospital)
-        .where(inArray(hospital.id, ids));
+        .where(and(inArray(hospital.id, ids), isNull(hospital.fechaBaja)));
     },
   };
 }

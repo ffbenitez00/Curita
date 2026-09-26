@@ -11,8 +11,11 @@ function buildFakeExecutor() {
   const rows: unknown[] = [];
   const limit = vi.fn(async () => rows);
   const where = vi.fn(() => Object.assign(Promise.resolve(rows), { limit }));
-  const innerJoin = vi.fn(() => ({ where }));
-  const from = vi.fn(() => ({ innerJoin, where }));
+  const join: Record<string, unknown> = {};
+  const innerJoin = vi.fn(() => join);
+  join.where = where;
+  join.innerJoin = innerJoin;
+  const from = vi.fn(() => join);
   const select = vi.fn(() => ({ from }));
   const executor = { select } as unknown as Executor;
   return {

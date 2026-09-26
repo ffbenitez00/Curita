@@ -41,6 +41,7 @@ export function createUsuarioRolRepository(
           and(
             eq(usuarioRol.idUsuario, idUsuario),
             isNull(usuarioRol.fechaBaja),
+            isNull(rol.fechaBaja),
           ),
         );
     },
