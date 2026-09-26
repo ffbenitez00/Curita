@@ -1,7 +1,7 @@
-import { Button, Card } from 'heroui-native';
+import { Card } from 'heroui-native';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text } from 'react-native';
 
 import { SignInForm } from '@/components/auth/SignInForm';
 import { StyledSafeAreaView } from '@/components/StyledSafeAreaView';
@@ -51,7 +51,7 @@ export default function SignInScreen() {
       if (esPaciente(session)) {
         router.replace('/portal');
       } else {
-        await signOut();
+        signOut();
         router.replace('/sin-acceso');
       }
     } catch (error) {
