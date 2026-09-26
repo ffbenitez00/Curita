@@ -374,3 +374,95 @@ describe('authService.signIn', () => {
     });
   });
 });
+
+describe('authService.getSession', () => {
+  it('compone persona, roles, permisos únicos y hospitales', async () => {
+    const { service } = buildDeps({
+      usuario: {
+        buscarActivoPorId: vi.fn().mockResolvedValue({
+          id: 'usuario-1',
+          personaId: 'persona-1',
+          nombre: 'Ana',
+          apellido: 'Pérez',
+          email: 'ana@example.com',
+        }),
+      },
+      usuarioRol: {
+        asignar: vi.fn(),
+        listarAsignacionesActivas: vi.fn().mockResolvedValue([
+          { idRol: 'rol-paciente', rolNombre: 'PACIENTE', idHospital: null },
+          {
+            idRol: 'rol-medico',
+            rolNombre: 'MEDICO',
+            idHospital: 'hospital-1',
+          },
+        ]),
+      },
+      permiso: {
+        listarNombresPorRoles: vi
+          .fn()
+          .mockResolvedValue(['ver_turnos', 'ver_turnos']),
+      },
+      usuarioPermiso: {
+        listarPermisosDirectosActivos: vi
+          .fn()
+          .mockResolvedValue(['ver_turnos', 'editar_perfil']),
+      },
+      hospital: {
+        listarPorIds: vi
+          .fn()
+          .mockResolvedValue([
+            { id: 'hospital-1', nombre: 'Hospital Neuquén' },
+          ]),
+      },
+    });
+
+    await expect(service.getSession('usuario-1')).resolves.toEqual({
+      usuario: { id: 'usuario-1', personaId: 'persona-1' },
+      persona: {
+        id: 'persona-1',
+        nombre: 'Ana',
+        apellido: 'Pérez',
+        email: 'ana@example.com',
+      },
+      roles: [
+        { id: 'rol-paciente', nombre: 'PACIENTE', idHospital: null },
+        { id: 'rol-medico', nombre: 'MEDICO', idHospital: 'hospital-1' },
+      ],
+      permisos: ['ver_turnos', 'editar_perfil'],
+      hospitales: [
+        { id: 'hospital-1', nombre: 'Hospital Neuquén', roles: ['MEDICO'] },
+      ],
+    });
+  });
+
+  it('falla con 401 UNAUTHENTICATED si el usuario no está activo', async () => {
+    const { service } = buildDeps({
+      usuario: { buscarActivoPorId: vi.fn().mockResolvedValue(undefined) },
+    });
+
+    await expect(service.getSession('usuario-1')).rejects.toMatchObject({
+      status: 401,
+      code: 'UNAUTHENTICATED',
+    });
+  });
+
+  it('no expone el hash en la sesión (Review Focus)', async () => {
+    const { service } = buildDeps({
+      usuario: {
+        buscarActivoPorId: vi.fn().mockResolvedValue({
+          id: 'usuario-1',
+          personaId: 'persona-1',
+          nombre: 'Ana',
+          apellido: 'Pérez',
+          email: 'ana@example.com',
+        }),
+      },
+    });
+
+    const session = await service.getSession('usuario-1');
+
+    expect(JSON.stringify(session)).not.toContain('password');
+    expect(JSON.stringify(session)).not.toContain('hash');
+  });
+});

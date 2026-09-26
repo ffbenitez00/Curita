@@ -57,6 +57,31 @@ export type SignInResult = {
   expiresIn: number;
 };
 
+export type SessionRol = {
+  id: string;
+  nombre: string;
+  idHospital: string | null;
+};
+
+export type SessionHospital = {
+  id: string;
+  nombre: string;
+  roles: string[];
+};
+
+export type Session = {
+  usuario: { id: string; personaId: string };
+  persona: {
+    id: string;
+    nombre: string;
+    apellido: string;
+    email: string | null;
+  };
+  roles: SessionRol[];
+  permisos: string[];
+  hospitales: SessionHospital[];
+};
+
 const DUMMY_PASSWORD_HASH =
   '$argon2id$v=19$m=65536,p=4,t=3$txmQCMBa8aCI66u0+bM/+A$TgJh3dURTiTpmV/Memmg17m1DVWKdfXEmHTKIw31JWs';
 
@@ -65,6 +90,7 @@ export interface AuthService {
   checkDocumento(numeroDocumento: number): Promise<{ disponible: boolean }>;
   checkEmail(email: string): Promise<{ disponible: boolean }>;
   signIn(input: SignInInput): Promise<SignInResult>;
+  getSession(usuarioId: string): Promise<Session>;
 }
 
 export function createAuthService({
@@ -72,6 +98,10 @@ export function createAuthService({
   hasher,
   personaRepository,
   usuarioRepository,
+  usuarioRolRepository,
+  usuarioPermisoRepository,
+  permisoRepository,
+  hospitalRepository,
   tokenService,
   expiresInSeconds,
 }: AuthDependencies): AuthService {
@@ -184,6 +214,63 @@ export function createAuthService({
       });
 
       return { accessToken, tokenType: 'Bearer', expiresIn: expiresInSeconds };
+    },
+
+    async getSession(usuarioId) {
+      const usuarioActivo =
+        await usuarioRepository.buscarActivoPorId(usuarioId);
+      if (!usuarioActivo) {
+        throw new AppError(
+          401,
+          'UNAUTHENTICATED',
+          'Se requiere iniciar sesión.',
+        );
+      }
+
+      const asignaciones =
+        await usuarioRolRepository.listarAsignacionesActivas(usuarioId);
+
+      const roles: SessionRol[] = asignaciones.map((asignacion) => ({
+        id: asignacion.idRol,
+        nombre: asignacion.rolNombre,
+        idHospital: asignacion.idHospital,
+      }));
+
+      const idsRol = [...new Set(asignaciones.map((a) => a.idRol))];
+      const [permisosDeRoles, permisosDirectos] = await Promise.all([
+        permisoRepository.listarNombresPorRoles(idsRol),
+        usuarioPermisoRepository.listarPermisosDirectosActivos(usuarioId),
+      ]);
+      const permisos = [...new Set([...permisosDeRoles, ...permisosDirectos])];
+
+      const idsHospital = [
+        ...new Set(
+          asignaciones
+            .map((a) => a.idHospital)
+            .filter((id): id is string => id !== null),
+        ),
+      ];
+      const hospitalesBase = await hospitalRepository.listarPorIds(idsHospital);
+      const hospitales: SessionHospital[] = hospitalesBase.map((hospital) => ({
+        id: hospital.id,
+        nombre: hospital.nombre,
+        roles: asignaciones
+          .filter((a) => a.idHospital === hospital.id)
+          .map((a) => a.rolNombre),
+      }));
+
+      return {
+        usuario: { id: usuarioActivo.id, personaId: usuarioActivo.personaId },
+        persona: {
+          id: usuarioActivo.personaId,
+          nombre: usuarioActivo.nombre,
+          apellido: usuarioActivo.apellido,
+          email: usuarioActivo.email,
+        },
+        roles,
+        permisos,
+        hospitales,
+      };
     },
   };
 }
