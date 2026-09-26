@@ -1,0 +1,11 @@
+export const ROLES = {
+  SUPER_ADMIN: 'SUPER_ADMIN',
+  HOSPITAL_ADMIN: 'HOSPITAL_ADMIN',
+  MEDICO: 'MEDICO',
+  ENFERMERO: 'ENFERMERO',
+  RECEPCIONISTA: 'RECEPCIONISTA',
+  PACIENTE: 'PACIENTE',
+  AUDITOR: 'AUDITOR',
+} as const;
+
+export type RolNombre = (typeof ROLES)[keyof typeof ROLES];
