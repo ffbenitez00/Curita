@@ -1,18 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  createAuthService,
-  type AuthDependencies,
-  type RepositoryContext,
+import { createAuthService } from '../src/modules/auth/auth.service.js';
+import type {
+  AuthDependencies,
+  RepositoryContext,
 } from '../src/modules/auth/auth.service.js';
+import type { HospitalRepository } from '../src/modules/hospital/hospital.repository.js';
 import type { PacienteRepository } from '../src/modules/paciente/paciente.repository.js';
+import type { PermisoRepository } from '../src/modules/permiso/permiso.repository.js';
 import type {
   PersonaCreada,
   PersonaRepository,
 } from '../src/modules/persona/persona.repository.js';
 import type { RolRepository } from '../src/modules/rol/rol.repository.js';
+import type { UsuarioPermisoRepository } from '../src/modules/usuario/usuarioPermiso.repository.js';
 import type { UsuarioRolRepository } from '../src/modules/usuario/usuarioRol.repository.js';
 import type { UsuarioRepository } from '../src/modules/usuario/usuario.repository.js';
+import type { PasswordHasher } from '../src/lib/password.js';
+import type { TokenService } from '../src/lib/jwt.js';
 
 const input = {
   nombre: 'Ana',
@@ -33,6 +38,11 @@ function buildDeps(overrides?: {
   rol?: Partial<RolRepository>;
   usuarioRol?: Partial<UsuarioRolRepository>;
   paciente?: Partial<PacienteRepository>;
+  usuarioPermiso?: Partial<UsuarioPermisoRepository>;
+  permiso?: Partial<PermisoRepository>;
+  hospital?: Partial<HospitalRepository>;
+  tokenService?: Partial<TokenService>;
+  hasher?: Partial<PasswordHasher>;
 }) {
   const personaCreada: PersonaCreada = {
     id: 'persona-1',
@@ -55,6 +65,8 @@ function buildDeps(overrides?: {
     crear: vi
       .fn()
       .mockResolvedValue({ id: 'usuario-1', personaId: 'persona-1' }),
+    buscarPorEmailConCredenciales: vi.fn().mockResolvedValue(undefined),
+    buscarActivoPorId: vi.fn().mockResolvedValue(undefined),
     ...overrides?.usuario,
   };
   const rol: RolRepository = {
@@ -63,11 +75,29 @@ function buildDeps(overrides?: {
   };
   const usuarioRol: UsuarioRolRepository = {
     asignar: vi.fn().mockResolvedValue(undefined),
+    listarAsignacionesActivas: vi.fn().mockResolvedValue([]),
     ...overrides?.usuarioRol,
   };
   const paciente: PacienteRepository = {
     crear: vi.fn().mockResolvedValue({ personaId: 'persona-1' }),
     ...overrides?.paciente,
+  };
+  const usuarioPermiso: UsuarioPermisoRepository = {
+    listarPermisosDirectosActivos: vi.fn().mockResolvedValue([]),
+    ...overrides?.usuarioPermiso,
+  };
+  const permiso: PermisoRepository = {
+    listarNombresPorRoles: vi.fn().mockResolvedValue([]),
+    ...overrides?.permiso,
+  };
+  const hospital: HospitalRepository = {
+    listarPorIds: vi.fn().mockResolvedValue([]),
+    ...overrides?.hospital,
+  };
+  const tokenService: TokenService = {
+    sign: vi.fn().mockResolvedValue('jwt-firmado'),
+    verify: vi.fn().mockResolvedValue({ sub: 'usuario-1' }),
+    ...overrides?.tokenService,
   };
   const repos: RepositoryContext = {
     persona,
@@ -82,14 +112,34 @@ function buildDeps(overrides?: {
   const hasher = {
     hash: vi.fn().mockResolvedValue('hash-seguro'),
     verify: vi.fn().mockResolvedValue(true),
+    ...overrides?.hasher,
   };
   const deps: AuthDependencies = {
     transaction,
     hasher,
     personaRepository: persona,
+    usuarioRepository: usuario,
+    usuarioRolRepository: usuarioRol,
+    usuarioPermisoRepository: usuarioPermiso,
+    permisoRepository: permiso,
+    hospitalRepository: hospital,
+    tokenService,
+    expiresInSeconds: 28800,
   };
   const service = createAuthService(deps);
-  return { service, persona, usuario, rol, usuarioRol, paciente, hasher };
+  return {
+    service,
+    persona,
+    usuario,
+    rol,
+    usuarioRol,
+    paciente,
+    usuarioPermiso,
+    permiso,
+    hospital,
+    tokenService,
+    hasher,
+  };
 }
 
 describe('authService.signUp', () => {
@@ -243,5 +293,176 @@ describe('authService.checkEmail', () => {
     await expect(service.checkEmail('ana@example.com')).resolves.toEqual({
       disponible: false,
     });
+  });
+});
+
+const credenciales = { email: 'ana@example.com', password: 'secreto123' };
+
+const usuarioActivo = {
+  id: 'usuario-1',
+  personaId: 'persona-1',
+  nombre: 'Ana',
+  apellido: 'Pérez',
+  email: 'ana@example.com',
+  passwordHash: 'hash-seguro',
+  fechaBaja: null,
+};
+
+describe('authService.signIn', () => {
+  it('devuelve un token cuando las credenciales son válidas', async () => {
+    const { service, tokenService, hasher } = buildDeps({
+      usuario: {
+        buscarPorEmailConCredenciales: vi.fn().mockResolvedValue(usuarioActivo),
+      },
+    });
+
+    await expect(service.signIn(credenciales)).resolves.toEqual({
+      accessToken: 'jwt-firmado',
+      tokenType: 'Bearer',
+      expiresIn: 28800,
+    });
+    expect(hasher.verify).toHaveBeenCalledWith('secreto123', 'hash-seguro');
+    expect(tokenService.sign).toHaveBeenCalledWith({ sub: 'usuario-1' });
+  });
+
+  it('rechaza con 401 genérico si la contraseña es incorrecta', async () => {
+    const { service } = buildDeps({
+      usuario: {
+        buscarPorEmailConCredenciales: vi.fn().mockResolvedValue(usuarioActivo),
+      },
+      hasher: { hash: vi.fn(), verify: vi.fn().mockResolvedValue(false) },
+    });
+
+    await expect(service.signIn(credenciales)).rejects.toMatchObject({
+      status: 401,
+      code: 'INVALID_CREDENTIALS',
+    });
+  });
+
+  it('ejecuta verify con un hash dummy si el email no existe (Review Focus)', async () => {
+    const { service, hasher } = buildDeps({
+      usuario: {
+        buscarPorEmailConCredenciales: vi.fn().mockResolvedValue(undefined),
+      },
+      hasher: { hash: vi.fn(), verify: vi.fn().mockResolvedValue(false) },
+    });
+
+    await expect(service.signIn(credenciales)).rejects.toMatchObject({
+      status: 401,
+      code: 'INVALID_CREDENTIALS',
+    });
+    expect(hasher.verify).toHaveBeenCalledOnce();
+    const [, hashArg] = (hasher.verify as ReturnType<typeof vi.fn>).mock
+      .calls[0];
+    expect(hashArg).toContain('$argon2');
+  });
+
+  it('rechaza con el mismo 401 una cuenta inactiva (Review Focus)', async () => {
+    const { service } = buildDeps({
+      usuario: {
+        buscarPorEmailConCredenciales: vi.fn().mockResolvedValue({
+          ...usuarioActivo,
+          fechaBaja: new Date(),
+        }),
+      },
+    });
+
+    await expect(service.signIn(credenciales)).rejects.toMatchObject({
+      status: 401,
+      code: 'INVALID_CREDENTIALS',
+      message: 'El correo o la contraseña no son correctos.',
+    });
+  });
+});
+
+describe('authService.getSession', () => {
+  it('compone persona, roles, permisos únicos y hospitales', async () => {
+    const { service } = buildDeps({
+      usuario: {
+        buscarActivoPorId: vi.fn().mockResolvedValue({
+          id: 'usuario-1',
+          personaId: 'persona-1',
+          nombre: 'Ana',
+          apellido: 'Pérez',
+          email: 'ana@example.com',
+        }),
+      },
+      usuarioRol: {
+        asignar: vi.fn(),
+        listarAsignacionesActivas: vi.fn().mockResolvedValue([
+          { idRol: 'rol-paciente', rolNombre: 'PACIENTE', idHospital: null },
+          {
+            idRol: 'rol-medico',
+            rolNombre: 'MEDICO',
+            idHospital: 'hospital-1',
+          },
+        ]),
+      },
+      permiso: {
+        listarNombresPorRoles: vi
+          .fn()
+          .mockResolvedValue(['ver_turnos', 'ver_turnos']),
+      },
+      usuarioPermiso: {
+        listarPermisosDirectosActivos: vi
+          .fn()
+          .mockResolvedValue(['ver_turnos', 'editar_perfil']),
+      },
+      hospital: {
+        listarPorIds: vi
+          .fn()
+          .mockResolvedValue([
+            { id: 'hospital-1', nombre: 'Hospital Neuquén' },
+          ]),
+      },
+    });
+
+    await expect(service.getSession('usuario-1')).resolves.toEqual({
+      usuario: { id: 'usuario-1', personaId: 'persona-1' },
+      persona: {
+        id: 'persona-1',
+        nombre: 'Ana',
+        apellido: 'Pérez',
+        email: 'ana@example.com',
+      },
+      roles: [
+        { id: 'rol-paciente', nombre: 'PACIENTE', idHospital: null },
+        { id: 'rol-medico', nombre: 'MEDICO', idHospital: 'hospital-1' },
+      ],
+      permisos: ['ver_turnos', 'editar_perfil'],
+      hospitales: [
+        { id: 'hospital-1', nombre: 'Hospital Neuquén', roles: ['MEDICO'] },
+      ],
+    });
+  });
+
+  it('falla con 401 UNAUTHENTICATED si el usuario no está activo', async () => {
+    const { service } = buildDeps({
+      usuario: { buscarActivoPorId: vi.fn().mockResolvedValue(undefined) },
+    });
+
+    await expect(service.getSession('usuario-1')).rejects.toMatchObject({
+      status: 401,
+      code: 'UNAUTHENTICATED',
+    });
+  });
+
+  it('no expone el hash en la sesión (Review Focus)', async () => {
+    const { service } = buildDeps({
+      usuario: {
+        buscarActivoPorId: vi.fn().mockResolvedValue({
+          id: 'usuario-1',
+          personaId: 'persona-1',
+          nombre: 'Ana',
+          apellido: 'Pérez',
+          email: 'ana@example.com',
+        }),
+      },
+    });
+
+    const session = await service.getSession('usuario-1');
+
+    expect(JSON.stringify(session)).not.toContain('password');
+    expect(JSON.stringify(session)).not.toContain('hash');
   });
 });

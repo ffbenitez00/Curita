@@ -72,7 +72,7 @@ export function mapError(error: unknown): { status: number; body: ErrorBody } {
     body: {
       error: {
         code: 'INTERNAL_ERROR',
-        message: 'No se pudo completar el registro.',
+        message: 'No se pudo completar la operación.',
       },
     },
   };

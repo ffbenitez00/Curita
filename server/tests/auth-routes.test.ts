@@ -1,4 +1,5 @@
 import { faker } from '@faker-js/faker';
+import express from 'express';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -11,6 +12,8 @@ function buildService(overrides: Partial<AuthService> = {}): AuthService {
     signUp: vi.fn(),
     checkDocumento: vi.fn(),
     checkEmail: vi.fn(),
+    signIn: vi.fn(),
+    getSession: vi.fn(),
     ...overrides,
   };
 }
@@ -187,5 +190,116 @@ describe('POST /auth/availability', () => {
 
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('POST /auth/sign-in', () => {
+  it('responde 200 con el token', async () => {
+    const signIn = vi.fn().mockResolvedValue({
+      accessToken: 'jwt-firmado',
+      tokenType: 'Bearer',
+      expiresIn: 28800,
+    });
+    const app = createApp({ authService: buildService({ signIn }) });
+
+    const response = await request(app)
+      .post('/auth/sign-in')
+      .send({ email: 'ana@example.com', password: 'secreto123' });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      accessToken: 'jwt-firmado',
+      tokenType: 'Bearer',
+      expiresIn: 28800,
+    });
+  });
+
+  it('pasa al service el email normalizado', async () => {
+    const signIn = vi.fn().mockResolvedValue({
+      accessToken: 't',
+      tokenType: 'Bearer',
+      expiresIn: 28800,
+    });
+    const app = createApp({ authService: buildService({ signIn }) });
+
+    await request(app)
+      .post('/auth/sign-in')
+      .send({ email: '  Ana@Example.COM  ', password: 'secreto123' });
+
+    expect(signIn).toHaveBeenCalledWith({
+      email: 'ana@example.com',
+      password: 'secreto123',
+    });
+  });
+
+  it('responde 400 si faltan campos', async () => {
+    const app = createApp({ authService: buildService() });
+
+    const response = await request(app).post('/auth/sign-in').send({});
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('propaga el 401 INVALID_CREDENTIALS genérico (Review Focus)', async () => {
+    const signIn = vi
+      .fn()
+      .mockRejectedValue(
+        new AppError(
+          401,
+          'INVALID_CREDENTIALS',
+          'El correo o la contraseña no son correctos.',
+        ),
+      );
+    const app = createApp({ authService: buildService({ signIn }) });
+
+    const response = await request(app)
+      .post('/auth/sign-in')
+      .send({ email: 'ana@example.com', password: 'mala' });
+
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe('INVALID_CREDENTIALS');
+    expect(response.body.error.message).toBe(
+      'El correo o la contraseña no son correctos.',
+    );
+  });
+});
+
+describe('GET /auth/me', () => {
+  it('responde 200 con la sesión y sin credenciales (Review Focus)', async () => {
+    const session = {
+      usuario: { id: 'usuario-1', personaId: 'persona-1' },
+      persona: {
+        id: 'persona-1',
+        nombre: 'Ana',
+        apellido: 'Pérez',
+        email: 'ana@example.com',
+      },
+      roles: [{ id: 'rol-1', nombre: 'PACIENTE', idHospital: null }],
+      permisos: [],
+      hospitales: [],
+    };
+    const getSession = vi.fn().mockResolvedValue(session);
+    const authenticate = (
+      _req: express.Request,
+      res: express.Response,
+      next: express.NextFunction,
+    ) => {
+      res.locals.auth = { usuarioId: 'usuario-1' };
+      next();
+    };
+    const app = createApp({
+      authService: buildService({ getSession }),
+      authenticate,
+    });
+
+    const response = await request(app)
+      .get('/auth/me')
+      .set('Authorization', 'Bearer valido');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(session);
+    expect(JSON.stringify(response.body)).not.toContain('password');
+    expect(getSession).toHaveBeenCalledWith('usuario-1');
   });
 });

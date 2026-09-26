@@ -111,3 +111,15 @@ export const availabilitySchema = z
   );
 
 export type AvailabilityInput = z.infer<typeof availabilitySchema>;
+
+export const signInSchema = z.object({
+  email: emailSchema,
+  password: z
+    .string({ message: 'Ingresá tu contraseña.' })
+    .min(1, { message: 'Ingresá tu contraseña.' })
+    .max(128, {
+      message: 'La contraseña no puede superar los 128 caracteres.',
+    }),
+});
+
+export type SignInInput = z.infer<typeof signInSchema>;

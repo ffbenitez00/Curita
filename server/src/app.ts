@@ -1,10 +1,13 @@
 import cors from 'cors';
-import express from 'express';
+import express, { type RequestHandler } from 'express';
 
 import { pool } from './db.js';
 import { env } from './env.js';
 import { errorHandler } from './middleware/error-handler.js';
-import { authDependencies } from './modules/auth/auth.dependencies.js';
+import {
+  authDependencies,
+  authenticate as defaultAuthenticate,
+} from './modules/auth/auth.dependencies.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import {
   createAuthService,
@@ -13,10 +16,12 @@ import {
 
 export type AppDependencies = {
   authService?: AuthService;
+  authenticate?: RequestHandler;
 };
 
 export function createApp({
   authService = createAuthService(authDependencies),
+  authenticate = defaultAuthenticate,
 }: AppDependencies = {}): express.Express {
   const app = express();
 
@@ -36,7 +41,7 @@ export function createApp({
     }
   });
 
-  app.use('/auth', createAuthRouter(authService));
+  app.use('/auth', createAuthRouter(authService, authenticate));
 
   app.use(errorHandler);
 

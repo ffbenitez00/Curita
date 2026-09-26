@@ -49,6 +49,13 @@ function Home() {
           >
             Crear una cuenta
           </Button>
+          <Button
+            variant="ghost"
+            className="w-full"
+            onPress={() => navigate('/auth/sign-in')}
+          >
+            Iniciar sesión
+          </Button>
         </Card.Content>
       </Card>
     </main>
