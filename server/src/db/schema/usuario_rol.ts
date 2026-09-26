@@ -1,4 +1,5 @@
-import { pgTable, primaryKey, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { pgTable, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 import { hospital } from './hospital.js';
 import { rol } from './rol.js';
@@ -7,15 +8,16 @@ import { usuario } from './usuario.js';
 export const usuarioRol = pgTable(
   'usuario_rol',
   {
+    id: uuid('id').primaryKey().defaultRandom(),
     idUsuario: uuid('id_usuario')
       .notNull()
       .references(() => usuario.id, { onDelete: 'cascade' }),
     idRol: uuid('id_rol')
       .notNull()
       .references(() => rol.id, { onDelete: 'cascade' }),
-    idHospital: uuid('id_hospital')
-      .notNull()
-      .references(() => hospital.id, { onDelete: 'cascade' }),
+    idHospital: uuid('id_hospital').references(() => hospital.id, {
+      onDelete: 'cascade',
+    }),
     fechaBaja: timestamp('fecha_baja', { withTimezone: true }),
     fechaAlta: timestamp('fecha_alta', { withTimezone: true })
       .notNull()
@@ -27,6 +29,8 @@ export const usuarioRol = pgTable(
       .defaultNow(),
   },
   (table) => [
-    primaryKey({ columns: [table.idUsuario, table.idRol, table.idHospital] }),
+    uniqueIndex('usuario_rol_asignacion_activa_idx')
+      .on(table.idUsuario, table.idRol, table.idHospital)
+      .where(sql`${table.fechaBaja} is null`),
   ],
 );
