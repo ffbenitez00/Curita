@@ -1,4 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
+import { Check, Copy } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 type CodeBlockRootProps = {
@@ -16,43 +17,6 @@ type CodeBlockCodeProps = {
   language?: string;
   className?: string;
 };
-
-function CopyIcon() {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="size-3.5"
-      aria-hidden="true"
-    >
-      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
-      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
-    </svg>
-  );
-}
-
-function CheckIcon() {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="size-3.5"
-      aria-hidden="true"
-    >
-      <path d="M20 6 9 17l-5-5" />
-    </svg>
-  );
-}
 
 function CodeBlockRoot({ children, className }: CodeBlockRootProps) {
   return (
@@ -98,7 +62,11 @@ function CodeBlockCopyButton({ code, className }: CodeBlockCopyButtonProps) {
       aria-label="Copiar código"
       className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-primary-light transition-colors hover:bg-white/10 ${className ?? ''}`}
     >
-      {copied ? <CheckIcon /> : <CopyIcon />}
+      {copied ? (
+        <Check className="size-3.5" aria-hidden="true" />
+      ) : (
+        <Copy className="size-3.5" aria-hidden="true" />
+      )}
       {copied ? 'Copiado' : 'Copiar'}
     </button>
   );
