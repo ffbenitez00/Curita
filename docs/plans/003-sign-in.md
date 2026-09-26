@@ -946,7 +946,7 @@ describe('authService.signIn', () => {
       tokenType: 'Bearer',
       expiresIn: 28800,
     });
-    expect(hasher.verify).toHaveBeenCalledWith('hash-seguro', 'secreto123');
+    expect(hasher.verify).toHaveBeenCalledWith('secreto123', 'hash-seguro');
     expect(tokenService.sign).toHaveBeenCalledWith({ sub: 'usuario-1' });
   });
 
@@ -977,7 +977,7 @@ describe('authService.signIn', () => {
       code: 'INVALID_CREDENTIALS',
     });
     expect(hasher.verify).toHaveBeenCalledOnce();
-    const [hashArg] = (hasher.verify as ReturnType<typeof vi.fn>).mock.calls[0];
+    const [, hashArg] = (hasher.verify as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(hashArg).toContain('$argon2');
   });
 
@@ -1072,7 +1072,7 @@ export function createAuthService({
       // Siempre se verifica un hash (real o dummy) para no filtrar por timing.
       const passwordHash =
         usuarioEncontrado?.passwordHash ?? DUMMY_PASSWORD_HASH;
-      const passwordValida = await hasher.verify(passwordHash, input.password);
+      const passwordValida = await hasher.verify(input.password, passwordHash);
 
       const puedeIngresar =
         usuarioEncontrado !== undefined &&
