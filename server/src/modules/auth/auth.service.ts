@@ -164,7 +164,7 @@ export function createAuthService({
       // Siempre se verifica un hash (real o dummy) para no filtrar por timing.
       const passwordHash =
         usuarioEncontrado?.passwordHash ?? DUMMY_PASSWORD_HASH;
-      const passwordValida = await hasher.verify(passwordHash, input.password);
+      const passwordValida = await hasher.verify(input.password, passwordHash);
 
       const puedeIngresar =
         usuarioEncontrado !== undefined &&

@@ -321,7 +321,7 @@ describe('authService.signIn', () => {
       tokenType: 'Bearer',
       expiresIn: 28800,
     });
-    expect(hasher.verify).toHaveBeenCalledWith('hash-seguro', 'secreto123');
+    expect(hasher.verify).toHaveBeenCalledWith('secreto123', 'hash-seguro');
     expect(tokenService.sign).toHaveBeenCalledWith({ sub: 'usuario-1' });
   });
 
@@ -352,7 +352,8 @@ describe('authService.signIn', () => {
       code: 'INVALID_CREDENTIALS',
     });
     expect(hasher.verify).toHaveBeenCalledOnce();
-    const [hashArg] = (hasher.verify as ReturnType<typeof vi.fn>).mock.calls[0];
+    const [, hashArg] = (hasher.verify as ReturnType<typeof vi.fn>).mock
+      .calls[0];
     expect(hashArg).toContain('$argon2');
   });
 
