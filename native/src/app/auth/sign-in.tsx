@@ -90,7 +90,10 @@ export default function SignInScreen() {
                 onChange={onChange}
                 onSubmit={onSubmit}
               />
-              <Pressable className="flex-row justify-center" onPress={() => router.push('/auth/sign-up')}>
+              <Pressable
+                className="flex-row justify-center"
+                onPress={() => router.push('/auth/sign-up')}
+              >
                 <Text className="text-sm text-muted">¿No tenés cuenta? </Text>
                 <Text className="text-sm font-semibold text-primary-dark">Crear una cuenta</Text>
               </Pressable>
