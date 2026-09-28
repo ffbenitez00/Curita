@@ -65,3 +65,27 @@ export function createRequireHospitalAccess(
     };
   };
 }
+
+export function createRequireGlobalRole(usuarioRolRepository: AuthRepository) {
+  return (rolesPermitidos: string[]): RequestHandler => {
+    return async (_req, res, next) => {
+      const usuarioId = authUsuarioId(res);
+      if (!usuarioId) {
+        next(forbidden());
+        return;
+      }
+      const asignaciones =
+        await usuarioRolRepository.listarAsignacionesActivas(usuarioId);
+      const tieneRolGlobal = asignaciones.some(
+        (asignacion) =>
+          asignacion.idHospital === null &&
+          rolesPermitidos.includes(asignacion.rolNombre),
+      );
+      if (!tieneRolGlobal) {
+        next(forbidden());
+        return;
+      }
+      next();
+    };
+  };
+}
