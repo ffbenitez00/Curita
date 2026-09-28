@@ -13,15 +13,25 @@ import {
   createAuthService,
   type AuthService,
 } from './modules/auth/auth.service.js';
+import {
+  dashboardRequireRole as defaultDashboardRequireRole,
+  dashboardService as defaultDashboardService,
+} from './modules/dashboard/dashboard.dependencies.js';
+import { createDashboardRouter } from './modules/dashboard/dashboard.routes.js';
+import type { DashboardService } from './modules/dashboard/dashboard.service.js';
 
 export type AppDependencies = {
   authService?: AuthService;
   authenticate?: RequestHandler;
+  dashboardService?: DashboardService;
+  dashboardRequireRole?: RequestHandler;
 };
 
 export function createApp({
   authService = createAuthService(authDependencies),
   authenticate = defaultAuthenticate,
+  dashboardService = defaultDashboardService,
+  dashboardRequireRole = defaultDashboardRequireRole,
 }: AppDependencies = {}): express.Express {
   const app = express();
 
@@ -42,6 +52,10 @@ export function createApp({
   });
 
   app.use('/auth', createAuthRouter(authService, authenticate));
+  app.use(
+    '/dashboard',
+    createDashboardRouter(dashboardService, authenticate, dashboardRequireRole),
+  );
 
   app.use(errorHandler);
 
