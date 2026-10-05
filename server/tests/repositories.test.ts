@@ -6,9 +6,22 @@ import { createRolRepository } from '../src/modules/rol/rol.repository.js';
 import { createUsuarioRolRepository } from '../src/modules/usuario/usuarioRol.repository.js';
 
 function buildFakeExecutor() {
-  const limit = vi.fn(async () => [] as unknown[]);
-  const where = vi.fn(() => ({ limit }));
-  const from = vi.fn(() => ({ where }));
+  // Cada eslabon de la cadena de drizzle es awaitable y ademas expone `limit`,
+  // igual que el query builder real. `state.rows` es lo que resuelve la
+  // consulta; `limit` se puede sobreescribir por test.
+  const state: { rows: unknown[] } = { rows: [] };
+  const limit = vi.fn(async () => state.rows);
+  const query = () => {
+    const promise = Promise.resolve(state.rows) as Promise<unknown[]> & {
+      limit: typeof limit;
+    };
+    promise.limit = limit;
+    return promise;
+  };
+
+  const where = vi.fn(query);
+  const innerJoin = vi.fn(() => ({ where }));
+  const from = vi.fn(() => ({ where, innerJoin }));
   const select = vi.fn(() => ({ from }));
 
   const returning = vi.fn(async () => [] as unknown[]);
@@ -17,7 +30,18 @@ function buildFakeExecutor() {
 
   const executor = { select, insert } as unknown as Executor;
 
-  return { executor, select, from, where, limit, insert, values, returning };
+  return {
+    executor,
+    state,
+    select,
+    from,
+    where,
+    limit,
+    innerJoin,
+    insert,
+    values,
+    returning,
+  };
 }
 
 describe('createRolRepository.buscarPorNombre', () => {
@@ -81,5 +105,31 @@ describe('createPacienteRepository.crear', () => {
       idPersona: 'persona-1',
       obraSocial: null,
     });
+  });
+});
+
+describe('createPacienteRepository.buscarPorUsuario', () => {
+  it('busca por id de usuario con innerJoin y devuelve idPersona', async () => {
+    const fake = buildFakeExecutor();
+    fake.state.rows = [{ idPersona: 'persona-1' }];
+
+    const repo = createPacienteRepository(fake.executor);
+
+    await expect(repo.buscarPorUsuario('usuario-1')).resolves.toEqual({
+      idPersona: 'persona-1',
+    });
+    expect(fake.select).toHaveBeenCalledOnce();
+    expect(fake.from).toHaveBeenCalledOnce();
+    // `paciente` no tiene id de usuario: el join con `usuario` es obligatorio.
+    expect(fake.innerJoin).toHaveBeenCalledOnce();
+    expect(fake.where).toHaveBeenCalledOnce();
+  });
+
+  it('devuelve undefined si el usuario no tiene ficha de paciente', async () => {
+    const fake = buildFakeExecutor();
+
+    const repo = createPacienteRepository(fake.executor);
+
+    await expect(repo.buscarPorUsuario('usuario-1')).resolves.toBeUndefined();
   });
 });

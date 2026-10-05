@@ -1,0 +1,524 @@
+import type { ActorHospital } from '../../lib/auth-context.js';
+import { AppError } from '../../lib/http-error.js';
+import { isCheckViolation, isForeignKeyViolation } from '../../lib/pg-error.js';
+import { ROLES } from '../rol/rol.constants.js';
+import type {
+  EstadoLote,
+  EstadoLoteActual,
+  EstadoReceta,
+  EstadoRecetaActual,
+  LoteListado,
+  LoteRepository,
+  RecetaListado,
+} from './lote.repository.js';
+import type {
+  CrearLoteBody,
+  CrearRecetaBody,
+  ListarLotesQuery,
+  ListarRecetasQuery,
+  RegistrarEstadoLoteBody,
+  RegistrarEstadoRecetaBody,
+  RegistrarRetiroBody,
+} from './lote.schemas.js';
+
+/**
+ * Transiciones permitidas. `descartado` y `consumido` son terminales; de un lote
+ * `disponible` se puede pasar a cualquiera de los otros cuatro, y de `vencido` o
+ * `defectuoso` solo a `descartado` (un lote vencido no se consume).
+ */
+const TRANSICIONES_LOTE: Record<EstadoLote, EstadoLote[]> = {
+  disponible: ['vencido', 'defectuoso', 'descartado', 'consumido'],
+  vencido: ['descartado'],
+  defectuoso: ['descartado'],
+  descartado: [],
+  consumido: [],
+};
+
+// `vencida` y `consumida` son terminales. Sin esta cadena una receta consumida
+// podria volver a usarse para justificar otro retiro de stock.
+const TRANSICIONES_RECETA: Record<EstadoReceta, EstadoReceta[]> = {
+  disponible: ['consumida', 'vencida'],
+  consumida: [],
+  vencida: [],
+};
+
+// Nombres de constraints generados por drizzle en la migracion 0008.
+const FK_LOTE_HOSPITAL = 'lote_id_hospital_hospital_id_fk';
+const FK_LOTE_FARMACO = 'lote_id_farmaco_farmaco_id_fk';
+const FK_ESTADO_LOTE = 'estado_lote_id_lote_lote_id_fk';
+const FK_ESTADO_LOTE_USUARIO = 'estado_lote_id_usuario_usuario_id_fk';
+const FK_RECETA_PACIENTE = 'receta_id_paciente_paciente_id_persona_fk';
+const FK_RECETA_MEDICO = 'receta_id_persona_medico_id_persona_fk';
+const FK_RECETA_FARMACO = 'receta_id_farmaco_farmaco_id_fk';
+const FK_RECETA_HOSPITAL = 'receta_id_hospital_hospital_id_fk';
+const FK_ESTADO_RECETA = 'estado_receta_id_receta_receta_id_fk';
+const FK_ESTADO_RECETA_USUARIO = 'estado_receta_id_usuario_usuario_id_fk';
+const FK_RETIRO_LOTE = 'retiro_id_lote_lote_id_fk';
+const FK_RETIRO_ESTADO_RECETA = 'retiro_estado_receta_fk';
+const CHECK_CANTIDAD_LOTE = 'lote_cantidad_coherente_check';
+
+export type ListarLotesResultado = { filas: LoteListado[]; total: number };
+export type ListarRecetasResultado = { filas: RecetaListado[]; total: number };
+
+export type RegistrarRetiroResultado = {
+  id: string;
+  /** Stock que queda en el lote despues del retiro. */
+  cantidadDisponible: number;
+};
+
+export interface LoteService {
+  listar(
+    actor: ActorHospital,
+    input: ListarLotesQuery,
+  ): Promise<ListarLotesResultado>;
+  listarRecetas(
+    actor: ActorHospital,
+    input: ListarRecetasQuery,
+  ): Promise<ListarRecetasResultado>;
+  crear(actor: ActorHospital, input: CrearLoteBody): Promise<{ id: string }>;
+  registrarEstadoLote(
+    actor: ActorHospital,
+    input: { idLote: string } & RegistrarEstadoLoteBody,
+  ): Promise<EstadoLoteActual>;
+  obtenerEstadoLoteActual(
+    actor: ActorHospital,
+    idLote: string,
+  ): Promise<EstadoLoteActual>;
+  crearReceta(
+    actor: ActorHospital,
+    input: CrearRecetaBody,
+  ): Promise<{ id: string }>;
+  registrarEstadoReceta(
+    actor: ActorHospital,
+    input: { idReceta: string } & RegistrarEstadoRecetaBody,
+  ): Promise<EstadoRecetaActual>;
+  registrarRetiro(
+    actor: ActorHospital,
+    input: { idLote: string } & RegistrarRetiroBody,
+  ): Promise<RegistrarRetiroResultado>;
+}
+
+/**
+ * El hospital sale siempre de `actor.idHospitalActivo`, que es el valor que el
+ * middleware ya verifico contra las asignaciones del actor. Usar el `hospitalId`
+ * del body o del query dejaria una ventana: el middleware valida uno y el
+ * servicio usaria el otro. Mismo criterio que en `turno`.
+ */
+function hospitalDelActor(actor: ActorHospital): string {
+  if (!actor.idHospitalActivo) {
+    throw new AppError(
+      403,
+      'HOSPITAL_SIN_ASIGNAR',
+      'No tenés un hospital seleccionado.',
+    );
+  }
+  return actor.idHospitalActivo;
+}
+
+function esPaciente(actor: ActorHospital): boolean {
+  return actor.roles.includes(ROLES.PACIENTE);
+}
+
+/**
+ * El lote tiene que ser del hospital sobre el que el actor esta operando. Sin
+ * esto un profesional de un hospital podria despachar stock de otro.
+ */
+function exigirHospital(actor: ActorHospital, idHospital: string): void {
+  if (actor.idHospitalActivo && actor.idHospitalActivo !== idHospital) {
+    throw new AppError(
+      403,
+      'HOSPITAL_NO_PERMITIDO',
+      'El registro no pertenece al hospital seleccionado.',
+    );
+  }
+}
+
+/**
+ * Traduce los errores de FK de `estado_lote`. Comparte el caso de `lote` y
+ * `receta` porque los dos inserts de estado son analogos.
+ */
+function traducirEstado(
+  error: unknown,
+  nombres: {
+    lote: string;
+    usuario: string;
+    noEncontrado: [number, string, string];
+  },
+): AppError | undefined {
+  if (isForeignKeyViolation(error, nombres.lote)) {
+    return new AppError(
+      nombres.noEncontrado[0],
+      nombres.noEncontrado[1],
+      nombres.noEncontrado[2],
+    );
+  }
+  // `id_usuario` sale del actor: solo falla si se borro entre el login y el
+  // insert.
+  if (isForeignKeyViolation(error, nombres.usuario)) {
+    return new AppError(
+      401,
+      'USUARIO_INVALIDO',
+      'Tu usuario ya no está activo.',
+    );
+  }
+  return undefined;
+}
+
+export function createLoteService({
+  repository,
+}: {
+  repository: LoteRepository;
+}): LoteService {
+  return {
+    async listar(actor, input) {
+      return repository.listar({
+        idHospital: hospitalDelActor(actor),
+        idFarmaco: input.idFarmaco,
+        limit: input.porPagina,
+        offset: (input.pagina - 1) * input.porPagina,
+      });
+    },
+
+    async listarRecetas(actor, input) {
+      // Un PACIENTE solo ve sus propias recetas: se descarta el `idPaciente`
+      // del query en vez de rechazarlo, para no filtrar que el filtro existe.
+      const idPaciente = esPaciente(actor)
+        ? (actor.idPersona ?? undefined)
+        : input.idPaciente;
+
+      if (esPaciente(actor) && !idPaciente) {
+        throw new AppError(
+          403,
+          'PACIENTE_SIN_FICHA',
+          'Tu usuario no está asociado a un paciente.',
+        );
+      }
+
+      return repository.listarRecetas({
+        idHospital: hospitalDelActor(actor),
+        idFarmaco: input.idFarmaco,
+        idPaciente,
+        limit: input.porPagina,
+        offset: (input.pagina - 1) * input.porPagina,
+      });
+    },
+
+    async crear(actor, input) {
+      const datos = {
+        idHospital: hospitalDelActor(actor),
+        idFarmaco: input.idFarmaco,
+        fechaFabricacion: input.fechaFabricacion ?? null,
+        fechaVencimiento: input.fechaVencimiento ?? null,
+        cantidad: input.cantidad,
+      };
+
+      try {
+        return await repository.crear(datos);
+      } catch (error) {
+        if (isForeignKeyViolation(error, FK_LOTE_FARMACO)) {
+          throw new AppError(
+            400,
+            'FARMACO_INVALIDO',
+            'El fármaco indicado no existe.',
+          );
+        }
+        if (isForeignKeyViolation(error, FK_LOTE_HOSPITAL)) {
+          throw new AppError(
+            400,
+            'HOSPITAL_INVALIDO',
+            'El hospital indicado no existe.',
+          );
+        }
+        const estado = traducirEstado(error, {
+          lote: FK_ESTADO_LOTE,
+          usuario: FK_ESTADO_LOTE_USUARIO,
+          noEncontrado: [404, 'LOTE_NO_ENCONTRADO', 'El lote no existe.'],
+        });
+        if (estado) {
+          throw estado;
+        }
+        // El guard del `UPDATE` de `descontar` ya evita pasar de cero, asi que
+        // este check solo salta si alguien escribe `lote` por otra via.
+        if (isCheckViolation(error, CHECK_CANTIDAD_LOTE)) {
+          throw new AppError(
+            400,
+            'CANTIDAD_INCOHERENTE',
+            'La cantidad disponible no puede ser negativa ni superar la total.',
+          );
+        }
+        throw error;
+      }
+    },
+
+    async registrarEstadoLote(actor, input) {
+      const lote = await repository.buscarPorId(input.idLote);
+      if (!lote) {
+        throw new AppError(404, 'LOTE_NO_ENCONTRADO', 'El lote no existe.');
+      }
+      exigirHospital(actor, lote.idHospital);
+
+      if (!lote.estado) {
+        throw new AppError(
+          409,
+          'LOTE_SIN_ESTADO',
+          'El lote no tiene un estado vigente.',
+        );
+      }
+
+      if (!TRANSICIONES_LOTE[lote.estado].includes(input.estado)) {
+        throw new AppError(
+          409,
+          'TRANSICION_INVALIDA',
+          `No se puede pasar de "${lote.estado}" a "${input.estado}".`,
+        );
+      }
+
+      try {
+        return await repository.registrarEstadoLote({
+          idLote: input.idLote,
+          idUsuario: actor.usuarioId,
+          estado: input.estado,
+        });
+      } catch (error) {
+        const errorTraducido = traducirEstado(error, {
+          lote: FK_ESTADO_LOTE,
+          usuario: FK_ESTADO_LOTE_USUARIO,
+          noEncontrado: [404, 'LOTE_NO_ENCONTRADO', 'El lote no existe.'],
+        });
+        if (errorTraducido) {
+          throw errorTraducido;
+        }
+        throw error;
+      }
+    },
+
+    async obtenerEstadoLoteActual(actor, idLote) {
+      const lote = await repository.buscarPorId(idLote);
+      if (!lote) {
+        throw new AppError(404, 'LOTE_NO_ENCONTRADO', 'El lote no existe.');
+      }
+      exigirHospital(actor, lote.idHospital);
+
+      const actual = await repository.obtenerEstadoLoteActual(idLote);
+      if (!actual) {
+        throw new AppError(
+          404,
+          'LOTE_NO_ENCONTRADO',
+          'El lote no existe o no tiene estados.',
+        );
+      }
+
+      return actual;
+    },
+
+    async crearReceta(actor, input) {
+      const datos = {
+        idHospital: hospitalDelActor(actor),
+        idPaciente: input.idPaciente,
+        idPersona: input.idPersona,
+        idFarmaco: input.idFarmaco,
+        unidades: input.unidades ?? null,
+        dosis: input.dosis ?? null,
+        descripcion: input.descripcion ?? null,
+        fechaVencimiento: input.fechaVencimiento ?? null,
+      };
+
+      try {
+        return await repository.crearReceta(datos);
+      } catch (error) {
+        if (isForeignKeyViolation(error, FK_RECETA_PACIENTE)) {
+          throw new AppError(
+            400,
+            'PACIENTE_INVALIDO',
+            'El paciente indicado no existe.',
+          );
+        }
+        // `receta.id_persona` referencia `medico.id_persona`: una receta la
+        // firma un médico, no cualquier persona.
+        if (isForeignKeyViolation(error, FK_RECETA_MEDICO)) {
+          throw new AppError(
+            400,
+            'MEDICO_INVALIDO',
+            'La persona indicada no está registrada como médico.',
+          );
+        }
+        if (isForeignKeyViolation(error, FK_RECETA_FARMACO)) {
+          throw new AppError(
+            400,
+            'FARMACO_INVALIDO',
+            'El fármaco indicado no existe.',
+          );
+        }
+        if (isForeignKeyViolation(error, FK_RECETA_HOSPITAL)) {
+          throw new AppError(
+            400,
+            'HOSPITAL_INVALIDO',
+            'El hospital indicado no existe.',
+          );
+        }
+        const estado = traducirEstado(error, {
+          lote: FK_ESTADO_RECETA,
+          usuario: FK_ESTADO_RECETA_USUARIO,
+          noEncontrado: [404, 'RECETA_NO_ENCONTRADA', 'La receta no existe.'],
+        });
+        if (estado) {
+          throw estado;
+        }
+        throw error;
+      }
+    },
+
+    async registrarEstadoReceta(actor, input) {
+      const receta = await repository.obtenerReceta(input.idReceta);
+      if (!receta) {
+        throw new AppError(404, 'RECETA_NO_ENCONTRADA', 'La receta no existe.');
+      }
+      exigirHospital(actor, receta.idHospital);
+
+      if (!receta.estado) {
+        throw new AppError(
+          409,
+          'RECETA_SIN_ESTADO',
+          'La receta no tiene un estado vigente.',
+        );
+      }
+
+      if (!TRANSICIONES_RECETA[receta.estado].includes(input.estado)) {
+        throw new AppError(
+          409,
+          'TRANSICION_INVALIDA',
+          `No se puede pasar de "${receta.estado}" a "${input.estado}".`,
+        );
+      }
+
+      try {
+        return await repository.registrarEstadoReceta({
+          idReceta: input.idReceta,
+          idUsuario: actor.usuarioId,
+          estado: input.estado,
+        });
+      } catch (error) {
+        const errorTraducido = traducirEstado(error, {
+          lote: FK_ESTADO_RECETA,
+          usuario: FK_ESTADO_RECETA_USUARIO,
+          noEncontrado: [404, 'RECETA_NO_ENCONTRADA', 'La receta no existe.'],
+        });
+        if (errorTraducido) {
+          throw errorTraducido;
+        }
+        throw error;
+      }
+    },
+
+    async registrarRetiro(actor, input) {
+      const lote = await repository.buscarPorId(input.idLote);
+      if (!lote) {
+        throw new AppError(404, 'LOTE_NO_ENCONTRADO', 'El lote no existe.');
+      }
+      exigirHospital(actor, lote.idHospital);
+
+      // Un lote vencido, descartado o defectuoso no se despacha. Sin esto el
+      // estado seria decorativo: `registrarRetiro` solo miraria el stock.
+      if (lote.estado !== 'disponible') {
+        throw new AppError(
+          409,
+          'LOTE_NO_DISPONIBLE',
+          `No se puede retirar de un lote en estado "${lote.estado ?? 'desconocido'}".`,
+        );
+      }
+
+      if (input.idReceta) {
+        await exigirRecetaUtilizable(
+          repository,
+          input.idReceta,
+          lote.idHospital,
+        );
+      }
+
+      // Fast-fail para el caso comun. No es el guard: entre esta lectura y el
+      // `UPDATE` otro retiro puede consumir el stock, y eso lo resuelve el
+      // guard del `UPDATE`.
+      if (lote.cantidadDisponible < input.cantidad) {
+        throw new AppError(
+          409,
+          'STOCK_INSUFICIENTE',
+          'La cantidad solicitada supera el stock disponible.',
+        );
+      }
+
+      let resultado;
+      try {
+        resultado = await repository.registrarRetiro({
+          idLote: input.idLote,
+          idReceta: input.idReceta ?? null,
+          idUsuario: actor.usuarioId,
+          cantidad: input.cantidad,
+          fechaRetiro: input.fechaRetiro,
+          observacion: input.observacion ?? null,
+        });
+      } catch (error) {
+        if (isForeignKeyViolation(error, FK_RETIRO_LOTE)) {
+          throw new AppError(404, 'LOTE_NO_ENCONTRADO', 'El lote no existe.');
+        }
+        if (isForeignKeyViolation(error, FK_RETIRO_ESTADO_RECETA)) {
+          throw new AppError(
+            409,
+            'ESTADO_RECETA_INVALIDO',
+            'El estado de receta indicado no existe.',
+          );
+        }
+        throw error;
+      }
+
+      if (!resultado.descontado) {
+        throw new AppError(
+          409,
+          'STOCK_INSUFICIENTE',
+          'La cantidad solicitada supera el stock disponible.',
+        );
+      }
+
+      return {
+        id: resultado.id,
+        cantidadDisponible: resultado.cantidadDisponible,
+      };
+    },
+  };
+}
+
+/**
+ * Una receta consumida no puede volver a justificar un retiro, y una receta de
+ * otro hospital no puede despacharse en este: la base no acota nada de eso
+ * porque `retiro` no tiene `id_hospital`.
+ */
+async function exigirRecetaUtilizable(
+  repository: LoteRepository,
+  idReceta: string,
+  idHospital: string,
+): Promise<void> {
+  const receta = await repository.obtenerReceta(idReceta);
+
+  if (!receta) {
+    throw new AppError(
+      404,
+      'RECETA_NO_ENCONTRADA',
+      'La receta indicada no existe.',
+    );
+  }
+
+  if (receta.idHospital !== idHospital) {
+    throw new AppError(
+      409,
+      'RECETA_NO_COINCIDE',
+      'La receta pertenece a otro hospital.',
+    );
+  }
+
+  if (receta.estado !== 'disponible') {
+    throw new AppError(
+      409,
+      'RECETA_NO_DISPONIBLE',
+      `No se puede usar una receta en estado "${receta.estado ?? 'desconocido'}".`,
+    );
+  }
+}

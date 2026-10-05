@@ -15,7 +15,10 @@ function readMigration(prefix: string): string {
   if (!file) {
     throw new Error(`No se encontró una migración con prefijo "${prefix}"`);
   }
-  return readFileSync(join(migrationsDir, file), 'utf8');
+  // Normaliza los fines de linea: con `core.autocrlf` de Windows el archivo
+  // llega con CRLF y las aserciones que comparan contra un `\n` fallarian solo
+  // en esa plataforma.
+  return readFileSync(join(migrationsDir, file), 'utf8').replace(/\r\n/g, '\n');
 }
 
 function statementWith(sql: string, indexName: string): string {

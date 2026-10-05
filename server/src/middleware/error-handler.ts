@@ -1,6 +1,7 @@
 import type { ErrorRequestHandler } from 'express';
 
 import { AppError, type ErrorDetail } from '../lib/http-error.js';
+import { findPgError } from '../lib/pg-error.js';
 
 type ErrorBody = {
   error: {
@@ -9,28 +10,6 @@ type ErrorBody = {
     details?: ErrorDetail[];
   };
 };
-
-type PgError = {
-  code?: string;
-  constraint?: string;
-};
-
-const MAX_CAUSE_DEPTH = 5;
-
-function findUniqueViolation(error: unknown): PgError | undefined {
-  let current: unknown = error;
-  for (let depth = 0; depth < MAX_CAUSE_DEPTH; depth += 1) {
-    if (current === null || typeof current !== 'object') {
-      return undefined;
-    }
-    const candidate = current as PgError;
-    if (candidate.code === '23505' && candidate.constraint) {
-      return candidate;
-    }
-    current = (current as { cause?: unknown }).cause;
-  }
-  return undefined;
-}
 
 const UNIQUE_CONSTRAINTS: Record<string, { code: string; message: string }> = {
   persona_numero_documento_unique: {
@@ -57,7 +36,7 @@ export function mapError(error: unknown): { status: number; body: ErrorBody } {
     };
   }
 
-  const pgError = findUniqueViolation(error);
+  const pgError = findPgError(error, '23505');
   const mapped =
     pgError && pgError.constraint
       ? UNIQUE_CONSTRAINTS[pgError.constraint]
