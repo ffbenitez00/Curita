@@ -34,6 +34,12 @@ export async function apiFetch<T>(
   }
 
   const response = await fetch(`/api${path}`, { ...init, headers });
+
+  // Los endpoints de mutacion responden 204: no hay body que parsear.
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
   const body = (await response.json()) as T | ApiErrorBody;
 
   if (!response.ok) {

@@ -32,6 +32,18 @@ import {
 import { createEstudioRouter } from './modules/estudio/estudio.routes.js';
 import type { EstudioService } from './modules/estudio/estudio.service.js';
 import {
+  hospitalRequireSuperAdmin as defaultHospitalRequireSuperAdmin,
+  hospitalService as defaultHospitalService,
+} from './modules/hospital/hospital.dependencies.js';
+import { createHospitalRouter } from './modules/hospital/hospital.routes.js';
+import type { HospitalService } from './modules/hospital/hospital.service.js';
+import {
+  usuarioRequireHospital as defaultUsuarioRequireHospital,
+  usuarioService as defaultUsuarioService,
+} from './modules/usuario/usuario.dependencies.js';
+import { createUsuarioRouter } from './modules/usuario/usuario.routes.js';
+import type { UsuarioService } from './modules/usuario/usuario.service.js';
+import {
   loteRequireAdmin as defaultLoteRequireAdmin,
   loteRequireDespacho as defaultLoteRequireDespacho,
   loteRequireHospital as defaultLoteRequireHospital,
@@ -40,6 +52,13 @@ import {
 } from './modules/lote/lote.dependencies.js';
 import { createLoteRouter } from './modules/lote/lote.routes.js';
 import type { LoteService } from './modules/lote/lote.service.js';
+import {
+  permisoRequireAdmin as defaultPermisoRequireAdmin,
+  permisoRequireSuperAdmin as defaultPermisoRequireSuperAdmin,
+  permisoService as defaultPermisoService,
+} from './modules/permiso/permiso.dependencies.js';
+import { createPermisoRouter } from './modules/permiso/permiso.routes.js';
+import type { PermisoService } from './modules/permiso/permiso.service.js';
 import {
   profesionalRequireActor as defaultProfesionalRequireActor,
   profesionalService as defaultProfesionalService,
@@ -63,8 +82,15 @@ export type AppDependencies = {
   dashboardRequireRole?: RequestHandler;
   profesionalService?: ProfesionalService;
   profesionalRequireActor?: RequestHandler;
+  permisoService?: PermisoService;
+  permisoRequireAdmin?: RequestHandler;
+  permisoRequireSuperAdmin?: RequestHandler;
   estudioService?: EstudioService;
   estudioRequireActor?: RequestHandler;
+  hospitalService?: HospitalService;
+  hospitalRequireSuperAdmin?: RequestHandler;
+  usuarioService?: UsuarioService;
+  usuarioRequireHospital?: RequestHandler;
   turnoService?: TurnoService;
   turnoRequireHospital?: RequestHandler;
   turnoRequireAdmin?: RequestHandler;
@@ -86,8 +112,15 @@ export function createApp({
   dashboardRequireRole = defaultDashboardRequireRole,
   profesionalService = defaultProfesionalService,
   profesionalRequireActor = defaultProfesionalRequireActor,
+  permisoService = defaultPermisoService,
+  permisoRequireAdmin = defaultPermisoRequireAdmin,
+  permisoRequireSuperAdmin = defaultPermisoRequireSuperAdmin,
   estudioService = defaultEstudioService,
   estudioRequireActor = defaultEstudioRequireActor,
+  hospitalService = defaultHospitalService,
+  hospitalRequireSuperAdmin = defaultHospitalRequireSuperAdmin,
+  usuarioService = defaultUsuarioService,
+  usuarioRequireHospital = defaultUsuarioRequireHospital,
   turnoService = defaultTurnoService,
   turnoRequireHospital = defaultTurnoRequireHospital,
   turnoRequireAdmin = defaultTurnoRequireAdmin,
@@ -136,6 +169,27 @@ export function createApp({
   app.use(
     '/',
     createEstudioRouter(estudioService, authenticate, estudioRequireActor),
+  );
+  app.use(
+    '/',
+    createHospitalRouter(
+      hospitalService,
+      authenticate,
+      hospitalRequireSuperAdmin,
+    ),
+  );
+  app.use(
+    '/',
+    createUsuarioRouter(usuarioService, authenticate, usuarioRequireHospital),
+  );
+  app.use(
+    '/',
+    createPermisoRouter(
+      permisoService,
+      authenticate,
+      permisoRequireAdmin,
+      permisoRequireSuperAdmin,
+    ),
   );
   app.use(
     '/',

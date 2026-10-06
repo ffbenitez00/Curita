@@ -34,7 +34,7 @@ export function UserMenu({ persona, rolLabel, onSignOut }: Props) {
         <Dropdown.Menu
           onAction={(key) => {
             if (key === 'cuenta') {
-              navigate('/dashboard/configuracion');
+              navigate('/cuenta');
             }
             if (key === 'salir') {
               onSignOut();

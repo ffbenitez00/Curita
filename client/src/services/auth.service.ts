@@ -1,7 +1,9 @@
 import { apiFetch } from '@/lib/http';
 import type {
+  ActualizarPerfilRequest,
   AvailabilityRequest,
   AvailabilityResponse,
+  CambiarPasswordRequest,
   Session,
   SignInRequest,
   SignInResponse,
@@ -34,4 +36,25 @@ export function signIn(payload: SignInRequest): Promise<SignInResponse> {
 
 export function getMe(): Promise<Session> {
   return apiFetch<Session>('/auth/me');
+}
+
+/**
+ * Cambia la contraseña. Es el único endpoint que baja `must_change_password`,
+ * asi que quien lo llama tiene que invalidar `['auth','me']`.
+ */
+export function cambiarPassword(payload: CambiarPasswordRequest): Promise<void> {
+  return apiFetch<void>('/auth/password', {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+/** Edita los datos propios de contacto. No toca la contraseña. */
+export function actualizarPerfil(
+  payload: ActualizarPerfilRequest,
+): Promise<void> {
+  return apiFetch<void>('/auth/perfil', {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
 }

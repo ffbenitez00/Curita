@@ -1,4 +1,5 @@
 import type { Session } from '@/types/auth';
+import { resolveVistaInicial, homeDeVista } from './vista-utils';
 
 const SUPER_ADMIN = 'SUPER_ADMIN';
 const PACIENTE = 'PACIENTE';
@@ -10,16 +11,14 @@ function tieneRolGlobal(session: Session, nombre: string): boolean {
 }
 
 export function resolveLanding(session: Session): string {
+  const vista = resolveVistaInicial(session);
+  if (vista) {
+    return homeDeVista(vista);
+  }
+
+  // Sin vista resoluble: se decide por los roles globales.
   if (tieneRolGlobal(session, SUPER_ADMIN)) {
     return '/dashboard';
-  }
-
-  if (session.hospitales.length === 1) {
-    return `/portal/${session.hospitales[0].id}`;
-  }
-
-  if (session.hospitales.length > 1) {
-    return '/portal/select';
   }
 
   if (tieneRolGlobal(session, PACIENTE)) {

@@ -40,21 +40,35 @@ export async function runSeedSuperAdmin({
   const yaEsSuper = asignaciones.some(
     (a) => a.rolNombre === ROLES.SUPER_ADMIN && a.idHospital === null,
   );
-  if (yaEsSuper) {
-    return 'already-assigned';
+
+  if (!yaEsSuper) {
+    const rolSuper = await rol.buscarPorNombre(ROLES.SUPER_ADMIN);
+    if (!rolSuper) {
+      return 'role-not-found';
+    }
+
+    await usuarioRol.asignar({
+      idUsuario: encontrado.id,
+      idRol: rolSuper.id,
+      idHospital: null,
+    });
   }
 
-  const rolSuper = await rol.buscarPorNombre(ROLES.SUPER_ADMIN);
-  if (!rolSuper) {
-    return 'role-not-found';
+  // El alta del super admin reutiliza la persona que se registro como paciente.
+  // Sin dar de baja ese PACIENTE global el usuario queda con dos vistas y el
+  // selector de vistas le sigue mostrando el portal en el dashboard.
+  const pacienteGlobal = asignaciones.find(
+    (a) => a.rolNombre === ROLES.PACIENTE && a.idHospital === null,
+  );
+  if (pacienteGlobal) {
+    await usuarioRol.darDeBajaAsignacion(
+      encontrado.id,
+      pacienteGlobal.idRol,
+      null,
+    );
   }
 
-  await usuarioRol.asignar({
-    idUsuario: encontrado.id,
-    idRol: rolSuper.id,
-    idHospital: null,
-  });
-  return 'assigned';
+  return yaEsSuper ? 'already-assigned' : 'assigned';
 }
 
 async function main(): Promise<void> {

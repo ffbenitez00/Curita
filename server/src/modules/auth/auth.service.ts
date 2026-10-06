@@ -10,7 +10,7 @@ import type { RolRepository } from '../rol/rol.repository.js';
 import type { UsuarioPermisoRepository } from '../usuario/usuarioPermiso.repository.js';
 import type { UsuarioRolRepository } from '../usuario/usuarioRol.repository.js';
 import type { UsuarioRepository } from '../usuario/usuario.repository.js';
-import type { SignInInput, SignUpInput } from './auth.schemas.js';
+import type { SignInInput, SignUpInput, CambiarPasswordInput, ActualizarPerfilInput } from './auth.schemas.js';
 
 export type RepositoryContext = {
   persona: PersonaRepository;
@@ -70,7 +70,11 @@ export type SessionHospital = {
 };
 
 export type Session = {
-  usuario: { id: string; personaId: string };
+  usuario: {
+    id: string;
+    personaId: string;
+    mustChangePassword: boolean;
+  };
   persona: {
     id: string;
     nombre: string;
@@ -91,6 +95,8 @@ export interface AuthService {
   checkEmail(email: string): Promise<{ disponible: boolean }>;
   signIn(input: SignInInput): Promise<SignInResult>;
   getSession(usuarioId: string): Promise<Session>;
+  cambiarPassword(usuarioId: string, input: CambiarPasswordInput): Promise<void>;
+  actualizarPerfil(usuarioId: string, input: ActualizarPerfilInput): Promise<void>;
 }
 
 export function createAuthService({
@@ -260,7 +266,11 @@ export function createAuthService({
       }));
 
       return {
-        usuario: { id: usuarioActivo.id, personaId: usuarioActivo.personaId },
+        usuario: {
+          id: usuarioActivo.id,
+          personaId: usuarioActivo.personaId,
+          mustChangePassword: usuarioActivo.mustChangePassword,
+        },
         persona: {
           id: usuarioActivo.personaId,
           nombre: usuarioActivo.nombre,
@@ -271,6 +281,108 @@ export function createAuthService({
         permisos,
         hospitales,
       };
+    },
+
+    async cambiarPassword(usuarioId, input) {
+      const usuarioActivo =
+        await usuarioRepository.buscarActivoPorId(usuarioId);
+      if (!usuarioActivo) {
+        throw new AppError(
+          404,
+          'USUARIO_NO_ENCONTRADO',
+          'El usuario no existe.',
+        );
+      }
+
+      // Obtener el hash de contraseña
+      const passwordHash = await usuarioRepository.buscarPasswordHashPorId(usuarioId);
+      if (!passwordHash) {
+        throw new AppError(
+          404,
+          'USUARIO_NO_ENCONTRADO',
+          'El usuario no existe.',
+        );
+      }
+
+      // Verificar contraseña actual
+      const passwordValida = await hasher.verify(
+        input.passwordActual,
+        passwordHash,
+      );
+      if (!passwordValida) {
+        throw new AppError(
+          401,
+          'PASSWORD_INCORRECTA',
+          'La contraseña actual no es correcta.',
+        );
+      }
+
+      // Hashear nueva contraseña
+      const nuevoHash = await hasher.hash(input.passwordNuevo);
+
+      // Actualizar hash y poner must_change_password = false
+      await usuarioRepository.actualizarPasswordHash(usuarioId, nuevoHash);
+    },
+
+    async actualizarPerfil(usuarioId, input) {
+      const usuarioActivo =
+        await usuarioRepository.buscarActivoPorId(usuarioId);
+      if (!usuarioActivo) {
+        throw new AppError(
+          404,
+          'USUARIO_NO_ENCONTRADO',
+          'El usuario no existe.',
+        );
+      }
+
+      // Verificar contraseña actual
+      const passwordHash = await usuarioRepository.buscarPasswordHashPorId(usuarioId);
+      if (!passwordHash) {
+        throw new AppError(
+          404,
+          'USUARIO_NO_ENCONTRADO',
+          'El usuario no existe.',
+        );
+      }
+
+      const passwordValida = await hasher.verify(
+        input.passwordActual,
+        passwordHash,
+      );
+      if (!passwordValida) {
+        throw new AppError(
+          401,
+          'PASSWORD_INCORRECTA',
+          'La contraseña actual no es correcta.',
+        );
+      }
+
+      // Preparar datos para actualizar
+      const datosPersona: { email?: string; telefono?: string } = {};
+
+      if (input.email && input.email.trim()) {
+        const email = input.email.trim().toLowerCase();
+        const existente = await personaRepository.buscarPorEmailExcluyendo(
+          email,
+          usuarioActivo.personaId,
+        );
+        if (existente) {
+          throw new AppError(
+            409,
+            'EMAIL_DUPLICADO',
+            'El email ya está en uso por otra persona.',
+          );
+        }
+        datosPersona.email = email;
+      }
+
+      if (input.telefono && input.telefono.trim()) {
+        datosPersona.telefono = input.telefono.trim();
+      }
+
+      if (Object.keys(datosPersona).length > 0) {
+        await personaRepository.actualizar(usuarioActivo.personaId, datosPersona);
+      }
     },
   };
 }

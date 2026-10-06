@@ -9,7 +9,11 @@ import { createProfesionalRepository } from './profesional.repository.js';
 import { createProfesionalService } from './profesional.service.js';
 
 export const profesionalService = createProfesionalService({
-  repository: createProfesionalRepository(db, withTransaction),
+  repository: createProfesionalRepository(db),
+  // El alta de un profesional toca `profesional` y el subtipo: va en una sola
+  // transaccion para no dejar la fila a medias.
+  transaction: (fn) =>
+    withTransaction(async (tx) => fn(createProfesionalRepository(tx))),
 });
 
 // Registrar profesionales es una operacion de administracion: la da un
@@ -19,4 +23,7 @@ export const profesionalRequireActor = createRequireActor({
   usuarioRepository: createUsuarioRepository(db),
   personaRepository: createPersonaRepository(db),
   pacienteRepository: createPacienteRepository(db),
-})({ roles: [ROLES.SUPER_ADMIN, ROLES.HOSPITAL_ADMIN] });
+})({
+  roles: [ROLES.SUPER_ADMIN, ROLES.HOSPITAL_ADMIN],
+  permitirAlcanceGlobal: true,
+});

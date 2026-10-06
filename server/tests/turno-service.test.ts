@@ -35,6 +35,7 @@ function actor(overrides: Partial<ActorHospital> = {}): ActorHospital {
     usuarioId: 'u1',
     idPersona: 'p9',
     roles: ['MEDICO'],
+    rolesGlobal: [],
     idHospitalActivo: HOSPITAL,
     ...overrides,
   };

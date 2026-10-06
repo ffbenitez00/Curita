@@ -74,7 +74,12 @@ export type SessionHospital = {
 };
 
 export type Session = {
-  usuario: { id: string; personaId: string };
+  usuario: {
+    id: string;
+    personaId: string;
+    /** El server lo pone en true al crear el usuario y solo `PATCH /auth/password` lo baja. */
+    mustChangePassword: boolean;
+  };
   persona: {
     id: string;
     nombre: string;
@@ -84,4 +89,18 @@ export type Session = {
   roles: SessionRol[];
   permisos: string[];
   hospitales: SessionHospital[];
+};
+
+/** Cuerpo de `PATCH /auth/password`. */
+export type CambiarPasswordRequest = {
+  passwordActual: string;
+  passwordNuevo: string;
+  passwordConfirmacion: string;
+};
+
+/** Cuerpo de `PATCH /auth/perfil`. Email y teléfono son opcionales. */
+export type ActualizarPerfilRequest = {
+  passwordActual: string;
+  email?: string;
+  telefono?: string;
 };

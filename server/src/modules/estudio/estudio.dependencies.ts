@@ -28,4 +28,5 @@ export const estudioRequireActor = createRequireActor({
     ROLES.SUPER_ADMIN,
     ROLES.PACIENTE,
   ],
+  permitirAlcanceGlobal: true,
 });

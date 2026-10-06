@@ -127,6 +127,13 @@ export type ActorOpciones = {
    * haya corrido.
    */
   hospitalIdBody?: string;
+  /**
+   * Cuando es `true` y el actor tiene alguno de los roles de la ruta de forma
+   * global (sin hospital), se saltea la verificacion de asignacion en el
+   * hospital solicitado. Los middlewares que lo activan deben re-validar el
+   * alcance en el service: el middleware solo deja pasar, no autoriza.
+   */
+  permitirAlcanceGlobal?: boolean;
 };
 
 export type Actor = ActorHospital;
@@ -159,6 +166,7 @@ export function createRequireActor(deps: ActorDependencies) {
     hospitalIdParam,
     hospitalIdQuery,
     hospitalIdBody,
+    permitirAlcanceGlobal = false,
   }: ActorOpciones): RequestHandler => {
     return async (req, res, next) => {
       const usuarioId = authUsuarioId(res);
@@ -188,6 +196,12 @@ export function createRequireActor(deps: ActorDependencies) {
         return;
       }
 
+      // Que un rol cuente como global depende de la ruta: si la pide `rolGlobal`
+      // son esos roles, y si no son los mismos que acepta la ruta en `roles`.
+      // Sin esto, `permitirAlcanceGlobal` nunca se activaria en las rutas que
+      // no declaran `rolGlobal` y el super admin global quedaria sin acceso.
+      const rolesGlobales = rolGlobal.length > 0 ? rolGlobal : roles;
+
       let idHospitalActivo: string | null;
       // El body va primero: en un POST es donde viajan los datos, y un
       // `hospitalId` en el query no debe poder pisar al del body.
@@ -202,14 +216,22 @@ export function createRequireActor(deps: ActorDependencies) {
           : undefined) ??
         (hospitalIdParam ? primero(req.params[hospitalIdParam]) : undefined);
 
+      const esGlobal = asignaciones.some(
+        (asignacion) =>
+          asignacion.idHospital === null &&
+          rolesGlobales.includes(asignacion.rolNombre),
+      );
+
       if (hospitalIdParam || hospitalIdQuery || hospitalIdBody) {
         if (!hospitalSolicitado) {
           next(forbidden());
           return;
         }
-        const tieneAcceso = asignaciones.some(
-          (asignacion) => asignacion.idHospital === hospitalSolicitado,
-        );
+        const tieneAcceso =
+          (permitirAlcanceGlobal && esGlobal) || // el super admin global no tiene asignacion por hospital
+          asignaciones.some(
+            (asignacion) => asignacion.idHospital === hospitalSolicitado,
+          );
         if (!tieneAcceso) {
           next(forbidden());
           return;
@@ -226,6 +248,9 @@ export function createRequireActor(deps: ActorDependencies) {
         usuarioId,
         idPersona: usuario?.personaId ?? null,
         roles: nombres,
+        rolesGlobal: asignaciones
+          .filter((asignacion) => asignacion.idHospital === null)
+          .map((asignacion) => asignacion.rolNombre),
         idHospitalActivo,
       };
       next();

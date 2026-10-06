@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 
 import { UserMenu } from '@/components/dashboard/UserMenu';
+import { VistaSelector } from '@/components/dashboard/VistaSelector';
 import { labelForPath } from '@/lib/dashboard-nav';
 
 type Props = {
@@ -29,7 +30,10 @@ export function DashboardHeader({ persona, rolLabel, onSignOut }: Props) {
         />
         <span className="font-semibold text-darkest-primary">{actual}</span>
       </nav>
-      <UserMenu persona={persona} rolLabel={rolLabel} onSignOut={onSignOut} />
+      <div className="flex items-center gap-3">
+        <VistaSelector />
+        <UserMenu persona={persona} rolLabel={rolLabel} onSignOut={onSignOut} />
+      </div>
     </header>
   );
 }

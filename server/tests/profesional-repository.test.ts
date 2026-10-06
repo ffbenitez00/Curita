@@ -9,10 +9,7 @@ import {
   persona,
   profesional,
 } from '../src/db/schema/index.js';
-import {
-  createProfesionalRepository,
-  type TransactionRunner,
-} from '../src/modules/profesional/profesional.repository.js';
+import { createProfesionalRepository } from '../src/modules/profesional/profesional.repository.js';
 
 type Statement = {
   op: 'select' | 'insert' | 'update';
@@ -113,12 +110,9 @@ function crearExecutor(responder: (sql: Statement) => unknown) {
 
 function repoCon(responder: (sql: Statement) => unknown) {
   const { executor, statements } = crearExecutor(responder);
-  // Se reemplaza el executor por uno real para que las sentencias corran sobre
-  // el mismo grabador que los tests inspeccionan.
-  const transaction: TransactionRunner = (fn) => fn(executor);
   return {
     statements,
-    repository: createProfesionalRepository(executor, transaction),
+    repository: createProfesionalRepository(executor),
   };
 }
 

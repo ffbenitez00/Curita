@@ -21,4 +21,5 @@ export const farmacoRequireAdmin = createRequireActor({
   pacienteRepository: createPacienteRepository(db),
 })({
   roles: [ROLES.HOSPITAL_ADMIN, ROLES.SUPER_ADMIN],
+  permitirAlcanceGlobal: true,
 });

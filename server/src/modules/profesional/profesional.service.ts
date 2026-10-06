@@ -126,11 +126,26 @@ function traducirRegistro(
   return null;
 }
 
+/**
+ * Envuelve la unidad de trabajo en una transaccion. El repositorio corre
+ * sobre el executor que le pasa el runner, asi que la `persona`, el subtipo y
+ * las especialidades se confirman o se deshacen juntos.
+ */
+export type ProfesionalTransactionRunner = <T>(
+  fn: (repo: ProfesionalRepository) => Promise<T>,
+) => Promise<T>;
+
 export function createProfesionalService({
   repository,
+  transaction,
 }: {
   repository: ProfesionalRepository;
+  /** Opcional para no atar los tests a una transaccion; sin ella no hay atomicidad. */
+  transaction?: ProfesionalTransactionRunner;
 }): ProfesionalService {
+  const enTransaccion: ProfesionalTransactionRunner =
+    transaction ?? ((fn) => fn(repository));
+
   async function registrarSubtipo(
     subtipo: SubtipoProfesional,
     input: RegistrarProfesionalInput,
@@ -148,11 +163,13 @@ export function createProfesionalService({
     }
 
     try {
-      return await repository.registrarSubtipo(subtipo, {
-        idPersona: input.idPersona,
-        numeroMatricula: input.numeroMatricula,
-        idEspecialidades,
-      });
+      return await enTransaccion((repo) =>
+        repo.registrarSubtipo(subtipo, {
+          idPersona: input.idPersona,
+          numeroMatricula: input.numeroMatricula,
+          idEspecialidades,
+        }),
+      );
     } catch (error) {
       throw traducirRegistro(error, subtipo) ?? error;
     }

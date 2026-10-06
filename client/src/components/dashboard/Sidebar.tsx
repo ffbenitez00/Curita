@@ -1,7 +1,8 @@
 import { HeartPulse } from 'lucide-react';
 import { NavLink } from 'react-router';
 
-import { NAV_GROUPS } from '@/lib/dashboard-nav';
+import { filtrarNavGrupos } from '@/lib/dashboard-nav';
+import { useVista } from '@/context';
 
 export function SidebarHeader() {
   return (
@@ -15,9 +16,16 @@ export function SidebarHeader() {
 }
 
 export function SidebarNavigation() {
+  const { vistaActiva } = useVista();
+  const grupos = filtrarNavGrupos(vistaActiva?.nombre ?? null);
+
+  if (grupos.length === 0) {
+    return null;
+  }
+
   return (
     <nav aria-label="Administración" className="flex-1 space-y-4 px-2">
-      {NAV_GROUPS.map((grupo) => (
+      {grupos.map((grupo) => (
         <div key={grupo.title}>
           <p className="px-3 pb-1 text-xs font-semibold tracking-wide text-primary-dark/50 uppercase">
             {grupo.title}
@@ -33,8 +41,7 @@ export function SidebarNavigation() {
                       isActive
                         ? 'bg-primary-dark text-pure-white'
                         : 'text-primary-dark/80 hover:bg-primary-lighter'
-                    }`
-                  }
+                    }`}
                 >
                   <item.icon className="size-4" aria-hidden="true" />
                   {item.label}

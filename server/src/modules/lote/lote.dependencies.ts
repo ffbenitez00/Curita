@@ -39,11 +39,13 @@ export const loteRequireHospital = requireActor({
   ],
   hospitalIdQuery: 'hospitalId',
   hospitalIdBody: 'hospitalId',
+  permitirAlcanceGlobal: true,
 });
 
 // Alta de stock: lo hace la farmacia del hospital, no un profesional.
 export const loteRequireAdmin = requireActor({
   roles: [ROLES.HOSPITAL_ADMIN, ROLES.SUPER_ADMIN],
+  permitirAlcanceGlobal: true,
 });
 
 // Despacho y cambios de estado de stock o de receta.
@@ -54,9 +56,11 @@ export const loteRequireDespacho = requireActor({
     ROLES.MEDICO,
     ROLES.ENFERMERO,
   ],
+  permitirAlcanceGlobal: true,
 });
 
 // Prescribir: `receta.id_persona` referencia `medico.id_persona`.
 export const loteRequireMedico = requireActor({
   roles: [ROLES.MEDICO, ROLES.SUPER_ADMIN],
+  permitirAlcanceGlobal: true,
 });

@@ -10,6 +10,7 @@ export type HospitalBasico = {
 
 export interface HospitalRepository {
   listarPorIds(ids: string[]): Promise<HospitalBasico[]>;
+  listarActivos(): Promise<HospitalBasico[]>;
 }
 
 export function createHospitalRepository(
@@ -24,6 +25,14 @@ export function createHospitalRepository(
         .select({ id: hospital.id, nombre: hospital.nombre })
         .from(hospital)
         .where(and(inArray(hospital.id, ids), isNull(hospital.fechaBaja)));
+    },
+
+    async listarActivos() {
+      return executor
+        .select({ id: hospital.id, nombre: hospital.nombre })
+        .from(hospital)
+        .where(isNull(hospital.fechaBaja))
+        .orderBy(hospital.nombre);
     },
   };
 }

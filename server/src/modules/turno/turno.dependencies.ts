@@ -75,20 +75,24 @@ export const turnoRequireHospital = requireActor({
   roles: [...ROLES_TURNO_LECTURA],
   hospitalIdQuery: 'hospitalId',
   hospitalIdBody: 'hospitalId',
+  permitirAlcanceGlobal: true,
 });
 
 export const turnoRequireAdmin = requireActor({
   roles: [...ROLES_TURNO_ADMIN],
+  permitirAlcanceGlobal: true,
 });
 
 export const turnoRequireEstado = requireActor({
   roles: [...ROLES_TURNO_ESTADO],
   hospitalIdQuery: 'hospitalId',
   hospitalIdBody: 'hospitalId',
+  permitirAlcanceGlobal: true,
 });
 
 export const turnoRequireVisita = requireActor({
   roles: [...ROLES_TURNO_VISITA],
   hospitalIdQuery: 'hospitalId',
   hospitalIdBody: 'hospitalId',
+  permitirAlcanceGlobal: true,
 });

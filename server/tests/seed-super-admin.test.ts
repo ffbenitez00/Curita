@@ -21,6 +21,7 @@ function deps(
   const usuarioRol = {
     listarAsignacionesActivas: vi.fn().mockResolvedValue([]),
     asignar: vi.fn().mockResolvedValue(undefined),
+    darDeBajaAsignacion: vi.fn().mockResolvedValue(undefined),
     ...overrides.usuarioRol,
   } as unknown as UsuarioRolRepository;
   const rol = {
@@ -114,5 +115,61 @@ describe('runSeedSuperAdmin', () => {
       idRol: 'rol-super',
       idHospital: null,
     });
+  });
+
+  it('da de baja el PACIENTE global previo al promover', async () => {
+    const d = deps({
+      usuarioRol: {
+        listarAsignacionesActivas: vi.fn().mockResolvedValue([
+          { idRol: 'rol-paciente', rolNombre: 'PACIENTE', idHospital: null },
+        ]),
+      },
+    });
+    await expect(
+      runSeedSuperAdmin({ email: 'admin@curita.com', ...d }),
+    ).resolves.toBe('assigned');
+    expect(d.usuarioRol.asignar).toHaveBeenCalledWith({
+      idUsuario: 'u1',
+      idRol: 'rol-super',
+      idHospital: null,
+    });
+    expect(d.usuarioRol.darDeBajaAsignacion).toHaveBeenCalledWith(
+      'u1',
+      'rol-paciente',
+      null,
+    );
+  });
+
+  it('limpia el PACIENTE global aunque ya sea SUPER_ADMIN', async () => {
+    const d = deps({
+      usuarioRol: {
+        listarAsignacionesActivas: vi.fn().mockResolvedValue([
+          { idRol: 'rol-super', rolNombre: 'SUPER_ADMIN', idHospital: null },
+          { idRol: 'rol-paciente', rolNombre: 'PACIENTE', idHospital: null },
+        ]),
+      },
+    });
+    await expect(
+      runSeedSuperAdmin({ email: 'admin@curita.com', ...d }),
+    ).resolves.toBe('already-assigned');
+    expect(d.usuarioRol.darDeBajaAsignacion).toHaveBeenCalledWith(
+      'u1',
+      'rol-paciente',
+      null,
+    );
+  });
+
+  it('no toca un PACIENTE acotado a un hospital', async () => {
+    const d = deps({
+      usuarioRol: {
+        listarAsignacionesActivas: vi.fn().mockResolvedValue([
+          { idRol: 'rol-paciente', rolNombre: 'PACIENTE', idHospital: 'h1' },
+        ]),
+      },
+    });
+    await expect(
+      runSeedSuperAdmin({ email: 'admin@curita.com', ...d }),
+    ).resolves.toBe('assigned');
+    expect(d.usuarioRol.darDeBajaAsignacion).not.toHaveBeenCalled();
   });
 });

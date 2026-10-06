@@ -3,6 +3,7 @@ import { Navigate, Outlet, useParams } from 'react-router';
 
 import { useAuth } from '@/context/AuthContext';
 import { resolveLanding } from '@/lib/landing';
+import { ROLES_STAFF } from '@/lib/vista-utils';
 import type { Session } from '@/types/auth';
 
 type Area = 'portal' | 'staff' | 'dashboard';
@@ -21,9 +22,15 @@ function tieneRolGlobal(session: Session, nombre: string): boolean {
   );
 }
 
+function tieneVistaStaff(session: Session): boolean {
+  return session.roles.some(
+    (rol) => rol.idHospital !== null && ROLES_STAFF.includes(rol.nombre),
+  );
+}
+
 function puedeAcceder(session: Session, area: Area): boolean {
   if (area === 'dashboard') {
-    return tieneRolGlobal(session, 'SUPER_ADMIN');
+    return tieneRolGlobal(session, 'SUPER_ADMIN') || tieneVistaStaff(session);
   }
   if (area === 'portal') {
     return tieneRolGlobal(session, 'PACIENTE');

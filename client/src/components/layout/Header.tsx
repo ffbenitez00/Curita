@@ -4,6 +4,9 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
 import { Container } from '@/components/layout/Container';
+import { useAuth } from '@/context/AuthContext';
+import { resolveLanding } from '@/lib/landing';
+import type { Session } from '@/types/auth';
 
 const NAV_ITEMS = [
   { label: 'Inicio', hash: 'inicio' },
@@ -11,6 +14,8 @@ const NAV_ITEMS = [
   { label: 'Para quién', hash: 'para-quien' },
   { label: 'Cómo funciona', hash: 'como-funciona' },
 ] as const;
+
+type DestinoAuth = '/auth/sign-in' | '/auth/sign-up';
 
 function Brand() {
   return (
@@ -28,9 +33,27 @@ function Brand() {
 
 export function Header() {
   const navigate = useNavigate();
+  const { status, session, signOut } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
 
   const close = () => setIsOpen(false);
+  const isAuthenticated = status === 'authenticated' && session !== null;
+
+  const handleSignOut = () => {
+    signOut();
+    navigate('/auth/sign-in', { replace: true });
+  };
+
+  // Con sesion activa el acceso publico no aplica: se ignora el destino y se
+  // lleva a la sesion a su propio area.
+  const irAAuth = (destino: DestinoAuth, sesion: Session | null) => {
+    close();
+    if (sesion) {
+      navigate(resolveLanding(sesion), { replace: true });
+      return;
+    }
+    navigate(destino);
+  };
 
   return (
     <header className="sticky top-0 z-50 border-b border-border bg-pure-white/85 backdrop-blur">
@@ -54,20 +77,37 @@ export function Header() {
           </nav>
 
           <div className="hidden items-center gap-2 md:flex">
-            <Button
-              variant="ghost"
-              size="sm"
-              onPress={() => navigate('/auth/sign-in')}
-            >
-              Iniciar sesión
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onPress={() => navigate('/auth/sign-up')}
-            >
-              Crear cuenta
-            </Button>
+            {isAuthenticated ? (
+              <>
+                <span className="text-sm text-primary-dark/80">
+                  {session?.persona?.nombre} {session?.persona?.apellido}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onPress={handleSignOut}
+                >
+                  Cerrar sesión
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onPress={() => irAAuth('/auth/sign-in', session)}
+                >
+                  Iniciar sesión
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onPress={() => irAAuth('/auth/sign-up', session)}
+                >
+                  Crear cuenta
+                </Button>
+              </>
+            )}
           </div>
 
           <button
@@ -104,26 +144,32 @@ export function Header() {
               </Link>
             ))}
             <div className="mt-2 flex flex-col gap-2">
-              <Button
-                variant="ghost"
-                className="w-full"
-                onPress={() => {
-                  close();
-                  navigate('/auth/sign-in');
-                }}
-              >
-                Iniciar sesión
-              </Button>
-              <Button
-                variant="primary"
-                className="w-full"
-                onPress={() => {
-                  close();
-                  navigate('/auth/sign-up');
-                }}
-              >
-                Crear cuenta
-              </Button>
+              {isAuthenticated ? (
+                <Button
+                  variant="ghost"
+                  className="w-full"
+                  onPress={handleSignOut}
+                >
+                  Cerrar sesión
+                </Button>
+              ) : (
+                <>
+                  <Button
+                    variant="ghost"
+                    className="w-full"
+                    onPress={() => irAAuth('/auth/sign-in', session)}
+                  >
+                    Iniciar sesión
+                  </Button>
+                  <Button
+                    variant="primary"
+                    className="w-full"
+                    onPress={() => irAAuth('/auth/sign-up', session)}
+                  >
+                    Crear cuenta
+                  </Button>
+                </>
+              )}
             </div>
           </Container>
         </div>

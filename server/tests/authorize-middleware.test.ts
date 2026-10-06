@@ -133,6 +133,7 @@ describe('createRequireActor', () => {
       usuarioId: 'u1',
       idPersona: 'p9',
       roles: ['MEDICO'],
+      rolesGlobal: [],
       idHospitalActivo: 'h1',
     });
   });

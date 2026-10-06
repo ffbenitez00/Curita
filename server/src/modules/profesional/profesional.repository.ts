@@ -12,18 +12,6 @@ import {
   profesional,
 } from '../../db/schema/index.js';
 
-/**
- * Ejecuta una unidad de trabajo dentro de una transaccion. Lo inyecta
- * `profesional.dependencies.ts` para que el repositorio no abra conexiones por
- * su cuenta.
- *
- * Distinto del `TransactionRunner` de `auth.service`, que recibe un contexto de
- * repositorios ya construidos y no un executor crudo.
- */
-export type TransactionRunner = <T>(
-  fn: (tx: Executor) => Promise<T>,
-) => Promise<T>;
-
 export const SUBTIPOS_PROFESIONAL = [
   'medico',
   'enfermero',
@@ -220,7 +208,6 @@ function tipoDe(fila: {
 
 export function createProfesionalRepository(
   executor: Executor,
-  transaction: TransactionRunner,
 ): ProfesionalRepository {
   return {
     async listar({ idEspecialidad, soloActivos, limit, offset }) {
@@ -316,33 +303,38 @@ export function createProfesionalRepository(
       };
     },
 
+    /**
+     * Corre sobre `executor`, sin abrir transacion propia: el que llama decide
+     * la unidad de trabajo. Así el alta de un usuario puede registrar el
+     * subtipo dentro de la misma transaccion que crea la `persona`; con una
+     * transaccion propia el insert tomaba otra conexion y no encontraba la
+     * `persona` todavia sin commitear (violacion de FK).
+     */
     async registrarSubtipo(subtipo, input) {
       const { idPersona, numeroMatricula, idEspecialidades = [] } = input;
 
-      return transaction(async (tx) => {
-        // El orden importa: `medico` / `enfermero` / `farmaceuta` referencian a
-        // `profesional`, asi que la fila tiene que existir antes.
-        if (!(await esProfesional(tx, idPersona))) {
-          await tx
-            .insert(profesional)
-            .values({ idPersona })
-            .onConflictDoNothing();
+      // El orden importa: `medico` / `enfermero` / `farmaceuta` referencian a
+      // `profesional`, asi que la fila tiene que existir antes.
+      if (!(await esProfesional(executor, idPersona))) {
+        await executor
+          .insert(profesional)
+          .values({ idPersona })
+          .onConflictDoNothing();
+      }
+
+      await insertarSubtipo(executor, subtipo, idPersona, numeroMatricula);
+
+      // `medico_especialidad.id_persona` referencia a `medico`, asi que para
+      // enfermeros y farmaceutas no hay donde guardar la especialidad. El
+      // servicio rechaza el request con 400 antes de llegar aca; esta guarda
+      // evita la violacion de FK si alguien usa el repositorio directo.
+      if (subtipo === 'medico') {
+        for (const idEspecialidad of idEspecialidades) {
+          await asignarEspecialidad(executor, idPersona, idEspecialidad);
         }
+      }
 
-        await insertarSubtipo(tx, subtipo, idPersona, numeroMatricula);
-
-        // `medico_especialidad.id_persona` referencia a `medico`, asi que para
-        // enfermeros y farmaceutas no hay donde guardar la especialidad. El
-        // servicio rechaza el request con 400 antes de llegar aca; esta guarda
-        // evita la violacion de FK si alguien usa el repositorio directo.
-        if (subtipo === 'medico') {
-          for (const idEspecialidad of idEspecialidades) {
-            await asignarEspecialidad(tx, idPersona, idEspecialidad);
-          }
-        }
-
-        return { idPersona };
-      });
+      return { idPersona };
     },
 
     async asignarEspecialidad({ idPersona, idEspecialidad }) {

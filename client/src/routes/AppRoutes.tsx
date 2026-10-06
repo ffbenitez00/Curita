@@ -8,31 +8,23 @@ import NotFound from '@/pages/NotFound';
 import SinAcceso from '@/pages/SinAcceso';
 import SignIn from '@/pages/auth/SignIn';
 import SignUp from '@/pages/auth/SignUp';
+import Cuenta from '@/pages/Cuenta';
 import DashboardOverview from '@/pages/dashboard/DashboardOverview';
-import HospitalPortal from '@/pages/portal/HospitalPortal';
-import HospitalSelect from '@/pages/portal/HospitalSelect';
+import Roles from '@/pages/dashboard/Roles';
+import Usuarios from '@/pages/dashboard/Usuarios';
 import PatientPortal from '@/pages/portal/PatientPortal';
-import {
-  HospitalGuard,
-  RequireArea,
-  RequireAuth,
-  RequireGuest,
-} from '@/routes/guards';
+import { RequireArea, RequireAuth, RequireGuest } from '@/routes/guards';
 
 export function AppRoutes() {
   return (
     <Routes>
-      <Route element={<PublicLayout />}>
-        <Route path="/" element={<Home />} />
-
-        <Route element={<RequireGuest />}>
-          <Route path="/auth/sign-up" element={<SignUp />} />
-          <Route path="/auth/sign-in" element={<SignIn />} />
-        </Route>
-      </Route>
-
+      {/* Area autenticada: cada area usa su propio layout, sin header ni footer publico */}
       <Route element={<RequireAuth />}>
         <Route path="/sin-acceso" element={<SinAcceso />} />
+
+        {/* `/cuenta` vive fuera de las areas: el mismo perfil y la misma clave
+            sirven para el dashboard y para el portal del paciente. */}
+        <Route path="/cuenta" element={<Cuenta />} />
 
         <Route element={<RequireArea area="dashboard" />}>
           <Route path="/dashboard" element={<DashboardLayout />}>
@@ -46,24 +38,8 @@ export function AppRoutes() {
                 />
               }
             />
-            <Route
-              path="usuarios"
-              element={
-                <SectionPlaceholder
-                  title="Usuarios"
-                  description="Gestión global de usuarios."
-                />
-              }
-            />
-            <Route
-              path="roles"
-              element={
-                <SectionPlaceholder
-                  title="Roles y permisos"
-                  description="Administración de roles y permisos."
-                />
-              }
-            />
+            <Route path="usuarios" element={<Usuarios />} />
+            <Route path="roles" element={<Roles />} />
             <Route
               path="pacientes"
               element={
@@ -115,16 +91,19 @@ export function AppRoutes() {
         <Route element={<RequireArea area="portal" />}>
           <Route path="/portal" element={<PatientPortal />} />
         </Route>
-
-        <Route element={<RequireArea area="staff" />}>
-          <Route path="/portal/select" element={<HospitalSelect />} />
-          <Route element={<HospitalGuard />}>
-            <Route path="/portal/:hospitalId" element={<HospitalPortal />} />
-          </Route>
-        </Route>
       </Route>
 
-      <Route path="*" element={<NotFound />} />
+      {/* Rutas publicas con header y footer publico */}
+      <Route element={<PublicLayout />}>
+        <Route path="/" element={<Home />} />
+
+        <Route element={<RequireGuest />}>
+          <Route path="/auth/sign-up" element={<SignUp />} />
+          <Route path="/auth/sign-in" element={<SignIn />} />
+        </Route>
+
+        <Route path="*" element={<NotFound />} />
+      </Route>
     </Routes>
   );
 }

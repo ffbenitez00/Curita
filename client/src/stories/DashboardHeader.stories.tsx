@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { MemoryRouter } from 'react-router';
+
+import { withVista } from '@/stories/decorators';
 
 import { DashboardHeader } from '@/components/dashboard/DashboardHeader';
 
@@ -7,16 +8,10 @@ const meta = {
   title: 'Dashboard/Header',
   component: DashboardHeader,
   parameters: { layout: 'fullscreen' },
-  decorators: [
-    (Story) => (
-      <MemoryRouter initialEntries={['/dashboard/usuarios']}>
-        <Story />
-      </MemoryRouter>
-    ),
-  ],
+  decorators: [withVista],
   args: {
     persona: { nombre: 'Ana', apellido: 'Pérez', email: 'ana@curita.com' },
-    rolLabel: 'SUPER_ADMIN',
+    rolLabel: 'MEDICO',
     onSignOut: () => {},
   },
   tags: ['autodocs'],
