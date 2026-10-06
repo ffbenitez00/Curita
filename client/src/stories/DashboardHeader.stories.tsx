@@ -13,6 +13,7 @@ const meta = {
     persona: { nombre: 'Ana', apellido: 'Pérez', email: 'ana@curita.com' },
     rolLabel: 'MEDICO',
     onSignOut: () => {},
+    onMenuOpen: () => {},
   },
   tags: ['autodocs'],
 } satisfies Meta<typeof DashboardHeader>;

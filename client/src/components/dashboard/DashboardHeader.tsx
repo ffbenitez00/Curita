@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Menu } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 
 import { UserMenu } from '@/components/dashboard/UserMenu';
@@ -9,15 +9,31 @@ type Props = {
   persona: { nombre: string; apellido: string; email: string | null };
   rolLabel: string | null;
   onSignOut: () => void;
+  /** Abre el cajon de navegacion movil del sidebar. */
+  onMenuOpen: () => void;
 };
 
-export function DashboardHeader({ persona, rolLabel, onSignOut }: Props) {
+export function DashboardHeader({
+  persona,
+  rolLabel,
+  onSignOut,
+  onMenuOpen,
+}: Props) {
   const { pathname } = useLocation();
   const actual = labelForPath(pathname);
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-pure-white/85 px-6 backdrop-blur">
-      <nav aria-label="Ubicación" className="flex items-center gap-1 text-sm">
+      <nav aria-label="Ubicación" className="flex items-center gap-2 text-sm">
+        <button
+          type="button"
+          aria-label="Abrir menú de navegación"
+          aria-controls="sidebar-movil"
+          onClick={onMenuOpen}
+          className="inline-flex size-9 items-center justify-center rounded-lg text-primary-dark transition-colors hover:bg-primary-lighter focus-visible:ring-2 focus-visible:ring-primary-dark focus-visible:outline-none lg:hidden"
+        >
+          <Menu className="size-5" aria-hidden="true" />
+        </button>
         <Link
           to="/dashboard"
           className="font-medium text-primary-dark/70 hover:text-darkest-primary"

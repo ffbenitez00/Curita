@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Outlet, useNavigate } from 'react-router';
 
 import { DashboardHeader } from '@/components/dashboard/DashboardHeader';
@@ -10,6 +11,9 @@ const SUPER_ADMIN = 'SUPER_ADMIN';
 export function DashboardLayout() {
   const { session, signOut } = useAuth();
   const navigate = useNavigate();
+  // El cajon movil se cierra al navegar: cada link del sidebar dispara el
+  // `onClose` que baja este estado, sin necesidad de mirar la ruta.
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const handleSignOut = () => {
     signOut();
@@ -30,12 +34,13 @@ export function DashboardLayout() {
   return (
     <VistaProvider>
       <div className="flex min-h-screen bg-pale-grey text-darkest-primary">
-        <Sidebar />
+        <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
         <div className="flex min-w-0 flex-1 flex-col">
           <DashboardHeader
             persona={persona}
             rolLabel={rolLabel}
             onSignOut={handleSignOut}
+            onMenuOpen={() => setSidebarOpen(true)}
           />
           <main className="flex-1 p-6 lg:p-8">
             <Outlet />

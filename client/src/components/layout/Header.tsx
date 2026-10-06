@@ -1,8 +1,9 @@
 import { Button } from '@heroui/react';
-import { HeartPulse, Menu, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
+import { Logo } from '@/components/Logo';
 import { Container } from '@/components/layout/Container';
 import { useAuth } from '@/context/AuthContext';
 import { resolveLanding } from '@/lib/landing';
@@ -23,9 +24,7 @@ function Brand() {
       to="/"
       className="flex items-center gap-2 rounded-lg font-semibold text-darkest-primary focus-visible:ring-2 focus-visible:ring-primary-dark focus-visible:outline-none"
     >
-      <span className="flex size-8 items-center justify-center rounded-lg bg-primary-dark text-primary-light">
-        <HeartPulse className="size-5" aria-hidden="true" />
-      </span>
+      <Logo className="size-12" />
       <span className="text-lg tracking-tight">Curita</span>
     </Link>
   );
@@ -82,11 +81,7 @@ export function Header() {
                 <span className="text-sm text-primary-dark/80">
                   {session?.persona?.nombre} {session?.persona?.apellido}
                 </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onPress={handleSignOut}
-                >
+                <Button variant="ghost" size="sm" onPress={handleSignOut}>
                   Cerrar sesión
                 </Button>
               </>
