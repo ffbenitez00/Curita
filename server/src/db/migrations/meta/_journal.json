@@ -29,6 +29,41 @@
       "when": 1790429486159,
       "tag": "0003_backfill_paciente",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1791207553438,
+      "tag": "0004_goofy_may_parker",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1791210673592,
+      "tag": "0005_cute_gauntlet",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1791212918362,
+      "tag": "0006_black_violations",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1791213432272,
+      "tag": "0007_last_goliath",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1791213850834,
+      "tag": "0008_wild_siren",
+      "breakpoints": true
     }
   ]
 }

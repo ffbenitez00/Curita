@@ -19,12 +19,64 @@ import {
 } from './modules/dashboard/dashboard.dependencies.js';
 import { createDashboardRouter } from './modules/dashboard/dashboard.routes.js';
 import type { DashboardService } from './modules/dashboard/dashboard.service.js';
+import {
+  farmacoRequireAdmin as defaultFarmacoRequireAdmin,
+  farmacoService as defaultFarmacoService,
+} from './modules/farmaco/farmaco.dependencies.js';
+import { createFarmacoRouter } from './modules/farmaco/farmaco.routes.js';
+import type { FarmacoService } from './modules/farmaco/farmaco.service.js';
+import {
+  estudioRequireActor as defaultEstudioRequireActor,
+  estudioService as defaultEstudioService,
+} from './modules/estudio/estudio.dependencies.js';
+import { createEstudioRouter } from './modules/estudio/estudio.routes.js';
+import type { EstudioService } from './modules/estudio/estudio.service.js';
+import {
+  loteRequireAdmin as defaultLoteRequireAdmin,
+  loteRequireDespacho as defaultLoteRequireDespacho,
+  loteRequireHospital as defaultLoteRequireHospital,
+  loteRequireMedico as defaultLoteRequireMedico,
+  loteService as defaultLoteService,
+} from './modules/lote/lote.dependencies.js';
+import { createLoteRouter } from './modules/lote/lote.routes.js';
+import type { LoteService } from './modules/lote/lote.service.js';
+import {
+  profesionalRequireActor as defaultProfesionalRequireActor,
+  profesionalService as defaultProfesionalService,
+} from './modules/profesional/profesional.dependencies.js';
+import { createProfesionalRouter } from './modules/profesional/profesional.routes.js';
+import type { ProfesionalService } from './modules/profesional/profesional.service.js';
+import {
+  turnoRequireAdmin as defaultTurnoRequireAdmin,
+  turnoRequireEstado as defaultTurnoRequireEstado,
+  turnoRequireHospital as defaultTurnoRequireHospital,
+  turnoRequireVisita as defaultTurnoRequireVisita,
+  turnoService as defaultTurnoService,
+} from './modules/turno/turno.dependencies.js';
+import { createTurnoRouter } from './modules/turno/turno.routes.js';
+import type { TurnoService } from './modules/turno/turno.service.js';
 
 export type AppDependencies = {
   authService?: AuthService;
   authenticate?: RequestHandler;
   dashboardService?: DashboardService;
   dashboardRequireRole?: RequestHandler;
+  profesionalService?: ProfesionalService;
+  profesionalRequireActor?: RequestHandler;
+  estudioService?: EstudioService;
+  estudioRequireActor?: RequestHandler;
+  turnoService?: TurnoService;
+  turnoRequireHospital?: RequestHandler;
+  turnoRequireAdmin?: RequestHandler;
+  turnoRequireEstado?: RequestHandler;
+  turnoRequireVisita?: RequestHandler;
+  farmacoService?: FarmacoService;
+  farmacoRequireAdmin?: RequestHandler;
+  loteService?: LoteService;
+  loteRequireHospital?: RequestHandler;
+  loteRequireAdmin?: RequestHandler;
+  loteRequireDespacho?: RequestHandler;
+  loteRequireMedico?: RequestHandler;
 };
 
 export function createApp({
@@ -32,6 +84,22 @@ export function createApp({
   authenticate = defaultAuthenticate,
   dashboardService = defaultDashboardService,
   dashboardRequireRole = defaultDashboardRequireRole,
+  profesionalService = defaultProfesionalService,
+  profesionalRequireActor = defaultProfesionalRequireActor,
+  estudioService = defaultEstudioService,
+  estudioRequireActor = defaultEstudioRequireActor,
+  turnoService = defaultTurnoService,
+  turnoRequireHospital = defaultTurnoRequireHospital,
+  turnoRequireAdmin = defaultTurnoRequireAdmin,
+  turnoRequireEstado = defaultTurnoRequireEstado,
+  turnoRequireVisita = defaultTurnoRequireVisita,
+  farmacoService = defaultFarmacoService,
+  farmacoRequireAdmin = defaultFarmacoRequireAdmin,
+  loteService = defaultLoteService,
+  loteRequireHospital = defaultLoteRequireHospital,
+  loteRequireAdmin = defaultLoteRequireAdmin,
+  loteRequireDespacho = defaultLoteRequireDespacho,
+  loteRequireMedico = defaultLoteRequireMedico,
 }: AppDependencies = {}): express.Express {
   const app = express();
 
@@ -55,6 +123,47 @@ export function createApp({
   app.use(
     '/dashboard',
     createDashboardRouter(dashboardService, authenticate, dashboardRequireRole),
+  );
+  // Rutas absolutas (`/profesionales`, `/especialidades`), por eso cuelga de `/`.
+  app.use(
+    '/',
+    createProfesionalRouter(
+      profesionalService,
+      authenticate,
+      profesionalRequireActor,
+    ),
+  );
+  app.use(
+    '/',
+    createEstudioRouter(estudioService, authenticate, estudioRequireActor),
+  );
+  app.use(
+    '/',
+    createTurnoRouter(
+      turnoService,
+      authenticate,
+      turnoRequireHospital,
+      turnoRequireAdmin,
+      turnoRequireEstado,
+      turnoRequireVisita,
+    ),
+  );
+  // Montado al final: `GET /condiciones` vive en el router de `estudio` y el
+  // orden de `app.use` decide cual responde primero.
+  app.use(
+    '/',
+    createFarmacoRouter(farmacoService, authenticate, farmacoRequireAdmin),
+  );
+  app.use(
+    '/',
+    createLoteRouter(
+      loteService,
+      authenticate,
+      loteRequireHospital,
+      loteRequireAdmin,
+      loteRequireMedico,
+      loteRequireDespacho,
+    ),
   );
 
   app.use(errorHandler);

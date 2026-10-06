@@ -24,12 +24,38 @@ TABLES=(
   persona
   usuario
   paciente
+  profesional
+  medico
+  enfermero
+  farmaceuta
+  especialidad
+  medico_especialidad
   hospital
   rol
   permiso
   permiso_rol
   usuario_rol
   usuario_permiso
+  farmaco
+  principio_activo
+  excipiente
+  condicion
+  farmaco_pa
+  farmaco_ex
+  contraindicado_con
+  contraindicado_en
+  estudio
+  estado_estudio
+  estudio_condicion
+  consultorio
+  turno
+  estado_turno
+  visita
+  lote
+  estado_lote
+  receta
+  estado_receta
+  retiro
 )
 
 run_psql() {

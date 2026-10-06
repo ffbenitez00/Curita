@@ -1,0 +1,886 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import type { ActorHospital } from '../src/lib/auth-context.js';
+import type { LoteRepository } from '../src/modules/lote/lote.repository.js';
+import { createLoteService } from '../src/modules/lote/lote.service.js';
+
+const HOSPITAL = '11111111-1111-4111-8111-111111111111';
+const OTRO_HOSPITAL = '22222222-2222-4222-8222-222222222222';
+const LOTE = '33333333-3333-4333-8333-333333333333';
+const FARMACO = '44444444-4444-4444-8444-444444444444';
+const RECETA = '55555555-5555-4555-8555-555555555555';
+const PACIENTE = '66666666-6666-4666-8666-666666666666';
+const MEDICO = '77777777-7777-4777-8777-777777777777';
+const USUARIO = '88888888-8888-4888-8888-888888888888';
+
+const FECHA = '2026-03-15';
+
+function actor(overrides: Partial<ActorHospital> = {}): ActorHospital {
+  return {
+    usuarioId: USUARIO,
+    idPersona: null,
+    roles: ['HOSPITAL_ADMIN'],
+    idHospitalActivo: HOSPITAL,
+    ...overrides,
+  };
+}
+
+function lote(overrides: Record<string, unknown> = {}) {
+  return {
+    id: LOTE,
+    idHospital: HOSPITAL,
+    idFarmaco: FARMACO,
+    fechaFabricacion: null,
+    fechaVencimiento: null,
+    cantidad: 100,
+    cantidadDisponible: 100,
+    estado: 'disponible' as const,
+    ...overrides,
+  };
+}
+
+function receta(overrides: Record<string, unknown> = {}) {
+  return {
+    id: RECETA,
+    idHospital: HOSPITAL,
+    idPaciente: PACIENTE,
+    idPersona: MEDICO,
+    idFarmaco: FARMACO,
+    unidades: null,
+    dosis: null,
+    descripcion: null,
+    fechaVencimiento: null,
+    estado: 'disponible' as const,
+    ...overrides,
+  };
+}
+
+function buildRepository(
+  overrides: Partial<LoteRepository> = {},
+): LoteRepository {
+  return {
+    listar: vi.fn().mockResolvedValue({ filas: [], total: 0 }),
+    listarRecetas: vi.fn().mockResolvedValue({ filas: [], total: 0 }),
+    buscarPorId: vi.fn().mockResolvedValue(lote()),
+    crear: vi.fn().mockResolvedValue({ id: LOTE }),
+    registrarEstadoLote: vi.fn().mockResolvedValue({
+      numero: 2,
+      estado: 'vencido',
+      idUsuario: USUARIO,
+      fecha: new Date('2026-03-01T00:00:00Z'),
+    }),
+    obtenerEstadoLoteActual: vi.fn().mockResolvedValue({
+      numero: 1,
+      estado: 'disponible',
+      idUsuario: null,
+      fecha: new Date('2026-01-01T00:00:00Z'),
+    }),
+    descontar: vi.fn().mockResolvedValue({
+      descontado: true,
+      cantidadDisponible: 60,
+    }),
+    crearReceta: vi.fn().mockResolvedValue({ id: RECETA }),
+    obtenerReceta: vi.fn().mockResolvedValue(receta()),
+    registrarEstadoReceta: vi.fn().mockResolvedValue({
+      numero: 2,
+      estado: 'consumida',
+      idUsuario: USUARIO,
+      fecha: new Date('2026-03-01T00:00:00Z'),
+    }),
+    registrarRetiro: vi.fn().mockResolvedValue({
+      id: '99999999-9999-4999-8999-999999999999',
+      descontado: true,
+      cantidadDisponible: 60,
+    }),
+    ...overrides,
+  };
+}
+
+function buildService(repository = buildRepository()) {
+  return { service: createLoteService({ repository }), repository };
+}
+
+/** Error de Postgres envuelto en dos niveles de `cause`, como lo reporta `pg`. */
+function errorDe(codigo: string, constraint: string): Error {
+  const interno = new Error(constraint) as Error & {
+    code: string;
+    constraint: string;
+  };
+  interno.code = codigo;
+  interno.constraint = constraint;
+  return new Error('fallo', { cause: new Error('-/-', { cause: interno }) });
+}
+
+const CUERPO_LOTE = {
+  hospitalId: HOSPITAL,
+  idFarmaco: FARMACO,
+  cantidad: 100,
+};
+
+const CUERPO_RETIRO = {
+  hospitalId: HOSPITAL,
+  cantidad: 40,
+  fechaRetiro: FECHA,
+};
+
+const CUERPO_RECETA = {
+  idHospital: HOSPITAL,
+  idPaciente: PACIENTE,
+  idPersona: MEDICO,
+  idFarmaco: FARMACO,
+};
+
+describe('createLoteService.crear', () => {
+  it('usa el hospital del actor, no el del body', async () => {
+    // El middleware ya verifico el `hospitalId` del body contra las
+    // asignaciones y lo dejo en el actor; el servicio usa ese valor.
+    const { service, repository } = buildService();
+    const actorConOtro = actor({ idHospitalActivo: OTRO_HOSPITAL });
+
+    await service.crear(actorConOtro, CUERPO_LOTE);
+
+    expect(repository.crear).toHaveBeenCalledWith(
+      expect.objectContaining({ idHospital: OTRO_HOSPITAL }),
+    );
+  });
+
+  it('deja las fechas ausentes en null', async () => {
+    const { service, repository } = buildService();
+
+    await service.crear(actor(), CUERPO_LOTE);
+
+    expect(repository.crear).toHaveBeenCalledWith({
+      idHospital: HOSPITAL,
+      idFarmaco: FARMACO,
+      fechaFabricacion: null,
+      fechaVencimiento: null,
+      cantidad: 100,
+    });
+  });
+
+  it('propaga las fechas cuando vienen', async () => {
+    const { service, repository } = buildService();
+    const fabricacion = new Date('2026-01-01T00:00:00Z');
+    const vencimiento = new Date('2027-01-01T00:00:00Z');
+
+    await service.crear(actor(), {
+      ...CUERPO_LOTE,
+      fechaFabricacion: fabricacion,
+      fechaVencimiento: vencimiento,
+    });
+
+    expect(repository.crear).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fechaFabricacion: fabricacion,
+        fechaVencimiento: vencimiento,
+      }),
+    );
+  });
+
+  it('403 si el actor no tiene hospital activo', async () => {
+    const { service, repository } = buildService();
+
+    await expect(
+      service.crear(actor({ idHospitalActivo: null }), CUERPO_LOTE),
+    ).rejects.toMatchObject({
+      status: 403,
+      code: 'HOSPITAL_SIN_ASIGNAR',
+    });
+    expect(repository.crear).not.toHaveBeenCalled();
+  });
+
+  it('traduce un farmaco inexistente a 400', async () => {
+    const { service } = buildService(
+      buildRepository({
+        crear: vi
+          .fn()
+          .mockRejectedValue(errorDe('23503', 'lote_id_farmaco_farmaco_id_fk')),
+      }),
+    );
+
+    await expect(service.crear(actor(), CUERPO_LOTE)).rejects.toMatchObject({
+      status: 400,
+      code: 'FARMACO_INVALIDO',
+    });
+  });
+
+  it('traduce un hospital inexistente a 400', async () => {
+    const { service } = buildService(
+      buildRepository({
+        crear: vi
+          .fn()
+          .mockRejectedValue(
+            errorDe('23503', 'lote_id_hospital_hospital_id_fk'),
+          ),
+      }),
+    );
+
+    await expect(service.crear(actor(), CUERPO_LOTE)).rejects.toMatchObject({
+      status: 400,
+      code: 'HOSPITAL_INVALIDO',
+    });
+  });
+
+  it('traduce un lote inexistente a 404', async () => {
+    const { service } = buildService(
+      buildRepository({
+        crear: vi
+          .fn()
+          .mockRejectedValue(
+            errorDe('23503', 'estado_lote_id_lote_lote_id_fk'),
+          ),
+      }),
+    );
+
+    await expect(service.crear(actor(), CUERPO_LOTE)).rejects.toMatchObject({
+      status: 404,
+      code: 'LOTE_NO_ENCONTRADO',
+    });
+  });
+
+  it('traduce un usuario borrado a 401', async () => {
+    const { service } = buildService(
+      buildRepository({
+        crear: vi
+          .fn()
+          .mockRejectedValue(
+            errorDe('23503', 'estado_lote_id_usuario_usuario_id_fk'),
+          ),
+      }),
+    );
+
+    await expect(service.crear(actor(), CUERPO_LOTE)).rejects.toMatchObject({
+      status: 401,
+      code: 'USUARIO_INVALIDO',
+    });
+  });
+
+  it('traduce el check de cantidad coherente a 400', async () => {
+    const { service } = buildService(
+      buildRepository({
+        crear: vi
+          .fn()
+          .mockRejectedValue(errorDe('23514', 'lote_cantidad_coherente_check')),
+      }),
+    );
+
+    await expect(service.crear(actor(), CUERPO_LOTE)).rejects.toMatchObject({
+      status: 400,
+      code: 'CANTIDAD_INCOHERENTE',
+    });
+  });
+
+  it('deja pasar los errores desconocidos', async () => {
+    const original = new Error('se cayo la conexion');
+    const { service } = buildService(
+      buildRepository({ crear: vi.fn().mockRejectedValue(original) }),
+    );
+
+    await expect(service.crear(actor(), CUERPO_LOTE)).rejects.toBe(original);
+  });
+});
+
+describe('createLoteService.registrarRetiro', () => {
+  it('descuenta y devuelve el stock restante', async () => {
+    const { service, repository } = buildService();
+
+    await expect(
+      service.registrarRetiro(actor(), {
+        idLote: LOTE,
+        ...CUERPO_RETIRO,
+      }),
+    ).resolves.toEqual({
+      id: '99999999-9999-4999-8999-999999999999',
+      cantidadDisponible: 60,
+    });
+    expect(repository.registrarRetiro).toHaveBeenCalledWith({
+      idLote: LOTE,
+      idReceta: null,
+      idUsuario: USUARIO,
+      cantidad: 40,
+      fechaRetiro: FECHA,
+      observacion: null,
+    });
+  });
+
+  it('marca la receta como consumida cuando hay receta', async () => {
+    // El `consumida` lo escribe el repositorio dentro de la misma transaccion
+    // del retiro; el servicio solo tiene que pasar la receta y validarla.
+    const { service, repository } = buildService();
+
+    await service.registrarRetiro(actor(), {
+      idLote: LOTE,
+      ...CUERPO_RETIRO,
+      idReceta: RECETA,
+    });
+
+    expect(repository.obtenerReceta).toHaveBeenCalledWith(RECETA);
+    expect(repository.registrarRetiro).toHaveBeenCalledWith(
+      expect.objectContaining({ idReceta: RECETA }),
+    );
+  });
+
+  it('no consulta la receta cuando el retiro no la nombra', async () => {
+    // Sin receta, `numero_estado_receta` queda en NULL y `id_receta` tambien:
+    // el check de paridad de la base lo exige.
+    const { service, repository } = buildService();
+
+    await service.registrarRetiro(actor(), { idLote: LOTE, ...CUERPO_RETIRO });
+
+    expect(repository.obtenerReceta).not.toHaveBeenCalled();
+    expect(repository.registrarRetiro).toHaveBeenCalledWith(
+      expect.objectContaining({ idReceta: null }),
+    );
+  });
+
+  it('404 si el lote no existe', async () => {
+    const { service } = buildService(
+      buildRepository({ buscarPorId: vi.fn().mockResolvedValue(undefined) }),
+    );
+
+    await expect(
+      service.registrarRetiro(actor(), { idLote: LOTE, ...CUERPO_RETIRO }),
+    ).rejects.toMatchObject({ status: 404, code: 'LOTE_NO_ENCONTRADO' });
+  });
+
+  it('403 si el lote es de otro hospital', async () => {
+    const { service, repository } = buildService(
+      buildRepository({
+        buscarPorId: vi
+          .fn()
+          .mockResolvedValue(lote({ idHospital: OTRO_HOSPITAL })),
+      }),
+    );
+
+    await expect(
+      service.registrarRetiro(actor(), { idLote: LOTE, ...CUERPO_RETIRO }),
+    ).rejects.toMatchObject({
+      status: 403,
+      code: 'HOSPITAL_NO_PERMITIDO',
+    });
+    expect(repository.registrarRetiro).not.toHaveBeenCalled();
+  });
+
+  it('409 si el lote no esta disponible', async () => {
+    // Sin esta guarda el estado del lote seria decorativo: se podria despachar
+    // de un lote vencido o descartado.
+    for (const estado of ['vencido', 'descartado', 'defectuoso', 'consumido']) {
+      const { service, repository } = buildService(
+        buildRepository({
+          buscarPorId: vi.fn().mockResolvedValue(lote({ estado })),
+        }),
+      );
+
+      await expect(
+        service.registrarRetiro(actor(), { idLote: LOTE, ...CUERPO_RETIRO }),
+      ).rejects.toMatchObject({
+        status: 409,
+        code: 'LOTE_NO_DISPONIBLE',
+      });
+      expect(repository.registrarRetiro).not.toHaveBeenCalled();
+    }
+  });
+
+  it('409 por encima del stock', async () => {
+    const { service, repository } = buildService(
+      buildRepository({
+        buscarPorId: vi
+          .fn()
+          .mockResolvedValue(lote({ cantidadDisponible: 10 })),
+      }),
+    );
+
+    await expect(
+      service.registrarRetiro(actor(), { idLote: LOTE, ...CUERPO_RETIRO }),
+    ).rejects.toMatchObject({ status: 409, code: 'STOCK_INSUFICIENTE' });
+    expect(repository.registrarRetiro).not.toHaveBeenCalled();
+  });
+
+  it('409 si el stock se consume entre la lectura y el UPDATE', async () => {
+    // El fast-fail del servicio paso, pero el guard del `UPDATE` perdio la
+    // carrera: eso lo traduce el resultado del repositorio, no el stock leido.
+    const { service } = buildService(
+      buildRepository({
+        registrarRetiro: vi.fn().mockResolvedValue({
+          id: null,
+          descontado: false,
+          cantidadDisponible: null,
+        }),
+      }),
+    );
+
+    await expect(
+      service.registrarRetiro(actor(), { idLote: LOTE, ...CUERPO_RETIRO }),
+    ).rejects.toMatchObject({ status: 409, code: 'STOCK_INSUFICIENTE' });
+  });
+
+  it('404 si la receta no existe', async () => {
+    const { service, repository } = buildService(
+      buildRepository({ obtenerReceta: vi.fn().mockResolvedValue(undefined) }),
+    );
+
+    await expect(
+      service.registrarRetiro(actor(), {
+        idLote: LOTE,
+        ...CUERPO_RETIRO,
+        idReceta: RECETA,
+      }),
+    ).rejects.toMatchObject({ status: 404, code: 'RECETA_NO_ENCONTRADA' });
+    expect(repository.registrarRetiro).not.toHaveBeenCalled();
+  });
+
+  it('409 si la receta es de otro hospital', async () => {
+    // `retiro` no tiene `id_hospital`, asi que nada en la base impide que una
+    // farmacia de un hospital despache una receta de otro.
+    const { service } = buildService(
+      buildRepository({
+        obtenerReceta: vi
+          .fn()
+          .mockResolvedValue(receta({ idHospital: OTRO_HOSPITAL })),
+      }),
+    );
+
+    await expect(
+      service.registrarRetiro(actor(), {
+        idLote: LOTE,
+        ...CUERPO_RETIRO,
+        idReceta: RECETA,
+      }),
+    ).rejects.toMatchObject({ status: 409, code: 'RECETA_NO_COINCIDE' });
+  });
+
+  it('409 si la receta ya no esta disponible', async () => {
+    // Sin esta guarda una receta consumida podria volver a justificar otro
+    // retiro de stock.
+    for (const estado of ['consumida', 'vencida']) {
+      const { service } = buildService(
+        buildRepository({
+          obtenerReceta: vi.fn().mockResolvedValue(receta({ estado })),
+        }),
+      );
+
+      await expect(
+        service.registrarRetiro(actor(), {
+          idLote: LOTE,
+          ...CUERPO_RETIRO,
+          idReceta: RECETA,
+        }),
+      ).rejects.toMatchObject({
+        status: 409,
+        code: 'RECETA_NO_DISPONIBLE',
+      });
+    }
+  });
+
+  it('traduce un lote borrado a 404', async () => {
+    const { service } = buildService(
+      buildRepository({
+        registrarRetiro: vi
+          .fn()
+          .mockRejectedValue(errorDe('23503', 'retiro_id_lote_lote_id_fk')),
+      }),
+    );
+
+    await expect(
+      service.registrarRetiro(actor(), { idLote: LOTE, ...CUERPO_RETIRO }),
+    ).rejects.toMatchObject({ status: 404, code: 'LOTE_NO_ENCONTRADO' });
+  });
+
+  it('traduce la FK de estado de receta a 409', async () => {
+    const { service } = buildService(
+      buildRepository({
+        registrarRetiro: vi
+          .fn()
+          .mockRejectedValue(errorDe('23503', 'retiro_estado_receta_fk')),
+      }),
+    );
+
+    await expect(
+      service.registrarRetiro(actor(), { idLote: LOTE, ...CUERPO_RETIRO }),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: 'ESTADO_RECETA_INVALIDO',
+    });
+  });
+});
+
+describe('createLoteService.registrarEstadoLote', () => {
+  it('deja cambiar el estado de un lote disponible', async () => {
+    const { service, repository } = buildService();
+
+    await service.registrarEstadoLote(actor(), {
+      idLote: LOTE,
+      hospitalId: HOSPITAL,
+      estado: 'vencido',
+    });
+
+    expect(repository.registrarEstadoLote).toHaveBeenCalledWith({
+      idLote: LOTE,
+      idUsuario: USUARIO,
+      estado: 'vencido',
+    });
+  });
+
+  it('404 si el lote no existe', async () => {
+    const { service } = buildService(
+      buildRepository({ buscarPorId: vi.fn().mockResolvedValue(undefined) }),
+    );
+
+    await expect(
+      service.registrarEstadoLote(actor(), {
+        idLote: LOTE,
+        hospitalId: HOSPITAL,
+        estado: 'vencido',
+      }),
+    ).rejects.toMatchObject({ status: 404, code: 'LOTE_NO_ENCONTRADO' });
+  });
+
+  it('409 si el lote no tiene estado vigente', async () => {
+    const { service } = buildService(
+      buildRepository({
+        buscarPorId: vi.fn().mockResolvedValue(lote({ estado: null })),
+      }),
+    );
+
+    await expect(
+      service.registrarEstadoLote(actor(), {
+        idLote: LOTE,
+        hospitalId: HOSPITAL,
+        estado: 'vencido',
+      }),
+    ).rejects.toMatchObject({ status: 409, code: 'LOTE_SIN_ESTADO' });
+  });
+
+  it('409 en una transicion invalida', async () => {
+    const casos: [string, string][] = [
+      ['descartado', 'vencido'],
+      ['descartado', 'consumido'],
+      ['consumido', 'disponible'],
+      ['vencido', 'consumido'],
+      ['defectuoso', 'vencido'],
+    ];
+
+    for (const [actual, destino] of casos) {
+      const { service } = buildService(
+        buildRepository({
+          buscarPorId: vi.fn().mockResolvedValue(lote({ estado: actual })),
+        }),
+      );
+
+      await expect(
+        service.registrarEstadoLote(actor(), {
+          idLote: LOTE,
+          hospitalId: HOSPITAL,
+          estado: destino as never,
+        }),
+      ).rejects.toMatchObject({
+        status: 409,
+        code: 'TRANSICION_INVALIDA',
+      });
+    }
+  });
+
+  it('permite descartar un lote vencido', async () => {
+    const { service } = buildService(
+      buildRepository({
+        buscarPorId: vi.fn().mockResolvedValue(lote({ estado: 'vencido' })),
+      }),
+    );
+
+    await expect(
+      service.registrarEstadoLote(actor(), {
+        idLote: LOTE,
+        hospitalId: HOSPITAL,
+        estado: 'descartado',
+      }),
+    ).resolves.toMatchObject({ estado: 'vencido' });
+  });
+
+  it('403 si el lote es de otro hospital', async () => {
+    const { service, repository } = buildService(
+      buildRepository({
+        buscarPorId: vi
+          .fn()
+          .mockResolvedValue(lote({ idHospital: OTRO_HOSPITAL })),
+      }),
+    );
+
+    await expect(
+      service.registrarEstadoLote(actor(), {
+        idLote: LOTE,
+        hospitalId: HOSPITAL,
+        estado: 'vencido',
+      }),
+    ).rejects.toMatchObject({
+      status: 403,
+      code: 'HOSPITAL_NO_PERMITIDO',
+    });
+    expect(repository.registrarEstadoLote).not.toHaveBeenCalled();
+  });
+});
+
+describe('createLoteService.obtenerEstadoLoteActual', () => {
+  it('devuelve el estado vigente', async () => {
+    const { service } = buildService();
+
+    await expect(
+      service.obtenerEstadoLoteActual(actor(), LOTE),
+    ).resolves.toMatchObject({ estado: 'disponible', numero: 1 });
+  });
+
+  it('404 si el lote no tiene estados', async () => {
+    const { service } = buildService(
+      buildRepository({
+        obtenerEstadoLoteActual: vi.fn().mockResolvedValue(undefined),
+      }),
+    );
+
+    await expect(
+      service.obtenerEstadoLoteActual(actor(), LOTE),
+    ).rejects.toMatchObject({ status: 404, code: 'LOTE_NO_ENCONTRADO' });
+  });
+
+  it('403 si el lote es de otro hospital', async () => {
+    const { service } = buildService(
+      buildRepository({
+        buscarPorId: vi
+          .fn()
+          .mockResolvedValue(lote({ idHospital: OTRO_HOSPITAL })),
+      }),
+    );
+
+    await expect(
+      service.obtenerEstadoLoteActual(actor(), LOTE),
+    ).rejects.toMatchObject({
+      status: 403,
+      code: 'HOSPITAL_NO_PERMITIDO',
+    });
+  });
+});
+
+describe('createLoteService.crearReceta', () => {
+  it('manda el hospital del actor y los opcionales en null', async () => {
+    const { service, repository } = buildService();
+
+    await expect(service.crearReceta(actor(), CUERPO_RECETA)).resolves.toEqual({
+      id: RECETA,
+    });
+    expect(repository.crearReceta).toHaveBeenCalledWith({
+      idHospital: HOSPITAL,
+      idPaciente: PACIENTE,
+      idPersona: MEDICO,
+      idFarmaco: FARMACO,
+      unidades: null,
+      dosis: null,
+      descripcion: null,
+      fechaVencimiento: null,
+    });
+  });
+
+  it('traduce un paciente inexistente a 400', async () => {
+    const { service } = buildService(
+      buildRepository({
+        crearReceta: vi
+          .fn()
+          .mockRejectedValue(
+            errorDe('23503', 'receta_id_paciente_paciente_id_persona_fk'),
+          ),
+      }),
+    );
+
+    await expect(
+      service.crearReceta(actor(), CUERPO_RECETA),
+    ).rejects.toMatchObject({ status: 400, code: 'PACIENTE_INVALIDO' });
+  });
+
+  it('traduce un no-médico a 400', async () => {
+    // `receta.id_persona` referencia `medico.id_persona`: sin medico no hay
+    // receta.
+    const { service } = buildService(
+      buildRepository({
+        crearReceta: vi
+          .fn()
+          .mockRejectedValue(
+            errorDe('23503', 'receta_id_persona_medico_id_persona_fk'),
+          ),
+      }),
+    );
+
+    await expect(
+      service.crearReceta(actor(), CUERPO_RECETA),
+    ).rejects.toMatchObject({ status: 400, code: 'MEDICO_INVALIDO' });
+  });
+
+  it('traduce un farmaco inexistente a 400', async () => {
+    const { service } = buildService(
+      buildRepository({
+        crearReceta: vi
+          .fn()
+          .mockRejectedValue(
+            errorDe('23503', 'receta_id_farmaco_farmaco_id_fk'),
+          ),
+      }),
+    );
+
+    await expect(
+      service.crearReceta(actor(), CUERPO_RECETA),
+    ).rejects.toMatchObject({ status: 400, code: 'FARMACO_INVALIDO' });
+  });
+});
+
+describe('createLoteService.registrarEstadoReceta', () => {
+  it('deja cambiar una receta disponible', async () => {
+    const { service, repository } = buildService();
+
+    await service.registrarEstadoReceta(actor(), {
+      idReceta: RECETA,
+      hospitalId: HOSPITAL,
+      estado: 'vencida',
+    });
+
+    expect(repository.registrarEstadoReceta).toHaveBeenCalledWith({
+      idReceta: RECETA,
+      idUsuario: USUARIO,
+      estado: 'vencida',
+    });
+  });
+
+  it('404 si la receta no existe', async () => {
+    const { service } = buildService(
+      buildRepository({ obtenerReceta: vi.fn().mockResolvedValue(undefined) }),
+    );
+
+    await expect(
+      service.registrarEstadoReceta(actor(), {
+        idReceta: RECETA,
+        hospitalId: HOSPITAL,
+        estado: 'vencida',
+      }),
+    ).rejects.toMatchObject({ status: 404, code: 'RECETA_NO_ENCONTRADA' });
+  });
+
+  it('409 si la receta ya esta consumida', async () => {
+    // Sin la cadena estricta, una receta consumida podria volver a pasar por
+    // `disponible` y servir para otro retiro.
+    const { service } = buildService(
+      buildRepository({
+        obtenerReceta: vi
+          .fn()
+          .mockResolvedValue(receta({ estado: 'consumida' })),
+      }),
+    );
+
+    await expect(
+      service.registrarEstadoReceta(actor(), {
+        idReceta: RECETA,
+        hospitalId: HOSPITAL,
+        estado: 'vencida',
+      }),
+    ).rejects.toMatchObject({ status: 409, code: 'TRANSICION_INVALIDA' });
+  });
+
+  it('403 si la receta es de otro hospital', async () => {
+    const { service } = buildService(
+      buildRepository({
+        obtenerReceta: vi
+          .fn()
+          .mockResolvedValue(receta({ idHospital: OTRO_HOSPITAL })),
+      }),
+    );
+
+    await expect(
+      service.registrarEstadoReceta(actor(), {
+        idReceta: RECETA,
+        hospitalId: HOSPITAL,
+        estado: 'vencida',
+      }),
+    ).rejects.toMatchObject({
+      status: 403,
+      code: 'HOSPITAL_NO_PERMITIDO',
+    });
+  });
+});
+
+describe('createLoteService.listar', () => {
+  it('traduce pagina y porPagina a limit y offset', async () => {
+    const { service, repository } = buildService();
+
+    await service.listar(actor(), {
+      hospitalId: HOSPITAL,
+      pagina: 3,
+      porPagina: 10,
+    });
+
+    expect(repository.listar).toHaveBeenCalledWith({
+      idHospital: HOSPITAL,
+      idFarmaco: undefined,
+      limit: 10,
+      offset: 20,
+    });
+  });
+
+  it('filtra por farmaco cuando viene', async () => {
+    const { service, repository } = buildService();
+
+    await service.listar(actor(), {
+      hospitalId: HOSPITAL,
+      idFarmaco: FARMACO,
+      pagina: 1,
+      porPagina: 20,
+    });
+
+    expect(repository.listar).toHaveBeenCalledWith(
+      expect.objectContaining({ idFarmaco: FARMACO }),
+    );
+  });
+});
+
+describe('createLoteService.listarRecetas', () => {
+  it('un PACIENTE solo ve las recetas de su propia ficha', async () => {
+    // Se descarta el `idPaciente` del query en vez de rechazarlo, para no
+    // filtrar que el filtro existe.
+    const { service, repository } = buildService();
+
+    await service.listarRecetas(
+      actor({ roles: ['PACIENTE'], idPersona: PACIENTE }),
+      {
+        hospitalId: HOSPITAL,
+        idPaciente: OTRO_HOSPITAL,
+        pagina: 1,
+        porPagina: 20,
+      },
+    );
+
+    expect(repository.listarRecetas).toHaveBeenCalledWith(
+      expect.objectContaining({ idPaciente: PACIENTE }),
+    );
+  });
+
+  it('403 si el PACIENTE no tiene ficha', async () => {
+    const { service, repository } = buildService();
+
+    await expect(
+      service.listarRecetas(actor({ roles: ['PACIENTE'], idPersona: null }), {
+        hospitalId: HOSPITAL,
+        pagina: 1,
+        porPagina: 20,
+      }),
+    ).rejects.toMatchObject({ status: 403, code: 'PACIENTE_SIN_FICHA' });
+    expect(repository.listarRecetas).not.toHaveBeenCalled();
+  });
+
+  it('un profesional ve las recetas del filtro que manda', async () => {
+    const { service, repository } = buildService();
+
+    await service.listarRecetas(actor(), {
+      hospitalId: HOSPITAL,
+      idPaciente: PACIENTE,
+      pagina: 1,
+      porPagina: 20,
+    });
+
+    expect(repository.listarRecetas).toHaveBeenCalledWith(
+      expect.objectContaining({ idPaciente: PACIENTE }),
+    );
+  });
+});

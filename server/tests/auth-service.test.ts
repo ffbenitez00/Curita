@@ -80,6 +80,7 @@ function buildDeps(overrides?: {
   };
   const paciente: PacienteRepository = {
     crear: vi.fn().mockResolvedValue({ personaId: 'persona-1' }),
+    buscarPorUsuario: vi.fn().mockResolvedValue(undefined),
     ...overrides?.paciente,
   };
   const usuarioPermiso: UsuarioPermisoRepository = {

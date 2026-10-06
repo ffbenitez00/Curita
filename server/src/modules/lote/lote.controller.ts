@@ -1,0 +1,85 @@
+import type { Request, Response } from 'express';
+
+import type { Actor } from '../../middleware/authorize.js';
+import type {
+  CrearLoteBody,
+  CrearRecetaBody,
+  ListarLotesQuery,
+  ListarRecetasQuery,
+  RegistrarEstadoLoteBody,
+  RegistrarEstadoRecetaBody,
+  RegistrarRetiroBody,
+} from './lote.schemas.js';
+import type { LoteService } from './lote.service.js';
+
+export function createLoteController(service: LoteService) {
+  return {
+    async listar(_req: Request, res: Response): Promise<void> {
+      const query = res.locals.query as ListarLotesQuery;
+      const resultado = await service.listar(res.locals.actor as Actor, query);
+      res.json(resultado);
+    },
+
+    async listarRecetas(_req: Request, res: Response): Promise<void> {
+      const query = res.locals.query as ListarRecetasQuery;
+      const resultado = await service.listarRecetas(
+        res.locals.actor as Actor,
+        query,
+      );
+      res.json(resultado);
+    },
+
+    async crear(_req: Request, res: Response): Promise<void> {
+      const body = res.locals.body as CrearLoteBody;
+      const resultado = await service.crear(res.locals.actor as Actor, body);
+      res.status(201).json(resultado);
+    },
+
+    async registrarEstadoLote(req: Request, res: Response): Promise<void> {
+      const body = res.locals.body as RegistrarEstadoLoteBody;
+      const resultado = await service.registrarEstadoLote(
+        res.locals.actor as Actor,
+        { idLote: req.params.id as string, ...body },
+      );
+      res.status(201).json(resultado);
+    },
+
+    async obtenerEstadoLote(req: Request, res: Response): Promise<void> {
+      // El hospital no se pasa al servicio: ya viaja en
+      // `actor.idHospitalActivo`, que el middleware resolvio desde el query.
+      const estado = await service.obtenerEstadoLoteActual(
+        res.locals.actor as Actor,
+        // `validateParams` ya garantizo que el id es un uuid.
+        req.params.id as string,
+      );
+      res.json(estado);
+    },
+
+    async crearReceta(_req: Request, res: Response): Promise<void> {
+      const body = res.locals.body as CrearRecetaBody;
+      const resultado = await service.crearReceta(
+        res.locals.actor as Actor,
+        body,
+      );
+      res.status(201).json(resultado);
+    },
+
+    async registrarEstadoReceta(req: Request, res: Response): Promise<void> {
+      const body = res.locals.body as RegistrarEstadoRecetaBody;
+      const resultado = await service.registrarEstadoReceta(
+        res.locals.actor as Actor,
+        { idReceta: req.params.id as string, ...body },
+      );
+      res.status(201).json(resultado);
+    },
+
+    async registrarRetiro(req: Request, res: Response): Promise<void> {
+      const body = res.locals.body as RegistrarRetiroBody;
+      const resultado = await service.registrarRetiro(
+        res.locals.actor as Actor,
+        { idLote: req.params.id as string, ...body },
+      );
+      res.status(201).json(resultado);
+    },
+  };
+}
