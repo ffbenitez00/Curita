@@ -12,6 +12,7 @@ import {
   type ActualizarUsuarioRequest,
   type CrearUsuarioRequest,
   type RolAsignable,
+  type RolProfesional,
   type Usuario,
   type UsuarioDetalle,
 } from '@/types/usuario';
@@ -34,7 +35,8 @@ type Values = {
   password: string;
   passwordConfirmacion: string;
   roles: RolAsignable[];
-  numeroMatricula: string;
+  /** Matrícula propia de cada rol profesional seleccionado. */
+  matriculas: Partial<Record<RolProfesional, string>>;
 };
 
 type Props = {
@@ -65,7 +67,7 @@ function valoresIniciales(usuario?: UsuarioDetalle | Usuario | null): Values {
     password: '',
     passwordConfirmacion: '',
     roles: [],
-    numeroMatricula: '',
+    matriculas: {},
   };
 }
 
@@ -126,13 +128,14 @@ export function UsuarioFormModal({
   const [locales, setLocales] = useState<Record<string, string>>({});
 
   const esAlta = modo === 'alta';
-  const requiereMatricula = values.roles.some(esRolProfesional);
+  // Un rol por cada profesion tildada: cada una lleva su propia matricula.
+  const rolesProfesionales = values.roles.filter(esRolProfesional);
 
   // Primero el error local (validacion del formulario), si no el del server.
   const error = (campo: string): string | undefined =>
     locales[campo] ?? errores[campo];
 
-  function limpiarError(campo: keyof Values) {
+  function limpiarError(campo: string) {
     setLocales((prev) => {
       if (!prev[campo]) return prev;
       const siguiente = { ...prev };
@@ -185,9 +188,11 @@ export function UsuarioFormModal({
       if (values.roles.length === 0) {
         found.roles = 'Seleccioná al menos un rol.';
       }
-      if (requiereMatricula && !values.numeroMatricula.trim()) {
-        found.numeroMatricula =
-          'El número de matrícula es obligatorio para roles profesionales.';
+      for (const rol of rolesProfesionales) {
+        if (!(values.matriculas[rol] ?? '').trim()) {
+          found[`matriculas.${rol}`] =
+            `Ingresá la matrícula de ${ETIQUETAS_ROL[rol].toLowerCase()}.`;
+        }
       }
     } else if (email && !EMAIL_RE.test(email)) {
       found.email = 'Email inválido.';
@@ -203,6 +208,13 @@ export function UsuarioFormModal({
     if (Object.keys(found).length > 0) return;
 
     if (esAlta) {
+      // Solo las matriculas de las profesiones tildadas; la validacion ya
+      // garantiza que cada una tenga valor.
+      const matriculas: Partial<Record<RolProfesional, string>> = {};
+      for (const rol of rolesProfesionales) {
+        matriculas[rol] = (values.matriculas[rol] ?? '').trim();
+      }
+
       onSubmit({
         modo: 'alta',
         data: {
@@ -217,7 +229,7 @@ export function UsuarioFormModal({
           password: values.password,
           passwordConfirmacion: values.passwordConfirmacion,
           roles: values.roles,
-          numeroMatricula: sinEspacios(values.numeroMatricula),
+          matriculas: rolesProfesionales.length > 0 ? matriculas : undefined,
         },
       });
       return;
@@ -379,17 +391,20 @@ export function UsuarioFormModal({
               ) : null}
             </fieldset>
 
-            {requiereMatricula ? (
+            {rolesProfesionales.map((rol) => (
               <TextCampo
-                name="numeroMatricula"
-                label="Número de matrícula"
-                value={values.numeroMatricula}
-                onChange={(valor) => set('numeroMatricula', valor)}
-                description="Obligatorio para médicos, enfermeros y farmacéuticos."
+                key={rol}
+                name={`matriculas.${rol}`}
+                label={`Matrícula de ${ETIQUETAS_ROL[rol]}`}
+                value={values.matriculas[rol] ?? ''}
+                onChange={(valor) => {
+                  set('matriculas', { ...values.matriculas, [rol]: valor });
+                  limpiarError(`matriculas.${rol}`);
+                }}
                 isRequired
-                errorMessage={error('numeroMatricula')}
+                errorMessage={error(`matriculas.${rol}`)}
               />
-            ) : null}
+            ))}
           </>
         ) : (
           <>

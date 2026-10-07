@@ -19,6 +19,7 @@ export type UsuarioConCredenciales = {
   nombre: string;
   apellido: string;
   email: string | null;
+  numeroDocumento: number | null;
   passwordHash: string;
   fechaBaja: Date | null;
 };
@@ -29,6 +30,7 @@ export type UsuarioActivo = {
   nombre: string;
   apellido: string;
   email: string | null;
+  numeroDocumento: number | null;
   mustChangePassword: boolean;
 };
 
@@ -38,6 +40,7 @@ export type UsuarioListado = {
   nombre: string;
   apellido: string;
   email: string | null;
+  numeroDocumento: number | null;
   fechaBaja: Date | null;
   roles: string[];
 };
@@ -90,6 +93,7 @@ export function createUsuarioRepository(executor: Executor): UsuarioRepository {
           nombre: persona.nombre,
           apellido: persona.apellido,
           email: persona.email,
+          numeroDocumento: persona.numeroDocumento,
         })
         .from(usuario)
         .innerJoin(persona, eq(usuario.idPersona, persona.id))
@@ -106,6 +110,7 @@ export function createUsuarioRepository(executor: Executor): UsuarioRepository {
           nombre: persona.nombre,
           apellido: persona.apellido,
           email: persona.email,
+          numeroDocumento: persona.numeroDocumento,
           mustChangePassword: usuario.mustChangePassword,
         })
         .from(usuario)
@@ -174,6 +179,7 @@ export function createUsuarioRepository(executor: Executor): UsuarioRepository {
           nombre: persona.nombre,
           apellido: persona.apellido,
           email: persona.email,
+          numeroDocumento: persona.numeroDocumento,
           fechaBaja: usuario.fechaBaja,
           rolNombre: rol.nombre,
           posicion: sql<number>`dense_rank() over (
@@ -215,6 +221,7 @@ export function createUsuarioRepository(executor: Executor): UsuarioRepository {
           nombre: fila.nombre,
           apellido: fila.apellido,
           email: fila.email,
+          numeroDocumento: fila.numeroDocumento,
           fechaBaja: fila.fechaBaja,
           roles: [fila.rolNombre],
         });

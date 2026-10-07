@@ -15,7 +15,9 @@ export const ROLES_ASIGNABLES = [
 
 export type RolAsignable = (typeof ROLES_ASIGNABLES)[number];
 
-export const ROLES_PROFESIONALES: RolAsignable[] = [
+export type RolProfesional = 'MEDICO' | 'ENFERMERO' | 'FARMACEUTA';
+
+export const ROLES_PROFESIONALES: RolProfesional[] = [
   'MEDICO',
   'ENFERMERO',
   'FARMACEUTA',
@@ -30,8 +32,8 @@ export const ETIQUETAS_ROL: Record<RolAsignable, string> = {
   AUDITOR: 'Auditor',
 };
 
-export function esRolProfesional(rol: string): boolean {
-  return (ROLES_PROFESIONALES as string[]).includes(rol);
+export function esRolProfesional(rol: string): rol is RolProfesional {
+  return (ROLES_PROFESIONALES as readonly string[]).includes(rol);
 }
 
 export type EstadoUsuario = 'activos' | 'bajas' | 'todos';
@@ -48,6 +50,7 @@ export type Usuario = {
   nombre: string;
   apellido: string;
   email: string | null;
+  numeroDocumento?: number | string | null;
   fechaBaja: string | null;
   roles: string[];
 };
@@ -89,7 +92,8 @@ export type CrearUsuarioRequest = {
   password: string;
   passwordConfirmacion: string;
   roles: RolAsignable[];
-  numeroMatricula?: string;
+  /** Matrícula propia de cada rol profesional seleccionado. */
+  matriculas?: Partial<Record<RolProfesional, string>>;
 };
 
 export type ActualizarUsuarioRequest = {

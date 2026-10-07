@@ -17,6 +17,23 @@ export const ROLES_ASIGNABLES = [
 
 export type RolAsignable = (typeof ROLES_ASIGNABLES)[number];
 
+export const ROLES_PROFESIONALES = [
+  ROLES.MEDICO,
+  ROLES.ENFERMERO,
+  ROLES.FARMACEUTA,
+] as const;
+
+export type RolProfesional = (typeof ROLES_PROFESIONALES)[number];
+
+/** Matricula propia de cada rol profesional seleccionado en el alta. */
+export type MatriculasPorRol = Partial<Record<RolProfesional, string>>;
+
+const ETIQUETAS_PROFESION: Record<RolProfesional, string> = {
+  [ROLES.MEDICO]: 'médico',
+  [ROLES.ENFERMERO]: 'enfermero',
+  [ROLES.FARMACEUTA]: 'farmacéutico',
+};
+
 export const listarUsuariosQuerySchema = z.object({
   hospitalId: z.uuid({ message: 'El hospitalId es requerido.' }),
   q: z.string().trim().optional(),
@@ -43,12 +60,16 @@ export const crearUsuarioBodySchema = z
       .string({ message: 'Ingresá el número de documento.' })
       .trim()
       .min(1, { message: 'Ingresá el número de documento.' }),
-    fechaNacimiento: z.string({ message: 'Ingresá la fecha de nacimiento.' }).optional(),
+    fechaNacimiento: z
+      .string({ message: 'Ingresá la fecha de nacimiento.' })
+      .optional(),
     sexo: z.enum(['Masculino', 'Femenino', 'Otro'], {
       message: 'Seleccioná un sexo válido.',
     }),
     telefono: z.string().trim().optional(),
-    email: z.string({ message: 'Ingresá el email.' }).email({ message: 'Email inválido.' }),
+    email: z
+      .string({ message: 'Ingresá el email.' })
+      .email({ message: 'Email inválido.' }),
     domicilio: z.string().trim().optional(),
 
     // Credenciales
@@ -57,27 +78,35 @@ export const crearUsuarioBodySchema = z
       .min(6, { message: 'Mínimo 6 caracteres.' }),
     passwordConfirmacion: z.string({ message: 'Confirmá la contraseña.' }),
 
-    // Roles y datos profesionales
+    // Roles y datos profesionales. Cada rol profesional lleva su propia
+    // matricula: una persona puede ser, por ejemplo, medico y farmaceutico.
     roles: z
       .array(z.enum(ROLES_ASIGNABLES))
       .min(1, { message: 'Seleccioná al menos un rol.' }),
-    numeroMatricula: z.string().trim().optional(),
+    matriculas: z
+      .object({
+        [ROLES.MEDICO]: z.string().trim().optional(),
+        [ROLES.ENFERMERO]: z.string().trim().optional(),
+        [ROLES.FARMACEUTA]: z.string().trim().optional(),
+      })
+      .optional(),
   })
   .refine((data) => data.password === data.passwordConfirmacion, {
     message: 'Las contraseñas no coinciden.',
     path: ['passwordConfirmacion'],
   })
-  .refine(
-    (data) => {
-      const rolesProfesionales = [ROLES.MEDICO, ROLES.ENFERMERO, ROLES.FARMACEUTA] as const;
-      const tieneRolProfesional = data.roles.some((r) => rolesProfesionales.includes(r as typeof rolesProfesionales[number]));
-      return !tieneRolProfesional || (data.numeroMatricula?.trim().length ?? 0) > 0;
-    },
-    {
-      message: 'El número de matrícula es obligatorio para roles profesionales.',
-      path: ['numeroMatricula'],
-    },
-  );
+  .superRefine((data, ctx) => {
+    for (const rol of ROLES_PROFESIONALES) {
+      if (!data.roles.includes(rol)) continue;
+      if ((data.matriculas?.[rol]?.trim().length ?? 0) === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['matriculas', rol],
+          message: `Ingresá la matrícula de ${ETIQUETAS_PROFESION[rol]}.`,
+        });
+      }
+    }
+  });
 
 export const actualizarUsuarioBodySchema = z
   .object({

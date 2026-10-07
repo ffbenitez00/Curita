@@ -51,6 +51,15 @@ export function UsuariosTable({
       ),
     },
     {
+      key: 'documento',
+      header: 'N° Documento',
+      render: (usuario: Usuario) => (
+        <span className="text-sm text-primary-dark/80">
+          {usuario.numeroDocumento ?? '—'}
+        </span>
+      ),
+    },
+    {
       key: 'roles',
       header: 'Roles',
       render: (usuario: Usuario) => (

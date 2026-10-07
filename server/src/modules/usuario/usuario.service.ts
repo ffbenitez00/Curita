@@ -1,5 +1,11 @@
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
-import { estadoTurno, medico, turno, persona as personaTable, usuario as usuarioTable } from '../../db/schema/index.js';
+import {
+  estadoTurno,
+  medico,
+  turno,
+  persona as personaTable,
+  usuario as usuarioTable,
+} from '../../db/schema/index.js';
 
 import type { ActorHospital } from '../../lib/auth-context.js';
 import { AppError } from '../../lib/http-error.js';
@@ -23,13 +29,21 @@ import type {
   AsignacionActiva,
   UsuarioRolRepository,
 } from './usuarioRol.repository.js';
-import type { ActualizarPersonaInput, PersonaCreada, PersonaRepository } from '../persona/persona.repository.js';
+import type {
+  ActualizarPersonaInput,
+  PersonaCreada,
+  PersonaRepository,
+} from '../persona/persona.repository.js';
 import type { RolRepository } from '../rol/rol.repository.js';
 import type { ListarUsuariosQuery } from './usuario.schemas.js';
 import type { TransactionRunner } from './usuario.dependencies.js';
-import { ROLES_ASIGNABLES, type RolAsignable } from './usuario.schemas.js';
-
-const ROLES_PROFESIONALES = [ROLES.MEDICO, ROLES.ENFERMERO, ROLES.FARMACEUTA] as const;
+import {
+  ROLES_ASIGNABLES,
+  ROLES_PROFESIONALES,
+  type MatriculasPorRol,
+  type RolAsignable,
+  type RolProfesional,
+} from './usuario.schemas.js';
 
 const FK_PERSONA_USUARIO = 'usuario_id_persona_persona_id_fk';
 const INDICE_EMAIL_LOWER = 'persona_email_lower_idx';
@@ -72,7 +86,7 @@ export interface UsuarioService {
       persona: CrearUsuarioPersonaInput;
       password: string;
       roles: RolAsignable[];
-      numeroMatricula?: string;
+      matriculas?: MatriculasPorRol;
     },
   ): Promise<{ id: string }>;
   actualizar(
@@ -118,7 +132,10 @@ export function createUsuarioService({
    * Valida que el actor tenga alcance sobre el hospital solicitado.
    * Si es SUPER_ADMIN global, pasa. Si no, verifica asignación en el hospital.
    */
-  function validarAlcanceHospital(actor: ActorHospital, idHospital: string): void {
+  function validarAlcanceHospital(
+    actor: ActorHospital,
+    idHospital: string,
+  ): void {
     const esSuperAdminGlobal = actor.rolesGlobal.includes(ROLES.SUPER_ADMIN);
     if (esSuperAdminGlobal) {
       return;
@@ -186,25 +203,34 @@ export function createUsuarioService({
     },
 
     async crear(actor, input) {
-      const { persona, password, roles, numeroMatricula } = input;
+      const { persona, password, roles, matriculas } = input;
 
       // Validar roles
       for (const rol of roles) {
         validarRolAsignable(rol);
       }
 
-      // Verificar si hay roles profesionales
-      const rolesProfesionales = roles.filter((r) =>
-        ROLES_PROFESIONALES.includes(r as typeof ROLES_PROFESIONALES[number]),
-      );
+      // Verificar si hay roles profesionales. `Set` por si el request repite
+      // un rol: cada subtipo se registra una sola vez.
+      const rolesProfesionales = [
+        ...new Set(
+          roles.filter((r): r is RolProfesional =>
+            (ROLES_PROFESIONALES as readonly string[]).includes(r),
+          ),
+        ),
+      ];
 
-      // Validar matrícula si hay roles profesionales
-      if (rolesProfesionales.length > 0 && !numeroMatricula) {
-        throw new AppError(
-          422,
-          'MATRICULA_REQUERIDA',
-          'El número de matrícula es obligatorio para roles profesionales.',
-        );
+      // Cada rol profesional exige su propia matricula (el alta puede tener
+      // varias profesiones a la vez). El schema ya valida esto, pero el
+      // service no confia en el request.
+      for (const rol of rolesProfesionales) {
+        if (!matriculas?.[rol]?.trim()) {
+          throw new AppError(
+            422,
+            'MATRICULA_REQUERIDA',
+            `El número de matrícula es obligatorio para el rol ${rol}.`,
+          );
+        }
       }
 
       // Validar alcance del hospital
@@ -225,7 +251,8 @@ export function createUsuarioService({
             nombre: persona.nombre,
             apellido: persona.apellido,
             numeroDocumento: Number(persona.numeroDocumento),
-            fechaNacimiento: persona.fechaNacimiento ?? new Date().toISOString().split('T')[0],
+            fechaNacimiento:
+              persona.fechaNacimiento ?? new Date().toISOString().split('T')[0],
             sexo: persona.sexo,
             telefono: persona.telefono ?? '',
             email: persona.email,
@@ -258,7 +285,11 @@ export function createUsuarioService({
           });
         } catch (error) {
           if (isForeignKeyViolation(error, FK_PERSONA_USUARIO)) {
-            throw new AppError(400, 'PERSONA_INVALIDA', 'La persona indicada no existe.');
+            throw new AppError(
+              400,
+              'PERSONA_INVALIDA',
+              'La persona indicada no existe.',
+            );
           }
           throw error;
         }
@@ -267,7 +298,11 @@ export function createUsuarioService({
         for (const rol of roles) {
           const rolRow = await tx.rol.buscarPorNombre(rol);
           if (!rolRow) {
-            throw new AppError(400, 'ROL_INVALIDO', `El rol "${rol}" no existe.`);
+            throw new AppError(
+              400,
+              'ROL_INVALIDO',
+              `El rol "${rol}" no existe.`,
+            );
           }
 
           try {
@@ -287,14 +322,13 @@ export function createUsuarioService({
           }
         }
 
-        // 4. Crear profesional + subtipo si hay roles profesionales
-        if (rolesProfesionales.length > 0) {
-          const subtipo = rolASubtipo(rolesProfesionales[0])!;
-          // Usa el repositorio de la transaccion: si el alta falla, no queda ni
-          // la persona ni la fila en `profesional`.
-          await tx.profesional.registrarSubtipo(subtipo, {
+        // 4. Crear profesional + subtipo por cada rol profesional, cada uno
+        //    con su matricula. Usa el repositorio de la transaccion: si el
+        //    alta falla, no queda ni la persona ni la fila en `profesional`.
+        for (const rol of rolesProfesionales) {
+          await tx.profesional.registrarSubtipo(rolASubtipo(rol)!, {
             idPersona: personaCreada.id,
-            numeroMatricula: numeroMatricula!,
+            numeroMatricula: matriculas![rol]!.trim(),
             idEspecialidades: [],
           });
         }
@@ -308,7 +342,11 @@ export function createUsuarioService({
 
       const usuario = await repository.buscarActivoPorId(id);
       if (!usuario) {
-        throw new AppError(404, 'USUARIO_NO_ENCONTRADO', 'El usuario no existe.');
+        throw new AppError(
+          404,
+          'USUARIO_NO_ENCONTRADO',
+          'El usuario no existe.',
+        );
       }
 
       if (input.persona.email) {
@@ -335,7 +373,11 @@ export function createUsuarioService({
 
       const usuario = await repository.buscarActivoPorId(idUsuario);
       if (!usuario) {
-        throw new AppError(404, 'USUARIO_NO_ENCONTRADO', 'El usuario no existe.');
+        throw new AppError(
+          404,
+          'USUARIO_NO_ENCONTRADO',
+          'El usuario no existe.',
+        );
       }
 
       const rolRow = await rolRepository.buscarPorNombre(rol);
@@ -364,7 +406,11 @@ export function createUsuarioService({
         throw error;
       }
 
-      if (ROLES_PROFESIONALES.includes(rol as typeof ROLES_PROFESIONALES[number])) {
+      if (
+        ROLES_PROFESIONALES.includes(
+          rol as (typeof ROLES_PROFESIONALES)[number],
+        )
+      ) {
         const subtipo = rolASubtipo(rol)!;
         if (!numeroMatricula) {
           throw new AppError(
@@ -380,7 +426,11 @@ export function createUsuarioService({
             idEspecialidades: [],
           });
         } catch (error) {
-          await usuarioRolRepository.darDeBajaAsignacion(idUsuario, rolRow.id, idHospital);
+          await usuarioRolRepository.darDeBajaAsignacion(
+            idUsuario,
+            rolRow.id,
+            idHospital,
+          );
           throw error;
         }
       }
@@ -391,12 +441,16 @@ export function createUsuarioService({
       validarAlcanceHospital(actor, actor.idHospitalActivo!);
 
       if (actor.usuarioId === idUsuario) {
-        const asignaciones = await usuarioRolRepository.listarAsignacionesActivas(idUsuario);
+        const asignaciones =
+          await usuarioRolRepository.listarAsignacionesActivas(idUsuario);
         const rolesEnHospital = idHospital
           ? asignaciones.filter((a) => a.idHospital === idHospital)
           : asignaciones.filter((a) => a.idHospital === null);
 
-        if (rolesEnHospital.length <= 1 && rolesEnHospital.some((a) => a.rolNombre === idRol)) {
+        if (
+          rolesEnHospital.length <= 1 &&
+          rolesEnHospital.some((a) => a.rolNombre === idRol)
+        ) {
           throw new AppError(
             422,
             'ULTIMO_ROL',
@@ -410,7 +464,11 @@ export function createUsuarioService({
         throw new AppError(400, 'ROL_INVALIDO', `El rol "${idRol}" no existe.`);
       }
 
-      await usuarioRolRepository.darDeBajaAsignacion(idUsuario, rolRow.id, idHospital);
+      await usuarioRolRepository.darDeBajaAsignacion(
+        idUsuario,
+        rolRow.id,
+        idHospital,
+      );
     },
 
     async darDeBaja(actor, id) {
@@ -426,14 +484,21 @@ export function createUsuarioService({
 
       const usuario = await repository.buscarActivoPorId(id);
       if (!usuario) {
-        throw new AppError(404, 'USUARIO_NO_ENCONTRADO', 'El usuario no existe.');
+        throw new AppError(
+          404,
+          'USUARIO_NO_ENCONTRADO',
+          'El usuario no existe.',
+        );
       }
 
-      const asignaciones = await usuarioRolRepository.listarAsignacionesActivas(id);
+      const asignaciones =
+        await usuarioRolRepository.listarAsignacionesActivas(id);
       const rolesProfesionalesEnHospital = asignaciones.filter(
         (a) =>
           a.idHospital === actor.idHospitalActivo &&
-          ROLES_PROFESIONALES.includes(a.rolNombre as typeof ROLES_PROFESIONALES[number]),
+          ROLES_PROFESIONALES.includes(
+            a.rolNombre as (typeof ROLES_PROFESIONALES)[number],
+          ),
       );
 
       return transaction(async (repos) => {
@@ -468,7 +533,10 @@ export function createUsuarioService({
               .orderBy(desc(estadoTurno.numero))
               .limit(1);
 
-            if (estadoActual.length > 0 && estadosPendientes.includes(estadoActual[0].estado)) {
+            if (
+              estadoActual.length > 0 &&
+              estadosPendientes.includes(estadoActual[0].estado)
+            ) {
               await repos.tx.insert(estadoTurno).values({
                 idTurno: t.id,
                 idUsuario: actor.usuarioId,
@@ -495,16 +563,28 @@ export function createUsuarioService({
         const [usuarioBaja] = await repos.tx
           .select({ id: usuarioTable.id, personaId: usuarioTable.idPersona })
           .from(usuarioTable)
-          .where(and(eq(usuarioTable.id, id), sql`${usuarioTable.fechaBaja} IS NOT NULL`))
+          .where(
+            and(
+              eq(usuarioTable.id, id),
+              sql`${usuarioTable.fechaBaja} IS NOT NULL`,
+            ),
+          )
           .limit(1);
 
         if (!usuarioBaja) {
-          throw new AppError(404, 'USUARIO_NO_ENCONTRADO', 'El usuario no existe o no está dado de baja.');
+          throw new AppError(
+            404,
+            'USUARIO_NO_ENCONTRADO',
+            'El usuario no existe o no está dado de baja.',
+          );
         }
 
         // Verificar email y documento libres
         const [personaData] = await repos.tx
-          .select({ email: personaTable.email, numeroDocumento: personaTable.numeroDocumento })
+          .select({
+            email: personaTable.email,
+            numeroDocumento: personaTable.numeroDocumento,
+          })
           .from(personaTable)
           .where(eq(personaTable.id, usuarioBaja.personaId))
           .limit(1);
@@ -522,7 +602,9 @@ export function createUsuarioService({
             );
           }
 
-          const docExiste = await personaRepository.buscarPorNumeroDocumento(personaData.numeroDocumento);
+          const docExiste = await personaRepository.buscarPorNumeroDocumento(
+            personaData.numeroDocumento,
+          );
           if (docExiste && docExiste.id !== usuarioBaja.personaId) {
             throw new AppError(
               409,
