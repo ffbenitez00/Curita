@@ -14,7 +14,7 @@ export const ROLES_KEY = 'roles';
 export const PERMISOS_KEY = 'permisos';
 
 /** La matriz y el catalogo cambian poco: se pueden cachear un rato. */
-const STALE_TIME = 5 * 60 * 1000;
+const STALE_TIME = 60 * 1000;
 
 export function useRoles() {
   const query = useQuery({

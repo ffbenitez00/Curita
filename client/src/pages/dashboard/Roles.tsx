@@ -44,6 +44,25 @@ export default function Roles() {
     );
   }
 
+  /**
+   * Al abrir el modal se piden los datos frescos: con un staleTime de minutos
+   * la cache podria no reflejar la BD actual. `setRol` guarda solo el id de la
+   * referencia; el objeto que ve el dialogo se resuelve contra `roles`, asi
+   * que cuando el refetch llega, `rol.permisos` se actualiza y los checkboxes
+   * se recalculan (el borrador XOR no pisa lo que ya tildo el usuario).
+   */
+  function gestionarPermisos(rolSeleccionado: RolConPermisos) {
+    void refetch();
+    void reintentarPermisos();
+    setRol(rolSeleccionado);
+  }
+
+  // Rol abierto siempre desde la lista vigente: si el refetch trajo permisos
+  // distintos a los de la cache, el modal los ve sin reabrirse. El `?? rol`
+  // cubre el caso de que la lista este vacia durante un error.
+  const rolAbierto =
+    rol === null ? null : (roles.find((item) => item.id === rol.id) ?? rol);
+
   return (
     <div className="space-y-6">
       <header>
@@ -83,7 +102,7 @@ export default function Roles() {
             isLoading={rolesPending || permisosPending}
             isError={rolesError || permisosError}
             onRetry={() => void refetch()}
-            onGestionarPermisos={setRol}
+            onGestionarPermisos={gestionarPermisos}
           />
         </Tabs.Panel>
 
@@ -99,11 +118,11 @@ export default function Roles() {
       </Tabs>
 
       <RolPermisosModal
-        isOpen={rol !== null}
+        isOpen={rolAbierto !== null}
         onOpenChange={(abierto) => {
           if (!abierto) setRol(null);
         }}
-        rol={rol}
+        rol={rolAbierto}
         permisos={permisos}
         puedeEditar={puedeEditar}
         isSaving={reemplazar.isPending}

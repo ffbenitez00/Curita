@@ -72,9 +72,26 @@ function RolPermisosDialog({
       .filter((permiso) => nombres.has(permiso.nombre))
       .map((permiso) => permiso.id);
   }, [rol.permisos, permisos]);
-  const [seleccionados, setSeleccionados] = useState<Set<string>>(
-    () => new Set(inicial),
-  );
+  /**
+   * El borrador guarda la **diferencia** respecto de `inicial` y no la
+   * seleccion directa: cada id del set esta invertido respecto de la base.
+   * La seleccion sale derivada, asi que si los datos frescos llegan con el
+   * dialogo abierto (cache vieja o refetch al abrir), `inicial` cambia y los
+   * checkboxes se recalculan solos sin pisar lo que el usuario ya tildo.
+   */
+  const [invertidos, setInvertidos] = useState<Set<string>>(() => new Set());
+
+  const seleccionados = useMemo(() => {
+    const siguiente = new Set(inicial);
+    for (const id of invertidos) {
+      if (siguiente.has(id)) {
+        siguiente.delete(id);
+      } else {
+        siguiente.add(id);
+      }
+    }
+    return siguiente;
+  }, [inicial, invertidos]);
 
   const modulos = useMemo(() => {
     const todos = agruparPorModulo(permisos);
@@ -101,7 +118,9 @@ function RolPermisosDialog({
 
   function alternar(id: string) {
     if (!puedeEditar) return;
-    setSeleccionados((previo) => {
+    // Invertir respecto de la base siempre deja la seleccion opuesta a la
+    // actual, venga esta de `inicial` o de toggles anteriores.
+    setInvertidos((previo) => {
       const siguiente = new Set(previo);
       if (siguiente.has(id)) {
         siguiente.delete(id);
@@ -114,14 +133,17 @@ function RolPermisosDialog({
 
   function alternarModulo(ids: string[]) {
     if (!puedeEditar) return;
-    setSeleccionados((previo) => {
+    // Si todos estan puestos se quitan; si no, se marcan todos.
+    const marcar = !ids.every((id) => seleccionados.has(id));
+    const base = new Set(inicial);
+    setInvertidos((previo) => {
       const siguiente = new Set(previo);
-      const todosPuestos = ids.every((id) => siguiente.has(id));
       for (const id of ids) {
-        if (todosPuestos) {
-          siguiente.delete(id);
-        } else {
+        // Invertir solo si la base no coincide con lo deseado.
+        if (base.has(id) !== marcar) {
           siguiente.add(id);
+        } else {
+          siguiente.delete(id);
         }
       }
       return siguiente;
@@ -160,7 +182,8 @@ function RolPermisosDialog({
             placeholder="Buscar permiso"
             value={busqueda}
             onChange={setBusqueda}
-            className="max-w-56 shrink-0"
+            className="shrink-0"
+            // className="max-w-56 shrink-0"
           />
         </div>
 
@@ -173,7 +196,7 @@ function RolPermisosDialog({
             Ningún permiso coincide con «{busqueda}».
           </p>
         ) : (
-          <div className="space-y-5">
+          <div className="max-h-[60vh] space-y-5 overflow-y-auto pr-2">
             {modulos.map((modulo) => {
               const ids = modulo.permisos.map((permiso) => permiso.id);
               const puestos = ids.filter((id) => seleccionados.has(id)).length;
@@ -217,8 +240,8 @@ function RolPermisosDialog({
                               aria-hidden="true"
                               className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded border ${
                                 activo
-                                  ? 'border-primary bg-primary text-pure-white'
-                                  : 'border-border bg-pure-white'
+                                  ? 'border-border bg-pure-white'
+                                  : 'border-primary bg-primary text-pure-white'
                               }`}
                             >
                               {activo ? <Check className="size-3" /> : null}
