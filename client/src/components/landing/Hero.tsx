@@ -2,7 +2,6 @@ import { Button, Card, Chip } from '@heroui/react';
 import { CalendarClock, ShieldCheck, Stethoscope } from 'lucide-react';
 import { useNavigate } from 'react-router';
 
-import { Logo } from '@/components/Logo';
 import { Container } from '@/components/layout/Container';
 
 const HIGHLIGHTS = [
@@ -57,12 +56,11 @@ export function Hero() {
           <div className="relative mx-auto w-full max-w-md lg:max-w-none">
             <div className="absolute -inset-6 -z-10 rounded-[2rem] bg-primary-lighter blur-2xl" />
             <Card className="w-full">
-              <Card.Header className="flex-row items-center gap-3">
-                <Logo className="size-12" />
+              <Card.Header className="flex-row items-center gap-3">              
                 <div>
                   <Card.Title>Tu panel de salud</Card.Title>
                   <Card.Description>
-                    Todo en un mismo lugar, según tu rol.
+                    Todo en un mismo lugar.
                   </Card.Description>
                 </div>
               </Card.Header>
