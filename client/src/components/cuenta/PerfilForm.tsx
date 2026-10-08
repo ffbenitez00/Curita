@@ -123,7 +123,11 @@ export function PerfilForm({
             />
           </FormField>
 
-          <FormField name="telefono" label="Teléfono" errorMessage={error('telefono')}>
+          <FormField
+            name="telefono"
+            label="Teléfono"
+            errorMessage={error('telefono')}
+          >
             <Input
               type="tel"
               value={values.telefono}

@@ -25,8 +25,11 @@ export async function apiFetch<T>(
   init: RequestInit = {},
 ): Promise<T> {
   const token = getToken();
+  const esFormData = init.body instanceof FormData;
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    // Para `FormData` el browser arma el `Content-Type` con su `boundary`; si
+    // lo fijamos acá el server no puede partir el multipart.
+    ...(esFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(init.headers as Record<string, string> | undefined),
   };
   if (token) {

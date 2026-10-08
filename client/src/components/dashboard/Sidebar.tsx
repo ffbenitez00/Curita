@@ -4,6 +4,7 @@ import { NavLink } from 'react-router';
 
 import { Logo } from '@/components/Logo';
 import { useVista } from '@/context';
+import { useTienePermiso } from '@/hooks/useTienePermiso';
 import { filtrarNavGrupos } from '@/lib/dashboard-nav';
 
 type Props = {
@@ -34,7 +35,8 @@ export function SidebarHeader({ onClose }: { onClose?: () => void }) {
 
 export function SidebarNavigation({ onNavigate }: { onNavigate?: () => void }) {
   const { vistaActiva } = useVista();
-  const grupos = filtrarNavGrupos(vistaActiva?.nombre ?? null);
+  const tienePermiso = useTienePermiso();
+  const grupos = filtrarNavGrupos(vistaActiva?.nombre ?? null, tienePermiso);
 
   if (grupos.length === 0) {
     return null;

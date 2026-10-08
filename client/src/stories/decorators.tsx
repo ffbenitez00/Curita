@@ -8,6 +8,7 @@ import { ToastProvider } from '@/components/ui/Toast';
 import { VistaContext } from '@/context';
 import type { Vista } from '@/context/VistaContextValue';
 import { idVista } from '@/lib/vista-utils';
+import { NAV_GROUPS } from '@/lib/dashboard-nav';
 import type { Session } from '@/types/auth';
 import { PERMISOS_KEY, ROLES_KEY } from '@/hooks/usePermisos';
 import { PERMISOS_MOCK, ROLES_MOCK } from '@/stories/fixtures/roles';
@@ -113,6 +114,43 @@ export const withAuth = (value: AuthContextValue = SIN_SESION): Decorator =>
 
 export const conSesion = CON_SESION;
 export const sinSesion = SIN_SESION;
+
+/**
+ * Permisos del catalogo que habilitan cada item de `NAV_GROUPS` con `permiso`.
+ * Se arma desde la propia nav para que la story nunca quede desalineada del
+ * filtro real del sidebar.
+ */
+const PERMISOS_NAV = [
+  ...new Set(
+    NAV_GROUPS.flatMap((grupo) => grupo.items)
+      .map((item) => item.permiso)
+      .filter((nombre): nombre is string => Boolean(nombre)),
+  ),
+];
+
+/**
+ * `Sidebar` necesita las tres cosas a la vez: router (`NavLink`), vista activa
+ * (filtra por rol) y sesion (filtra por permiso). Van en un solo
+ * `MemoryRouter`: apilar `withVista` con `withAuth` anidaria dos routers.
+ *
+ * `withVistaYSesion([])` simula a un usuario sin ningun permiso de nav.
+ */
+export const withVistaYSesion = (
+  permisos: string[] = PERMISOS_NAV,
+): Decorator =>
+  function WithVistaYSesion(Story) {
+    return (
+      <MemoryRouter initialEntries={['/dashboard/usuarios']}>
+        <AuthContext.Provider
+          value={{ ...CON_SESION, session: { ...SESION_MOCK, permisos } }}
+        >
+          <VistaContext.Provider value={vistaContextMock}>
+            <Story />
+          </VistaContext.Provider>
+        </AuthContext.Provider>
+      </MemoryRouter>
+    );
+  };
 
 /** Sesion con `must_change_password` en true: dispara el banner de /cuenta. */
 export const sesionConClaveInicial: AuthContextValue = {

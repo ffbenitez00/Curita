@@ -1,0 +1,219 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+import { useToast } from '@/context/ToastContext';
+import { mensajeDeError } from '@/lib/api-errors';
+import type { ApiError } from '@/lib/http';
+import {
+  agregarContraindicacionCon,
+  agregarContraindicacionEn,
+  crear,
+  darDeBaja,
+  editar,
+  listar,
+  quitarContraindicacionCon,
+  quitarContraindicacionEn,
+} from '@/services/condicion.service';
+import { buscar, obtener } from '@/services/farmaco.service';
+import type {
+  CrearCondicionRequest,
+  EditarCondicionRequest,
+} from '@/types/condicion';
+
+export const CONDICIONES_KEY = 'condiciones';
+export const FARMACOS_KEY = 'farmacos';
+
+/** El catálogo cambia poco: se cachea un rato. */
+const STALE_TIME = 60 * 1000;
+
+export function useCondiciones() {
+  const query = useQuery({
+    queryKey: [CONDICIONES_KEY],
+    queryFn: listar,
+    staleTime: STALE_TIME,
+  });
+
+  return {
+    condiciones: query.data ?? [],
+    isPending: query.isPending,
+    isError: query.isError,
+    refetch: query.refetch,
+  };
+}
+
+/**
+ * Búsqueda de fármacos para los selects del panel. `GET /farmacos` exige un
+ * término, así que sin texto no se dispara la consulta.
+ */
+export function useBuscarFarmacos(termino: string) {
+  const activo = termino.trim().length > 0;
+  const query = useQuery({
+    queryKey: [FARMACOS_KEY, 'busqueda', termino.trim()],
+    queryFn: () => buscar(termino.trim()),
+    enabled: activo,
+    staleTime: STALE_TIME,
+  });
+
+  return {
+    farmacos: query.data?.filas ?? [],
+    isPending: activo && query.isPending,
+    isError: query.isError,
+  };
+}
+
+/**
+ * Detalle del fármaco base de la pestana fármaco × fármaco: de ahí salen sus
+ * pares. `null` apaga la consulta.
+ */
+export function useFarmacoDetalle(idFarmaco: string | null) {
+  const query = useQuery({
+    queryKey: [FARMACOS_KEY, 'detalle', idFarmaco],
+    queryFn: () => obtener(idFarmaco as string),
+    enabled: idFarmaco !== null,
+    staleTime: STALE_TIME,
+  });
+
+  return {
+    detalle: query.data ?? null,
+    isPending: idFarmaco !== null && query.isPending,
+    isError: query.isError,
+  };
+}
+
+/**
+ * Mutaciones de condiciones y contraindicaciones. Las del par fármaco ×
+ * condición invalidan `['condiciones']` (ahí viaja `contraindicadoEn`); las
+ * del par fármaco × fármaco invalidan `['farmacos']` (ahí vive el detalle).
+ */
+export function useCondicionesMutations() {
+  const queryClient = useQueryClient();
+  const { showToast } = useToast();
+
+  const onOk = (
+    titulo: string,
+    exito: string,
+    fallo: string,
+    clave: string[],
+  ) => ({
+    onSuccess: () => {
+      showToast({ type: 'success', title: titulo, description: exito });
+      return queryClient.invalidateQueries({ queryKey: clave });
+    },
+    onError: (error: ApiError) => {
+      showToast({
+        type: 'error',
+        title: fallo,
+        description: mensajeDeError(error),
+      });
+    },
+  });
+
+  const crear_ = useMutation({
+    mutationFn: (payload: CrearCondicionRequest) => crear(payload),
+    ...onOk(
+      'Condición creada',
+      'Ya figura en el catálogo.',
+      'No se pudo crear la condición',
+      [CONDICIONES_KEY],
+    ),
+  });
+
+  const editar_ = useMutation({
+    mutationFn: ({
+      id,
+      payload,
+    }: {
+      id: string;
+      payload: EditarCondicionRequest;
+    }) => editar(id, payload),
+    ...onOk(
+      'Condición actualizada',
+      'Los cambios quedaron guardados.',
+      'No se pudo actualizar la condición',
+      [CONDICIONES_KEY],
+    ),
+  });
+
+  const darDeBaja_ = useMutation({
+    mutationFn: (id: string) => darDeBaja(id),
+    ...onOk(
+      'Condición dada de baja',
+      'Dejó de aparecer en el catálogo.',
+      'No se pudo dar de baja la condición',
+      [CONDICIONES_KEY],
+    ),
+  });
+
+  const agregarEn = useMutation({
+    mutationFn: ({
+      idCondicion,
+      idFarmaco,
+    }: {
+      idCondicion: string;
+      idFarmaco: string;
+    }) => agregarContraindicacionEn(idCondicion, { idFarmaco }),
+    ...onOk(
+      'Contraindicación agregada',
+      'El fármaco quedó marcado como contraindicado.',
+      'No se pudo agregar la contraindicación',
+      [CONDICIONES_KEY],
+    ),
+  });
+
+  const quitarEn = useMutation({
+    mutationFn: ({
+      idCondicion,
+      idContraindicado,
+    }: {
+      idCondicion: string;
+      idContraindicado: string;
+    }) => quitarContraindicacionEn(idCondicion, idContraindicado),
+    ...onOk(
+      'Contraindicación quitada',
+      'El fármaco dejó de estar contraindicado.',
+      'No se pudo quitar la contraindicación',
+      [CONDICIONES_KEY],
+    ),
+  });
+
+  const agregarCon = useMutation({
+    mutationFn: ({
+      idFarmaco,
+      idRelacionado,
+    }: {
+      idFarmaco: string;
+      idRelacionado: string;
+    }) => agregarContraindicacionCon(idFarmaco, { idRelacionado }),
+    ...onOk(
+      'Contraindicación agregada',
+      'La pareja de fármacos quedó registrada.',
+      'No se pudo agregar la contraindicación',
+      [FARMACOS_KEY],
+    ),
+  });
+
+  const quitarCon = useMutation({
+    mutationFn: ({
+      idFarmaco,
+      idRelacionado,
+    }: {
+      idFarmaco: string;
+      idRelacionado: string;
+    }) => quitarContraindicacionCon(idFarmaco, idRelacionado),
+    ...onOk(
+      'Contraindicación quitada',
+      'La pareja de fármacos dejó de estar registrada.',
+      'No se pudo quitar la contraindicación',
+      [FARMACOS_KEY],
+    ),
+  });
+
+  return {
+    crear: crear_,
+    editar: editar_,
+    darDeBaja: darDeBaja_,
+    agregarContraindicacionEn: agregarEn,
+    quitarContraindicacionEn: quitarEn,
+    agregarContraindicacionCon: agregarCon,
+    quitarContraindicacionCon: quitarCon,
+  };
+}

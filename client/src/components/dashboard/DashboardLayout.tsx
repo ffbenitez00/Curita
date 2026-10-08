@@ -34,15 +34,21 @@ export function DashboardLayout() {
   return (
     <VistaProvider>
       <div className="flex min-h-screen bg-pale-grey text-darkest-primary">
-        <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+        {/* Al imprimir (vista de receta) solo queda la hoja: nav y header se
+            ocultan y el main pierde el padding. */}
+        <div className="print:hidden">
+          <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+        </div>
         <div className="flex min-w-0 flex-1 flex-col">
-          <DashboardHeader
-            persona={persona}
-            rolLabel={rolLabel}
-            onSignOut={handleSignOut}
-            onMenuOpen={() => setSidebarOpen(true)}
-          />
-          <main className="flex-1 p-6 lg:p-8">
+          <div className="print:hidden">
+            <DashboardHeader
+              persona={persona}
+              rolLabel={rolLabel}
+              onSignOut={handleSignOut}
+              onMenuOpen={() => setSidebarOpen(true)}
+            />
+          </div>
+          <main className="flex-1 p-6 lg:p-8 print:p-0">
             <Outlet />
           </main>
         </div>

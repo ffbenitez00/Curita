@@ -14,14 +14,15 @@ import type {
  * de `validateBody`, asi que en los POST/PATCH el `hospitalId` del body todavia
  * no existe y el alcance se resuelve desde el query.
  */
-function scope(hospitalId: string, params: Record<string, string> = {}): string {
+function scope(
+  hospitalId: string,
+  params: Record<string, string> = {},
+): string {
   const query = new URLSearchParams({ hospitalId, ...params });
   return query.toString();
 }
 
-export function listar(
-  query: ListarUsuariosQuery,
-): Promise<Paginado<Usuario>> {
+export function listar(query: ListarUsuariosQuery): Promise<Paginado<Usuario>> {
   const { hospitalId, q, rol, estado, pagina, porPagina } = query;
 
   const params: Record<string, string> = {

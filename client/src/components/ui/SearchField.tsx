@@ -34,14 +34,19 @@ export function SearchField({
 
   return (
     <div className={`relative ${className ?? ''}`}>
-      <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-primary-dark/40 pointer-events-none" aria-hidden="true" />
+      <Search
+        className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-primary-dark/40"
+        aria-hidden="true"
+      />
       <Input
         type="search"
         value={value}
-        onChange={(e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
+        onChange={(e: ChangeEvent<HTMLInputElement>) =>
+          onChange(e.target.value)
+        }
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
-        className="pl-10 pr-10"
+        className="pr-10 pl-10"
         disabled={isLoading}
         aria-label={placeholder}
       />
@@ -49,7 +54,7 @@ export function SearchField({
         <Button
           variant="ghost"
           size="sm"
-          className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-primary-dark/40 hover:text-primary-dark rounded-full"
+          className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full p-0.5 text-primary-dark/40 hover:text-primary-dark"
           onPress={handleClear}
           aria-label="Limpiar búsqueda"
         >
@@ -57,10 +62,28 @@ export function SearchField({
         </Button>
       )}
       {isLoading && (
-        <div className="absolute right-10 top-1/2 -translate-y-1/2" aria-hidden="true">
-          <svg className="animate-spin size-4 text-primary-dark/40" viewBox="0 0 24 24">
-            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+        <div
+          className="absolute top-1/2 right-10 -translate-y-1/2"
+          aria-hidden="true"
+        >
+          <svg
+            className="size-4 animate-spin text-primary-dark/40"
+            viewBox="0 0 24 24"
+          >
+            <circle
+              className="opacity-25"
+              cx="12"
+              cy="12"
+              r="10"
+              stroke="currentColor"
+              strokeWidth="4"
+              fill="none"
+            />
+            <path
+              className="opacity-75"
+              fill="currentColor"
+              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+            />
           </svg>
         </div>
       )}

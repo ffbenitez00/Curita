@@ -51,7 +51,7 @@ export function Select({
             hasError
               ? 'border-red-300 bg-red-50 focus:border-red-500 focus:ring-red-200'
               : isDisabled
-                ? 'bg-gray-100 cursor-not-allowed'
+                ? 'cursor-not-allowed bg-gray-100'
                 : ''
           }`}
           isDisabled={isDisabled}

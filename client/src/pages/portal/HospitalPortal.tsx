@@ -19,10 +19,7 @@ function HospitalPortal() {
       }
     >
       {session && session.hospitales.length > 1 ? (
-        <Link
-          className="text-primary block text-center text-sm"
-          to="/portal"
-        >
+        <Link className="text-primary block text-center text-sm" to="/portal">
           Cambiar de hospital
         </Link>
       ) : null}

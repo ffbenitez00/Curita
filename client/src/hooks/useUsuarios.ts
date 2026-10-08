@@ -3,12 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import type { ApiError } from '@/lib/http';
 import { listar as listarHospitales } from '@/services/hospital.service';
-import {
-  obtener,
-  listar as listarUsuarios,
-} from '@/services/usuario.service';
+import { obtener, listar as listarUsuarios } from '@/services/usuario.service';
 import type { Paginado } from '@/types/api';
-import type { Hospital, ListarHospitalesResponse } from '@/types/hospital';
+import type {
+  FiltroHospitalEstado,
+  Hospital,
+  ListarHospitalesResponse,
+} from '@/types/hospital';
 import type {
   ListarUsuariosQuery,
   Usuario,
@@ -25,8 +26,14 @@ const SUPER_ADMIN = 'SUPER_ADMIN';
  * `GET /hospitales` esta reservado al SUPER_ADMIN global, asi que el resto de
  * los roles (HOSPITAL_ADMIN, MEDICO, ...) toma los hospitales de su sesion,
  * que es exactamente el conjunto sobre el que puede operar.
+ *
+ * Los filtros (`q`/`estado`) los usa la página de Hospitales; sin filtros la
+ * query devuelve los hospitales activos (default del server).
  */
-export function useHospitales(): {
+export function useHospitales(filtros?: {
+  q?: string;
+  estado?: FiltroHospitalEstado;
+}): {
   hospitales: Hospital[];
   isPending: boolean;
   isError: boolean;
@@ -38,8 +45,8 @@ export function useHospitales(): {
     ) ?? false;
 
   const query = useQuery<ListarHospitalesResponse, ApiError>({
-    queryKey: ['hospitales'],
-    queryFn: listarHospitales,
+    queryKey: ['hospitales', filtros],
+    queryFn: () => listarHospitales(filtros),
     enabled: esSuperAdminGlobal,
     staleTime: 5 * 60 * 1000,
   });
@@ -52,10 +59,24 @@ export function useHospitales(): {
     };
   }
 
+  // El fallback de sesion conoce solo id y nombre (la ficha del hospital
+  // —CUIT, contacto, tolerancia— es del endpoint reservado al SUPER_ADMIN).
+  // Los campos ausentes van vacíos: el único consumidor rico es la página de
+  // Hospitales, que exige `hospitales.ver` (permiso de SUPER_ADMIN, que entra
+  // por la rama de arriba).
   return {
     hospitales: (session?.hospitales ?? []).map((hospital) => ({
       id: hospital.id,
       nombre: hospital.nombre,
+      cuit: '',
+      logoUrl: '',
+      telefono: null,
+      email: null,
+      direccion: null,
+      ciudad: null,
+      provincia: null,
+      minutosTolerancia: 0,
+      fechaBaja: null,
     })),
     isPending: false,
     isError: false,
@@ -70,10 +91,7 @@ export function useUsuarios(query: ListarUsuariosQuery) {
   });
 }
 
-export function useUsuarioDetalle(
-  id: string | null,
-  hospitalId: string,
-) {
+export function useUsuarioDetalle(id: string | null, hospitalId: string) {
   return useQuery<UsuarioDetalle, ApiError>({
     queryKey: [USUARIOS_KEY, 'detalle', id, hospitalId],
     queryFn: () => obtener(id as string, hospitalId),

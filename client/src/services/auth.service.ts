@@ -42,7 +42,9 @@ export function getMe(): Promise<Session> {
  * Cambia la contraseña. Es el único endpoint que baja `must_change_password`,
  * asi que quien lo llama tiene que invalidar `['auth','me']`.
  */
-export function cambiarPassword(payload: CambiarPasswordRequest): Promise<void> {
+export function cambiarPassword(
+  payload: CambiarPasswordRequest,
+): Promise<void> {
   return apiFetch<void>('/auth/password', {
     method: 'PATCH',
     body: JSON.stringify(payload),

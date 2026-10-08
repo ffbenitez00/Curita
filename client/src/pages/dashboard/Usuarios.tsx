@@ -9,11 +9,21 @@ import { UsuarioFormModal } from '@/components/usuarios/UsuarioFormModal';
 import type { PayloadUsuarioForm } from '@/components/usuarios/UsuarioFormModal';
 import { UsuarioRolesModal } from '@/components/usuarios/UsuarioRolesModal';
 import { UsuariosTable } from '@/components/usuarios/UsuariosTable';
+import { ToleranciaForm } from '@/components/hospitales/ToleranciaForm';
 import { Pagination } from '@/components/ui/Pagination';
 import { SearchField } from '@/components/ui/SearchField';
 import { Select } from '@/components/ui/Select';
-import { useHospitales, useUsuarios, useUsuarioDetalle } from '@/hooks/useUsuarios';
+import {
+  useActualizarConfiguracionHospital,
+  useConfiguracionHospital,
+} from '@/hooks/useHospitalConfig';
+import {
+  useHospitales,
+  useUsuarios,
+  useUsuarioDetalle,
+} from '@/hooks/useUsuarios';
 import { useUsuariosMutations } from '@/hooks/useUsuariosMutations';
+import { useTienePermiso } from '@/hooks/useTienePermiso';
 import { erroresPorCampo, mensajeDeError } from '@/lib/api-errors';
 import {
   ETIQUETAS_ESTADO,
@@ -27,13 +37,9 @@ import {
 const POR_PAGINA = 20;
 
 type FormState =
-  | { modo: 'alta' }
-  | { modo: 'edicion'; usuario: Usuario }
-  | null;
+  { modo: 'alta' } | { modo: 'edicion'; usuario: Usuario } | null;
 
-type BajaState =
-  | { modo: 'baja' | 'reactivar'; usuario: Usuario }
-  | null;
+type BajaState = { modo: 'baja' | 'reactivar'; usuario: Usuario } | null;
 
 export default function Usuarios() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -45,6 +51,16 @@ export default function Usuarios() {
   const estado = (searchParams.get('estado') ?? 'activos') as EstadoUsuario;
 
   const { hospitales, isPending: isHospitalesLoading } = useHospitales();
+
+  // La tolerancia del turno es config de hospital: HOSPITAL_ADMIN la ajusta
+  // sobre el hospital activo del picker; solo si tiene `hospitales.configurar`.
+  const tienePermiso = useTienePermiso();
+  const puedeConfigurarHospital =
+    tienePermiso('hospitales.configurar') && hospitalId !== '';
+  const configHospital = useConfiguracionHospital(
+    puedeConfigurarHospital ? hospitalId : null,
+  );
+  const mutacionConfig = useActualizarConfiguracionHospital();
 
   const [busqueda, setBusqueda] = useState(q);
   const [formState, setFormState] = useState<FormState>(null);
@@ -64,16 +80,13 @@ export default function Usuarios() {
     [hospitalId, q, rol, estado, pagina],
   );
 
-  const {
-    data,
-    isPending,
-    isError,
-    refetch,
-  } = useUsuarios(query);
+  const { data, isPending, isError, refetch } = useUsuarios(query);
   const detalle = useUsuarioDetalle(rolesUsuario?.id ?? null, hospitalId);
 
   const mutaciones = useUsuariosMutations();
-  const erroresForm = erroresPorCampo(mutaciones.crear.error ?? mutaciones.actualizar.error);
+  const erroresForm = erroresPorCampo(
+    mutaciones.crear.error ?? mutaciones.actualizar.error,
+  );
   const erroresRoles = erroresPorCampo(mutaciones.agregarRol.error);
 
   // El hospital activo vive en la URL para que el listado sea compartible.
@@ -190,6 +203,17 @@ export default function Usuarios() {
   const submittingBaja =
     mutaciones.darDeBaja.isPending || mutaciones.reactivar.isPending;
 
+  async function guardarTolerancia(minutosTolerancia: number) {
+    try {
+      await mutacionConfig.mutateAsync({
+        idHospital: hospitalId,
+        minutosTolerancia,
+      });
+    } catch {
+      // El error ya quedo en la mutacion: se muestra en el toast y el form.
+    }
+  }
+
   return (
     <section className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -208,6 +232,22 @@ export default function Usuarios() {
             isLoading={isHospitalesLoading}
             className="w-64"
           />
+          {puedeConfigurarHospital ? (
+            <ToleranciaForm
+              hospitalId={hospitalId}
+              valorActual={
+                configHospital.configuracion?.minutosTolerancia ?? null
+              }
+              isLoading={configHospital.isPending}
+              isSubmitting={mutacionConfig.isPending}
+              errorMessage={
+                mutacionConfig.error
+                  ? mensajeDeError(mutacionConfig.error)
+                  : undefined
+              }
+              onGuardar={guardarTolerancia}
+            />
+          ) : null}
           <Button
             variant="primary"
             isDisabled={!hospitalId}
@@ -274,7 +314,9 @@ export default function Usuarios() {
           onEditar={(usuario) => setFormState({ modo: 'edicion', usuario })}
           onGestionarRoles={setRolesUsuario}
           onBaja={(usuario) => setBajaState({ modo: 'baja', usuario })}
-          onReactivar={(usuario) => setBajaState({ modo: 'reactivar', usuario })}
+          onReactivar={(usuario) =>
+            setBajaState({ modo: 'reactivar', usuario })
+          }
         />
       )}
 

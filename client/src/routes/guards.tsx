@@ -74,6 +74,25 @@ export function RequireArea({ area }: { area: Area }) {
   return <Outlet />;
 }
 
+/**
+ * La autoridad de acceso a una vista es el permiso, no el rol: ocultar el link
+ * del sidebar no protege la URL. Toda ruta con item de nav se envuelve en este
+ * guard, y el server vuelve a exigir el mismo permiso en el endpoint.
+ *
+ * Sin permiso se redirige al home del rol, igual que `RequireArea`.
+ */
+export function RequirePermiso({ permiso }: { permiso: string }) {
+  const { session } = useAuth();
+
+  if (!session) {
+    return <Navigate to="/auth/sign-in" replace />;
+  }
+  if (!session.permisos.includes(permiso)) {
+    return <Navigate to={resolveLanding(session)} replace />;
+  }
+  return <Outlet />;
+}
+
 export function HospitalGuard() {
   const { session } = useAuth();
   const { hospitalId } = useParams();

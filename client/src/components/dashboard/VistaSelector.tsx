@@ -1,6 +1,7 @@
 import { Check, ChevronDown } from 'lucide-react';
 import { Button, Dropdown } from '@heroui/react';
 import { useVista } from '@/context';
+import { HospitalLogo } from '@/components/hospitales/HospitalLogo';
 
 type Props = {
   className?: string;
@@ -14,17 +15,29 @@ export function VistaSelector({ className }: Props) {
     return null;
   }
 
-  const etiqueta = vistaActiva.hospitalNombre
+  const tieneHospital = vistaActiva.hospitalNombre !== null;
+  const etiqueta = tieneHospital
     ? `${vistaActiva.nombre} · ${vistaActiva.hospitalNombre}`
     : vistaActiva.nombre;
 
   return (
     <Dropdown className={className}>
       <Button variant="ghost" size="sm" className="w-auto gap-2 px-3 py-1.5">
+        {tieneHospital ? (
+          <HospitalLogo
+            idHospital={vistaActiva.idHospital ?? ''}
+            nombre={vistaActiva.hospitalNombre ?? ''}
+            size="sm"
+            fallback="iniciales"
+          />
+        ) : null}
         <span className="flex-1 truncate text-left text-sm font-medium">
           {etiqueta}
         </span>
-        <ChevronDown className="shrink-0 text-primary-dark/60" aria-hidden="true" />
+        <ChevronDown
+          className="shrink-0 text-primary-dark/60"
+          aria-hidden="true"
+        />
       </Button>
       <Dropdown.Popover className="min-w-64">
         <Dropdown.Menu
@@ -42,6 +55,14 @@ export function VistaSelector({ className }: Props) {
               }
             >
               <span className="flex w-full items-center gap-2">
+                {vista.idHospital ? (
+                  <HospitalLogo
+                    idHospital={vista.idHospital}
+                    nombre={vista.hospitalNombre ?? ''}
+                    size="sm"
+                    fallback="ocultar"
+                  />
+                ) : null}
                 <span className="font-medium">{vista.nombre}</span>
                 {vista.hospitalNombre ? (
                   <span className="truncate text-xs text-primary-dark/60">

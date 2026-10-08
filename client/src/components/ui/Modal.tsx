@@ -84,7 +84,7 @@ export function Modal({
               ) : isError ? (
                 <div
                   role="alert"
-                  className="border-border bg-pure-white flex min-h-40 flex-col items-center justify-center gap-3 rounded-lg border p-6 text-center"
+                  className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-lg border border-border bg-pure-white p-6 text-center"
                 >
                   <p className="text-sm text-red-600">
                     {errorMessage ?? 'Ocurrió un error.'}
@@ -95,7 +95,7 @@ export function Modal({
               )}
             </HeroUIModal.Body>
 
-            <HeroUIModal.Footer className="border-border gap-2 border-t pt-4">
+            <HeroUIModal.Footer className="gap-2 border-t border-border pt-4">
               <Button
                 variant="ghost"
                 onPress={() => onOpenChange(false)}

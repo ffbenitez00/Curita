@@ -1,14 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
-import { withVista } from '@/stories/decorators';
-
 import { Sidebar } from '@/components/dashboard/Sidebar';
+import { withVistaYSesion } from '@/stories/decorators';
 
 const meta = {
   title: 'Dashboard/Sidebar',
   component: Sidebar,
   parameters: { layout: 'fullscreen' },
-  decorators: [withVista],
   tags: ['autodocs'],
 } satisfies Meta<typeof Sidebar>;
 
@@ -16,6 +14,18 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Predeterminado: Story = {
+  decorators: [withVistaYSesion()],
+  args: {
+    open: false,
+  },
+};
+
+/**
+ * Sin permisos del catalogo: la nav se reduce a los items de acceso general
+ * (Dashboard y Configuración). Es lo que ve un rol al que le faltan permisos.
+ */
+export const SinPermisos: Story = {
+  decorators: [withVistaYSesion([])],
   args: {
     open: false,
   },
@@ -23,6 +33,7 @@ export const Predeterminado: Story = {
 
 /** Cajon movil cerrado: solo se ve el backdrop invisible, nada mas. */
 export const MovilCerrada: Story = {
+  decorators: [withVistaYSesion()],
   parameters: {
     viewport: { defaultViewport: 'mobile2' },
   },
@@ -33,6 +44,7 @@ export const MovilCerrada: Story = {
 
 /** Cajon movil abierto desde la hamburguesa del header. */
 export const MovilAbierta: Story = {
+  decorators: [withVistaYSesion()],
   parameters: {
     viewport: { defaultViewport: 'mobile2' },
   },

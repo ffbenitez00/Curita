@@ -1,5 +1,10 @@
 import { Button } from '@heroui/react';
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 
 type Props = {
@@ -54,10 +59,10 @@ export function Pagination({
   return (
     <nav
       aria-label="Paginación"
-      className={`flex flex-col sm:flex-row items-center justify-between gap-3 ${className ?? ''}`}
+      className={`flex flex-col items-center justify-between gap-3 sm:flex-row ${className ?? ''}`}
     >
       {renderInfo ? (
-        <div className="text-sm text-primary-dark/60 sm:order-1 w-full sm:w-auto">
+        <div className="w-full text-sm text-primary-dark/60 sm:order-1 sm:w-auto">
           {renderInfo(pagina, totalPaginas)}
         </div>
       ) : null}
@@ -83,7 +88,11 @@ export function Pagination({
         </Button>
 
         {showPageNumbers && (
-          <div className="flex items-center gap-1" role="group" aria-label="Páginas">
+          <div
+            className="flex items-center gap-1"
+            role="group"
+            aria-label="Páginas"
+          >
             {pages.length > 0 && pages[0] > 1 && (
               <>
                 <Button
@@ -96,7 +105,10 @@ export function Pagination({
                   1
                 </Button>
                 {pages[0] > 2 && (
-                  <span className="px-2 text-primary-dark/40" aria-hidden="true">
+                  <span
+                    className="px-2 text-primary-dark/40"
+                    aria-hidden="true"
+                  >
                     …
                   </span>
                 )}
@@ -120,7 +132,10 @@ export function Pagination({
             {pages.length > 0 && pages[pages.length - 1] < totalPaginas && (
               <>
                 {pages[pages.length - 1] < totalPaginas - 1 && (
-                  <span className="px-2 text-primary-dark/40" aria-hidden="true">
+                  <span
+                    className="px-2 text-primary-dark/40"
+                    aria-hidden="true"
+                  >
                     …
                   </span>
                 )}
