@@ -152,12 +152,8 @@
           "name": "consultorio_id_hospital_hospital_id_fk",
           "tableFrom": "consultorio",
           "tableTo": "hospital",
-          "columnsFrom": [
-            "id_hospital"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_hospital"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -241,12 +237,8 @@
           "name": "contraindicado_con_id_farmaco_farmaco_id_fk",
           "tableFrom": "contraindicado_con",
           "tableTo": "farmaco",
-          "columnsFrom": [
-            "id_farmaco"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_farmaco"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -254,12 +246,8 @@
           "name": "contraindicado_con_id_farmaco_relacionado_farmaco_id_fk",
           "tableFrom": "contraindicado_con",
           "tableTo": "farmaco",
-          "columnsFrom": [
-            "id_farmaco_relacionado"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_farmaco_relacionado"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -348,12 +336,8 @@
           "name": "contraindicado_en_id_farmaco_farmaco_id_fk",
           "tableFrom": "contraindicado_en",
           "tableTo": "farmaco",
-          "columnsFrom": [
-            "id_farmaco"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_farmaco"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -361,12 +345,8 @@
           "name": "contraindicado_en_id_condicion_condicion_id_fk",
           "tableFrom": "contraindicado_en",
           "tableTo": "condicion",
-          "columnsFrom": [
-            "id_condicion"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_condicion"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -437,12 +417,8 @@
           "name": "enfermero_id_persona_profesional_id_persona_fk",
           "tableFrom": "enfermero",
           "tableTo": "profesional",
-          "columnsFrom": [
-            "id_persona"
-          ],
-          "columnsTo": [
-            "id_persona"
-          ],
+          "columnsFrom": ["id_persona"],
+          "columnsTo": ["id_persona"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -600,12 +576,8 @@
           "name": "estado_estudio_id_estudio_estudio_id_fk",
           "tableFrom": "estado_estudio",
           "tableTo": "estudio",
-          "columnsFrom": [
-            "id_estudio"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_estudio"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -613,12 +585,8 @@
           "name": "estado_estudio_id_usuario_usuario_id_fk",
           "tableFrom": "estado_estudio",
           "tableTo": "usuario",
-          "columnsFrom": [
-            "id_usuario"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_usuario"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -626,10 +594,7 @@
       "compositePrimaryKeys": {
         "estado_estudio_id_estudio_numero_pk": {
           "name": "estado_estudio_id_estudio_numero_pk",
-          "columns": [
-            "id_estudio",
-            "numero"
-          ]
+          "columns": ["id_estudio", "numero"]
         }
       },
       "uniqueConstraints": {},
@@ -715,12 +680,8 @@
           "name": "estado_lote_id_lote_lote_id_fk",
           "tableFrom": "estado_lote",
           "tableTo": "lote",
-          "columnsFrom": [
-            "id_lote"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_lote"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -728,12 +689,8 @@
           "name": "estado_lote_id_usuario_usuario_id_fk",
           "tableFrom": "estado_lote",
           "tableTo": "usuario",
-          "columnsFrom": [
-            "id_usuario"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_usuario"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -741,10 +698,7 @@
       "compositePrimaryKeys": {
         "estado_lote_id_lote_numero_pk": {
           "name": "estado_lote_id_lote_numero_pk",
-          "columns": [
-            "id_lote",
-            "numero"
-          ]
+          "columns": ["id_lote", "numero"]
         }
       },
       "uniqueConstraints": {},
@@ -830,12 +784,8 @@
           "name": "estado_receta_id_receta_receta_id_fk",
           "tableFrom": "estado_receta",
           "tableTo": "receta",
-          "columnsFrom": [
-            "id_receta"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_receta"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -843,12 +793,8 @@
           "name": "estado_receta_id_usuario_usuario_id_fk",
           "tableFrom": "estado_receta",
           "tableTo": "usuario",
-          "columnsFrom": [
-            "id_usuario"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_usuario"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -856,10 +802,7 @@
       "compositePrimaryKeys": {
         "estado_receta_id_receta_numero_pk": {
           "name": "estado_receta_id_receta_numero_pk",
-          "columns": [
-            "id_receta",
-            "numero"
-          ]
+          "columns": ["id_receta", "numero"]
         }
       },
       "uniqueConstraints": {},
@@ -957,12 +900,8 @@
           "name": "estado_turno_id_turno_turno_id_fk",
           "tableFrom": "estado_turno",
           "tableTo": "turno",
-          "columnsFrom": [
-            "id_turno"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_turno"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -970,12 +909,8 @@
           "name": "estado_turno_id_usuario_usuario_id_fk",
           "tableFrom": "estado_turno",
           "tableTo": "usuario",
-          "columnsFrom": [
-            "id_usuario"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_usuario"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -983,12 +918,8 @@
           "name": "estado_turno_id_paciente_paciente_id_persona_fk",
           "tableFrom": "estado_turno",
           "tableTo": "paciente",
-          "columnsFrom": [
-            "id_paciente"
-          ],
-          "columnsTo": [
-            "id_persona"
-          ],
+          "columnsFrom": ["id_paciente"],
+          "columnsTo": ["id_persona"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -996,12 +927,8 @@
           "name": "estado_turno_id_consultorio_consultorio_id_fk",
           "tableFrom": "estado_turno",
           "tableTo": "consultorio",
-          "columnsFrom": [
-            "id_consultorio"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_consultorio"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1009,10 +936,7 @@
       "compositePrimaryKeys": {
         "estado_turno_id_turno_numero_pk": {
           "name": "estado_turno_id_turno_numero_pk",
-          "columns": [
-            "id_turno",
-            "numero"
-          ]
+          "columns": ["id_turno", "numero"]
         }
       },
       "uniqueConstraints": {},
@@ -1082,12 +1006,8 @@
           "name": "estudio_id_paciente_paciente_id_persona_fk",
           "tableFrom": "estudio",
           "tableTo": "paciente",
-          "columnsFrom": [
-            "id_paciente"
-          ],
-          "columnsTo": [
-            "id_persona"
-          ],
+          "columnsFrom": ["id_paciente"],
+          "columnsTo": ["id_persona"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1095,12 +1015,8 @@
           "name": "estudio_id_hospital_hospital_id_fk",
           "tableFrom": "estudio",
           "tableTo": "hospital",
-          "columnsFrom": [
-            "id_hospital"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_hospital"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1184,12 +1100,8 @@
           "name": "estudio_condicion_id_estudio_estudio_id_fk",
           "tableFrom": "estudio_condicion",
           "tableTo": "estudio",
-          "columnsFrom": [
-            "id_estudio"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_estudio"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1197,12 +1109,8 @@
           "name": "estudio_condicion_id_condicion_condicion_id_fk",
           "tableFrom": "estudio_condicion",
           "tableTo": "condicion",
-          "columnsFrom": [
-            "id_condicion"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_condicion"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1337,12 +1245,8 @@
           "name": "farmaceuta_id_persona_profesional_id_persona_fk",
           "tableFrom": "farmaceuta",
           "tableTo": "profesional",
-          "columnsFrom": [
-            "id_persona"
-          ],
-          "columnsTo": [
-            "id_persona"
-          ],
+          "columnsFrom": ["id_persona"],
+          "columnsTo": ["id_persona"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1520,12 +1424,8 @@
           "name": "farmaco_ex_id_farmaco_farmaco_id_fk",
           "tableFrom": "farmaco_ex",
           "tableTo": "farmaco",
-          "columnsFrom": [
-            "id_farmaco"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_farmaco"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1533,12 +1433,8 @@
           "name": "farmaco_ex_id_excipiente_excipiente_id_fk",
           "tableFrom": "farmaco_ex",
           "tableTo": "excipiente",
-          "columnsFrom": [
-            "id_excipiente"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_excipiente"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1634,12 +1530,8 @@
           "name": "farmaco_pa_id_farmaco_farmaco_id_fk",
           "tableFrom": "farmaco_pa",
           "tableTo": "farmaco",
-          "columnsFrom": [
-            "id_farmaco"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_farmaco"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1647,12 +1539,8 @@
           "name": "farmaco_pa_id_principio_activo_principio_activo_id_fk",
           "tableFrom": "farmaco_pa",
           "tableTo": "principio_activo",
-          "columnsFrom": [
-            "id_principio_activo"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_principio_activo"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1760,16 +1648,12 @@
         "hospital_nombre_unique": {
           "name": "hospital_nombre_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "nombre"
-          ]
+          "columns": ["nombre"]
         },
         "hospital_cuit_unique": {
           "name": "hospital_cuit_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "cuit"
-          ]
+          "columns": ["cuit"]
         }
       },
       "policies": {},
@@ -1873,12 +1757,8 @@
           "name": "lote_id_hospital_hospital_id_fk",
           "tableFrom": "lote",
           "tableTo": "hospital",
-          "columnsFrom": [
-            "id_hospital"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_hospital"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1886,12 +1766,8 @@
           "name": "lote_id_farmaco_farmaco_id_fk",
           "tableFrom": "lote",
           "tableTo": "farmaco",
-          "columnsFrom": [
-            "id_farmaco"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_farmaco"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -1967,12 +1843,8 @@
           "name": "medico_id_persona_profesional_id_persona_fk",
           "tableFrom": "medico",
           "tableTo": "profesional",
-          "columnsFrom": [
-            "id_persona"
-          ],
-          "columnsTo": [
-            "id_persona"
-          ],
+          "columnsFrom": ["id_persona"],
+          "columnsTo": ["id_persona"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2056,12 +1928,8 @@
           "name": "medico_especialidad_id_persona_medico_id_persona_fk",
           "tableFrom": "medico_especialidad",
           "tableTo": "medico",
-          "columnsFrom": [
-            "id_persona"
-          ],
-          "columnsTo": [
-            "id_persona"
-          ],
+          "columnsFrom": ["id_persona"],
+          "columnsTo": ["id_persona"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2069,12 +1937,8 @@
           "name": "medico_especialidad_id_especialidad_especialidad_id_fk",
           "tableFrom": "medico_especialidad",
           "tableTo": "especialidad",
-          "columnsFrom": [
-            "id_especialidad"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_especialidad"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2128,12 +1992,8 @@
           "name": "paciente_id_persona_persona_id_fk",
           "tableFrom": "paciente",
           "tableTo": "persona",
-          "columnsFrom": [
-            "id_persona"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_persona"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2195,9 +2055,7 @@
         "permiso_nombre_unique": {
           "name": "permiso_nombre_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "nombre"
-          ]
+          "columns": ["nombre"]
         }
       },
       "policies": {},
@@ -2247,12 +2105,8 @@
           "name": "permiso_rol_id_permiso_permiso_id_fk",
           "tableFrom": "permiso_rol",
           "tableTo": "permiso",
-          "columnsFrom": [
-            "id_permiso"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_permiso"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2260,12 +2114,8 @@
           "name": "permiso_rol_id_rol_rol_id_fk",
           "tableFrom": "permiso_rol",
           "tableTo": "rol",
-          "columnsFrom": [
-            "id_rol"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_rol"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2273,10 +2123,7 @@
       "compositePrimaryKeys": {
         "permiso_rol_id_permiso_id_rol_pk": {
           "name": "permiso_rol_id_permiso_id_rol_pk",
-          "columns": [
-            "id_permiso",
-            "id_rol"
-          ]
+          "columns": ["id_permiso", "id_rol"]
         }
       },
       "uniqueConstraints": {},
@@ -2382,9 +2229,7 @@
         "persona_numero_documento_unique": {
           "name": "persona_numero_documento_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "numero_documento"
-          ]
+          "columns": ["numero_documento"]
         }
       },
       "policies": {},
@@ -2492,12 +2337,8 @@
           "name": "profesional_id_persona_persona_id_fk",
           "tableFrom": "profesional",
           "tableTo": "persona",
-          "columnsFrom": [
-            "id_persona"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_persona"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2631,12 +2472,8 @@
           "name": "receta_id_paciente_paciente_id_persona_fk",
           "tableFrom": "receta",
           "tableTo": "paciente",
-          "columnsFrom": [
-            "id_paciente"
-          ],
-          "columnsTo": [
-            "id_persona"
-          ],
+          "columnsFrom": ["id_paciente"],
+          "columnsTo": ["id_persona"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2644,12 +2481,8 @@
           "name": "receta_id_persona_medico_id_persona_fk",
           "tableFrom": "receta",
           "tableTo": "medico",
-          "columnsFrom": [
-            "id_persona"
-          ],
-          "columnsTo": [
-            "id_persona"
-          ],
+          "columnsFrom": ["id_persona"],
+          "columnsTo": ["id_persona"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2657,12 +2490,8 @@
           "name": "receta_id_farmaco_farmaco_id_fk",
           "tableFrom": "receta",
           "tableTo": "farmaco",
-          "columnsFrom": [
-            "id_farmaco"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_farmaco"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2670,12 +2499,8 @@
           "name": "receta_id_hospital_hospital_id_fk",
           "tableFrom": "receta",
           "tableTo": "hospital",
-          "columnsFrom": [
-            "id_hospital"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_hospital"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2776,12 +2601,8 @@
           "name": "retiro_id_lote_lote_id_fk",
           "tableFrom": "retiro",
           "tableTo": "lote",
-          "columnsFrom": [
-            "id_lote"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_lote"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2789,14 +2610,8 @@
           "name": "retiro_estado_receta_fk",
           "tableFrom": "retiro",
           "tableTo": "estado_receta",
-          "columnsFrom": [
-            "id_receta",
-            "numero_estado_receta"
-          ],
-          "columnsTo": [
-            "id_receta",
-            "numero"
-          ],
+          "columnsFrom": ["id_receta", "numero_estado_receta"],
+          "columnsTo": ["id_receta", "numero"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -2867,9 +2682,7 @@
         "rol_nombre_unique": {
           "name": "rol_nombre_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "nombre"
-          ]
+          "columns": ["nombre"]
         }
       },
       "policies": {},
@@ -3008,12 +2821,8 @@
           "name": "turno_id_hospital_hospital_id_fk",
           "tableFrom": "turno",
           "tableTo": "hospital",
-          "columnsFrom": [
-            "id_hospital"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_hospital"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3021,12 +2830,8 @@
           "name": "turno_id_persona_medico_id_persona_fk",
           "tableFrom": "turno",
           "tableTo": "medico",
-          "columnsFrom": [
-            "id_persona"
-          ],
-          "columnsTo": [
-            "id_persona"
-          ],
+          "columnsFrom": ["id_persona"],
+          "columnsTo": ["id_persona"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3034,12 +2839,8 @@
           "name": "turno_id_especialidad_especialidad_id_fk",
           "tableFrom": "turno",
           "tableTo": "especialidad",
-          "columnsFrom": [
-            "id_especialidad"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_especialidad"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -3112,12 +2913,8 @@
           "name": "usuario_id_persona_persona_id_fk",
           "tableFrom": "usuario",
           "tableTo": "persona",
-          "columnsFrom": [
-            "id_persona"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_persona"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3127,9 +2924,7 @@
         "usuario_id_persona_unique": {
           "name": "usuario_id_persona_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "id_persona"
-          ]
+          "columns": ["id_persona"]
         }
       },
       "policies": {},
@@ -3221,12 +3016,8 @@
           "name": "usuario_permiso_id_usuario_usuario_id_fk",
           "tableFrom": "usuario_permiso",
           "tableTo": "usuario",
-          "columnsFrom": [
-            "id_usuario"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_usuario"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3234,12 +3025,8 @@
           "name": "usuario_permiso_id_permiso_permiso_id_fk",
           "tableFrom": "usuario_permiso",
           "tableTo": "permiso",
-          "columnsFrom": [
-            "id_permiso"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_permiso"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3247,12 +3034,8 @@
           "name": "usuario_permiso_id_hospital_hospital_id_fk",
           "tableFrom": "usuario_permiso",
           "tableTo": "hospital",
-          "columnsFrom": [
-            "id_hospital"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_hospital"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3348,12 +3131,8 @@
           "name": "usuario_rol_id_usuario_usuario_id_fk",
           "tableFrom": "usuario_rol",
           "tableTo": "usuario",
-          "columnsFrom": [
-            "id_usuario"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_usuario"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3361,12 +3140,8 @@
           "name": "usuario_rol_id_rol_rol_id_fk",
           "tableFrom": "usuario_rol",
           "tableTo": "rol",
-          "columnsFrom": [
-            "id_rol"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_rol"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3374,12 +3149,8 @@
           "name": "usuario_rol_id_hospital_hospital_id_fk",
           "tableFrom": "usuario_rol",
           "tableTo": "hospital",
-          "columnsFrom": [
-            "id_hospital"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id_hospital"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3474,12 +3245,8 @@
           "name": "visita_id_paciente_paciente_id_persona_fk",
           "tableFrom": "visita",
           "tableTo": "paciente",
-          "columnsFrom": [
-            "id_paciente"
-          ],
-          "columnsTo": [
-            "id_persona"
-          ],
+          "columnsFrom": ["id_paciente"],
+          "columnsTo": ["id_persona"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3487,14 +3254,8 @@
           "name": "visita_estado_turno_fk",
           "tableFrom": "visita",
           "tableTo": "estado_turno",
-          "columnsFrom": [
-            "id_turno",
-            "numero_estado_turno"
-          ],
-          "columnsTo": [
-            "id_turno",
-            "numero"
-          ],
+          "columnsFrom": ["id_turno", "numero_estado_turno"],
+          "columnsTo": ["id_turno", "numero"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3510,11 +3271,7 @@
     "public.estado_estudio_enum": {
       "name": "estado_estudio_enum",
       "schema": "public",
-      "values": [
-        "pendiente",
-        "en_revision",
-        "aceptado"
-      ]
+      "values": ["pendiente", "en_revision", "aceptado"]
     },
     "public.estado_lote_enum": {
       "name": "estado_lote_enum",
@@ -3530,20 +3287,12 @@
     "public.sexo": {
       "name": "sexo",
       "schema": "public",
-      "values": [
-        "Masculino",
-        "Femenino",
-        "Otro"
-      ]
+      "values": ["Masculino", "Femenino", "Otro"]
     },
     "public.estado_receta_enum": {
       "name": "estado_receta_enum",
       "schema": "public",
-      "values": [
-        "disponible",
-        "consumida",
-        "vencida"
-      ]
+      "values": ["disponible", "consumida", "vencida"]
     },
     "public.estado_turno_enum": {
       "name": "estado_turno_enum",

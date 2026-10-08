@@ -7,6 +7,7 @@ import { z } from 'zod';
 import {
   createRequireActor,
   createRequireGlobalRole,
+  createRequirePermiso,
 } from '../src/middleware/authorize.js';
 import { errorHandler } from '../src/middleware/error-handler.js';
 import { validateBody } from '../src/middleware/validate.js';
@@ -332,5 +333,246 @@ describe('createRequireActor con hospitalIdBody', () => {
 
     const res = await request(appPost(actor)).post('/x/ignorado').send({});
     expect(res.status).toBe(403);
+  });
+});
+
+type PermisoDeps = Parameters<typeof createRequirePermiso>[0];
+
+function permisoDeps(
+  overrides: {
+    roles?: { idRol: string; rolNombre: string; idHospital: string | null }[];
+    porRoles?: string[];
+    directos?: string[];
+  } = {},
+): PermisoDeps {
+  return {
+    usuarioRolRepository: {
+      listarAsignacionesActivas: vi
+        .fn()
+        .mockResolvedValue(
+          overrides.roles ?? [
+            { idRol: 'r1', rolNombre: 'MEDICO', idHospital: 'h1' },
+          ],
+        ),
+    },
+    permisoRepository: {
+      listarNombresPorRoles: vi
+        .fn()
+        .mockResolvedValue(overrides.porRoles ?? []),
+    },
+    usuarioPermisoRepository: {
+      listarPermisosDirectosActivos: vi
+        .fn()
+        .mockResolvedValue(overrides.directos ?? []),
+    },
+  };
+}
+
+function appConPermiso(deps: PermisoDeps, permisos: string[], conAuth = true) {
+  const app = express();
+  app.get(
+    '/x',
+    (_req, res, next) => {
+      if (conAuth) {
+        res.locals.auth = { usuarioId: 'u1' };
+      }
+      next();
+    },
+    createRequirePermiso(deps)(permisos),
+    (_req, res) => res.json({ ok: true }),
+  );
+  app.use(errorHandler);
+  return app;
+}
+
+describe('createRequirePermiso', () => {
+  it('permite si el permiso viene por rol (permiso_rol)', async () => {
+    const deps = permisoDeps({ porRoles: ['pacientes.ver'] });
+    const res = await request(appConPermiso(deps, ['pacientes.ver'])).get('/x');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ ok: true });
+  });
+
+  it('permite si el permiso viene directo (usuario_permiso)', async () => {
+    const deps = permisoDeps({
+      porRoles: [],
+      directos: ['pacientes.ver'],
+    });
+    const res = await request(appConPermiso(deps, ['pacientes.ver'])).get('/x');
+    expect(res.status).toBe(200);
+  });
+
+  it('exige todos los permisos pedidos: basta que falte uno', async () => {
+    const deps = permisoDeps({
+      porRoles: ['pacientes.ver', 'turnos.ver'],
+    });
+    const res = await request(
+      appConPermiso(deps, ['pacientes.ver', 'turnos.gestionar']),
+    ).get('/x');
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('PERMISO_INSUFICIENTE');
+  });
+
+  it('responde 403 con requeridos, faltantes y tiene en details', async () => {
+    const deps = permisoDeps({ porRoles: ['pacientes.ver'] });
+    const res = await request(
+      appConPermiso(deps, ['pacientes.ver', 'roles.ver']),
+    ).get('/x');
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('PERMISO_INSUFICIENTE');
+    const porCampo = Object.fromEntries(
+      res.body.error.details.map(
+        (detail: { field: string; message: string }) => [
+          detail.field,
+          detail.message,
+        ],
+      ),
+    );
+    expect(porCampo.requeridos).toBe('pacientes.ver, roles.ver');
+    expect(porCampo.faltantes).toBe('roles.ver');
+    expect(porCampo.tiene).toBe('pacientes.ver');
+  });
+
+  it('deduplica los ids de rol (mismo rol en dos hospitales)', async () => {
+    const deps = permisoDeps({
+      roles: [
+        { idRol: 'r1', rolNombre: 'MEDICO', idHospital: 'h1' },
+        { idRol: 'r1', rolNombre: 'MEDICO', idHospital: 'h2' },
+      ],
+      porRoles: ['pacientes.ver'],
+    });
+    const res = await request(appConPermiso(deps, ['pacientes.ver'])).get('/x');
+
+    expect(res.status).toBe(200);
+    expect(deps.permisoRepository.listarNombresPorRoles).toHaveBeenCalledWith([
+      'r1',
+    ]);
+  });
+
+  it('rechaza 403 sin res.locals.auth', async () => {
+    const deps = permisoDeps({ porRoles: ['pacientes.ver'] });
+    const res = await request(
+      appConPermiso(deps, ['pacientes.ver'], false),
+    ).get('/x');
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('FORBIDDEN');
+  });
+
+  it('sin permisos pedidos pasa sin consultar el repositorio', async () => {
+    const deps = permisoDeps();
+    const res = await request(appConPermiso(deps, [])).get('/x');
+    expect(res.status).toBe(200);
+    expect(
+      deps.usuarioPermisoRepository.listarPermisosDirectosActivos,
+    ).not.toHaveBeenCalled();
+  });
+});
+
+describe('createRequireActor + createRequirePermiso', () => {
+  function app(actor: RequestHandler, permiso: RequestHandler) {
+    const app = express();
+    app.get(
+      '/x/:hospitalId',
+      (_req, res, next) => {
+        res.locals.auth = { usuarioId: 'u1' };
+        next();
+      },
+      actor,
+      permiso,
+      (_req, res) => res.json(res.locals.actor),
+    );
+    app.use(errorHandler);
+    return app;
+  }
+
+  const actorDepsMedico = actorDeps({
+    roles: [{ rolNombre: 'MEDICO', idHospital: 'h1' }],
+  });
+
+  it('rol pasa y falta el permiso → 403 de permiso', async () => {
+    const actor = createRequireActor(actorDepsMedico)({
+      roles: ['MEDICO'],
+      hospitalIdParam: 'hospitalId',
+    });
+    const permiso = createRequirePermiso(permisoDeps({ porRoles: [] }))([
+      'turnos.gestionar',
+    ]);
+
+    const res = await request(app(actor, permiso)).get('/x/h1');
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('PERMISO_INSUFICIENTE');
+  });
+
+  it('permiso pasa y falta el rol → 403 de rol', async () => {
+    const actor = createRequireActor(
+      actorDeps({ roles: [{ rolNombre: 'PACIENTE', idHospital: null }] }),
+    )({ roles: ['MEDICO'] });
+    const permiso = createRequirePermiso(
+      permisoDeps({ porRoles: ['pacientes.ver'] }),
+    )(['pacientes.ver']);
+
+    const res = await request(app(actor, permiso)).get('/x/h1');
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('FORBIDDEN');
+  });
+
+  it('rol y permiso pasan → 200 con el actor expuesto', async () => {
+    const actor = createRequireActor(actorDepsMedico)({
+      roles: ['MEDICO'],
+      hospitalIdParam: 'hospitalId',
+    });
+    const permiso = createRequirePermiso(
+      permisoDeps({ porRoles: ['pacientes.ver'] }),
+    )(['pacientes.ver']);
+
+    const res = await request(app(actor, permiso)).get('/x/h1');
+    expect(res.status).toBe(200);
+    expect(res.body.roles).toEqual(['MEDICO']);
+    expect(res.body.idHospitalActivo).toBe('h1');
+  });
+});
+
+/**
+ * El rol del hospital resuelve el alcance (`hospitalIdParam` lo ajusta a las
+ * asignaciones) y `permitirAlcanceGlobal` deja pasar al SUPER_ADMIN global,
+ * cuya asignacion no tiene hospital. Es el combo de `hospitales.configurar`:
+ * HOSPITAL_ADMIN opera solo en su hospital y SUPER_ADMIN en cualquiera.
+ */
+describe('createRequireActor con permitirAlcanceGlobal', () => {
+  const opciones = {
+    roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN'] as string[],
+    hospitalIdParam: 'hospitalId',
+    permitirAlcanceGlobal: true,
+  };
+
+  it('HOSPITAL_ADMIN entra a su hospital y deja el hospital activo resuelto', async () => {
+    const actor = createRequireActor(
+      actorDeps({ roles: [{ rolNombre: 'HOSPITAL_ADMIN', idHospital: 'h1' }] }),
+    )(opciones);
+
+    const res = await request(appWithActor(actor)).get('/x/h1');
+    expect(res.status).toBe(200);
+    expect(res.body.idHospitalActivo).toBe('h1');
+  });
+
+  it('HOSPITAL_ADMIN no entra a un hospital ajeno', async () => {
+    const actor = createRequireActor(
+      actorDeps({ roles: [{ rolNombre: 'HOSPITAL_ADMIN', idHospital: 'h1' }] }),
+    )(opciones);
+
+    const res = await request(appWithActor(actor)).get('/x/otro');
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('FORBIDDEN');
+  });
+
+  it('SUPER_ADMIN global entra a cualquier hospital', async () => {
+    const actor = createRequireActor(
+      actorDeps({ roles: [{ rolNombre: 'SUPER_ADMIN', idHospital: null }] }),
+    )(opciones);
+
+    const res = await request(appWithActor(actor)).get('/x/otro');
+    expect(res.status).toBe(200);
+    expect(res.body.idHospitalActivo).toBe('otro');
   });
 });

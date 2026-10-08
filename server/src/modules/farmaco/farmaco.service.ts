@@ -7,9 +7,11 @@ import {
 import type {
   CondicionListada,
   CrearFarmacoInput,
+  ExcipienteListado,
   FarmacoDetalle,
   FarmacoListado,
   FarmacoRepository,
+  PrincipioActivoListado,
 } from './farmaco.repository.js';
 import type {
   BuscarFarmacoQuery,
@@ -38,6 +40,8 @@ export interface FarmacoService {
   obtener(idFarmaco: string): Promise<FarmacoDetalle>;
   buscar(input: BuscarFarmacoQuery): Promise<ListarFarmacosResultado>;
   listarCondiciones(): Promise<CondicionListada[]>;
+  listarPrincipiosActivos(): Promise<PrincipioActivoListado[]>;
+  listarExcipientes(): Promise<ExcipienteListado[]>;
   crear(input: CrearFarmacoBody): Promise<{ id: string }>;
 }
 
@@ -67,6 +71,14 @@ export function createFarmacoService({
 
     async listarCondiciones() {
       return repository.listarCondiciones();
+    },
+
+    async listarPrincipiosActivos() {
+      return repository.listarPrincipiosActivos();
+    },
+
+    async listarExcipientes() {
+      return repository.listarExcipientes();
     },
 
     async crear(input) {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { HOSPITALES_SEED } from '../src/db/seed-data.js';
+import { cuitValido } from '../src/lib/cuit.js';
+import { PACIENTES_SEED } from '../src/db/seeds/pacientes.js';
 import {
   PASSWORD_SEED,
   SUBTIPOS_PROFESIONALES_SEED,
@@ -23,10 +25,11 @@ describe('HOSPITALES_SEED', () => {
     expect(new Set(cuits).size).toBe(cuits.length);
   });
 
-  it('usa CUIT con formato XX-XXXXXXXX-X dentro de varchar(13)', () => {
+  it('usa CUIT de 11 dígitos, sin guiones y con dígito verificador válido', () => {
     for (const { cuit } of HOSPITALES_SEED) {
-      expect(cuit).toMatch(/^\d{2}-\d{8}-\d$/);
+      expect(cuit).toMatch(/^\d{11}$/);
       expect(cuit.length).toBeLessThanOrEqual(13);
+      expect(cuitValido(cuit)).toBe(true);
     }
   });
 
@@ -180,5 +183,48 @@ describe('USUARIOS_SEED', () => {
     // password del seed no cumple la de registro, no sirve para probar el alta.
     expect(PASSWORD_SEED.length).toBeGreaterThanOrEqual(8);
     expect(PASSWORD_SEED.length).toBeLessThanOrEqual(128);
+  });
+});
+
+describe('PACIENTES_SEED', () => {
+  it('trae varios pacientes para que la vista no arranque vacía', () => {
+    expect(PACIENTES_SEED.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('usa documentos únicos que no chocan con los usuarios sembrados', () => {
+    const documentosUsuarios = new Set(
+      USUARIOS_SEED.map((u) => u.numeroDocumento),
+    );
+    const documentosPacientes = PACIENTES_SEED.map((p) => p.numeroDocumento);
+
+    expect(new Set(documentosPacientes).size).toBe(documentosPacientes.length);
+    for (const documento of documentosPacientes) {
+      expect(Number.isInteger(documento)).toBe(true);
+      expect(documento).toBeGreaterThan(0);
+      expect(documentosUsuarios.has(documento)).toBe(false);
+    }
+  });
+
+  it('respeta los límites de longitud y los enums de `persona`', () => {
+    for (const paciente of PACIENTES_SEED) {
+      expect(paciente.nombre.length).toBeLessThanOrEqual(100);
+      expect(paciente.apellido.length).toBeLessThanOrEqual(100);
+      expect(['Masculino', 'Femenino', 'Otro']).toContain(paciente.sexo);
+      expect(paciente.fechaNacimiento).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      if (paciente.telefono) {
+        expect(paciente.telefono.length).toBeLessThanOrEqual(20);
+      }
+      if (paciente.domicilio) {
+        expect(paciente.domicilio.length).toBeLessThanOrEqual(255);
+      }
+      if (paciente.email) {
+        expect(paciente.email).toMatch(/^[^@\s]+@[^@\s]+\.[^@\s]+$/);
+        expect(paciente.email.length).toBeLessThanOrEqual(255);
+      }
+      if (paciente.obraSocial) {
+        // `paciente.obra_social` es varchar(100).
+        expect(paciente.obraSocial.length).toBeLessThanOrEqual(100);
+      }
+    }
   });
 });

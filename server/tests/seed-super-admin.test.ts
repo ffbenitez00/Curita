@@ -120,9 +120,11 @@ describe('runSeedSuperAdmin', () => {
   it('da de baja el PACIENTE global previo al promover', async () => {
     const d = deps({
       usuarioRol: {
-        listarAsignacionesActivas: vi.fn().mockResolvedValue([
-          { idRol: 'rol-paciente', rolNombre: 'PACIENTE', idHospital: null },
-        ]),
+        listarAsignacionesActivas: vi
+          .fn()
+          .mockResolvedValue([
+            { idRol: 'rol-paciente', rolNombre: 'PACIENTE', idHospital: null },
+          ]),
       },
     });
     await expect(
@@ -162,9 +164,11 @@ describe('runSeedSuperAdmin', () => {
   it('no toca un PACIENTE acotado a un hospital', async () => {
     const d = deps({
       usuarioRol: {
-        listarAsignacionesActivas: vi.fn().mockResolvedValue([
-          { idRol: 'rol-paciente', rolNombre: 'PACIENTE', idHospital: 'h1' },
-        ]),
+        listarAsignacionesActivas: vi
+          .fn()
+          .mockResolvedValue([
+            { idRol: 'rol-paciente', rolNombre: 'PACIENTE', idHospital: 'h1' },
+          ]),
       },
     });
     await expect(

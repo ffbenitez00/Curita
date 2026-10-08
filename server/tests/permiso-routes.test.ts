@@ -65,6 +65,7 @@ function app(
     permisoRequireAdmin: requireAdmin,
     permisoRequireSuperAdmin: requireSuperAdmin,
     authenticate,
+    requirePermiso: () => pass,
   });
 }
 

@@ -81,12 +81,16 @@ describe('createTurnoService.listar', () => {
   it('traduce la paginacion y usa el hospital del actor', async () => {
     const { service, repository } = buildService();
 
-    await service.listar(actor(), {
-      hospitalId: 'otro',
-      fecha: '2026-03-10',
-      pagina: 3,
-      porPagina: 10,
-    });
+    await service.listar(
+      actor(),
+      {
+        hospitalId: 'otro',
+        fecha: '2026-03-10',
+        pagina: 3,
+        porPagina: 10,
+      },
+      ['turnos.ver', 'turnos.ver_todos'],
+    );
 
     expect(repository.listar).toHaveBeenCalledWith({
       // El hospital viene del actor, no del query: el middleware ya lo valido.
@@ -103,14 +107,68 @@ describe('createTurnoService.listar', () => {
     const { service, repository } = buildService();
 
     await expect(
-      service.listar(actor({ idHospitalActivo: null }), {
-        hospitalId: HOSPITAL,
-        fecha: '2026-03-10',
-        pagina: 1,
-        porPagina: 50,
-      }),
+      service.listar(
+        actor({ idHospitalActivo: null }),
+        {
+          hospitalId: HOSPITAL,
+          fecha: '2026-03-10',
+          pagina: 1,
+          porPagina: 50,
+        },
+        ['turnos.ver', 'turnos.ver_todos'],
+      ),
     ).rejects.toMatchObject({ status: 403, code: 'HOSPITAL_SIN_ASIGNAR' });
 
+    expect(repository.listar).not.toHaveBeenCalled();
+  });
+
+  it('con solo turnos.ver acota el listado a las filas propias del actor', async () => {
+    const { service, repository } = buildService();
+
+    await service.listar(
+      actor({ idPersona: 'persona-a' }),
+      { hospitalId: HOSPITAL, fecha: '2026-03-10', pagina: 1, porPagina: 50 },
+      ['turnos.ver'],
+    );
+
+    expect(repository.listar).toHaveBeenCalledWith(
+      expect.objectContaining({ idPropietario: 'persona-a' }),
+    );
+  });
+
+  it('dos actores con turnos.ver acotan a su propia persona', async () => {
+    const primero = buildService();
+    const segundo = buildService();
+
+    await primero.service.listar(
+      actor({ idPersona: 'persona-a' }),
+      { hospitalId: HOSPITAL, fecha: '2026-03-10', pagina: 1, porPagina: 50 },
+      ['turnos.ver'],
+    );
+    await segundo.service.listar(
+      actor({ idPersona: 'persona-b' }),
+      { hospitalId: HOSPITAL, fecha: '2026-03-10', pagina: 1, porPagina: 50 },
+      ['turnos.ver'],
+    );
+
+    expect(primero.repository.listar).toHaveBeenCalledWith(
+      expect.objectContaining({ idPropietario: 'persona-a' }),
+    );
+    expect(segundo.repository.listar).toHaveBeenCalledWith(
+      expect.objectContaining({ idPropietario: 'persona-b' }),
+    );
+  });
+
+  it('con turnos.ver pero sin persona no hay fila propia: devuelve vacio', async () => {
+    const { service, repository } = buildService();
+
+    const resultado = await service.listar(
+      actor({ idPersona: null }),
+      { hospitalId: HOSPITAL, fecha: '2026-03-10', pagina: 1, porPagina: 50 },
+      ['turnos.ver'],
+    );
+
+    expect(resultado).toEqual({ filas: [], total: 0 });
     expect(repository.listar).not.toHaveBeenCalled();
   });
 });

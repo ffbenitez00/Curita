@@ -1,5 +1,6 @@
 import { Router, type RequestHandler } from 'express';
 
+import type { RequirePermiso } from '../../middleware/authorize.js';
 import {
   validateBody,
   validateParams,
@@ -20,14 +21,18 @@ export function createUsuarioRouter(
   service: UsuarioService,
   authenticate: RequestHandler,
   requireActor: RequestHandler,
+  requirePermiso: RequirePermiso,
 ): Router {
   const controller = createUsuarioController(service);
   const router = Router();
 
+  // El rol del actor y el alcance del hospital siguen mandando
+  // (`requireActor`); el permiso decide que operacion concreta puede hacer.
   router.get(
     '/usuarios',
     authenticate,
     requireActor,
+    requirePermiso(['usuarios.ver']),
     validateQuery(listarUsuariosQuerySchema),
     controller.listar,
   );
@@ -36,6 +41,7 @@ export function createUsuarioRouter(
     '/usuarios/:id',
     authenticate,
     requireActor,
+    requirePermiso(['usuarios.ver']),
     validateParams(usuarioIdParamsSchema),
     controller.obtener,
   );
@@ -44,6 +50,7 @@ export function createUsuarioRouter(
     '/usuarios',
     authenticate,
     requireActor,
+    requirePermiso(['usuarios.crear']),
     validateBody(crearUsuarioBodySchema),
     controller.crear,
   );
@@ -52,6 +59,7 @@ export function createUsuarioRouter(
     '/usuarios/:id',
     authenticate,
     requireActor,
+    requirePermiso(['usuarios.editar']),
     validateParams(usuarioIdParamsSchema),
     validateBody(actualizarUsuarioBodySchema),
     controller.actualizar,
@@ -61,6 +69,7 @@ export function createUsuarioRouter(
     '/usuarios/:id/roles',
     authenticate,
     requireActor,
+    requirePermiso(['usuarios.gestionar_roles']),
     validateParams(usuarioIdParamsSchema),
     validateBody(agregarRolBodySchema),
     controller.agregarRol,
@@ -70,6 +79,7 @@ export function createUsuarioRouter(
     '/usuarios/:id/roles/:idRol',
     authenticate,
     requireActor,
+    requirePermiso(['usuarios.gestionar_roles']),
     validateParams(usuarioRolParamsSchema),
     controller.quitarRol,
   );
@@ -78,6 +88,7 @@ export function createUsuarioRouter(
     '/usuarios/:id/baja',
     authenticate,
     requireActor,
+    requirePermiso(['usuarios.dar_de_baja']),
     validateParams(usuarioIdParamsSchema),
     controller.darDeBaja,
   );
@@ -86,6 +97,7 @@ export function createUsuarioRouter(
     '/usuarios/:id/reactivar',
     authenticate,
     requireActor,
+    requirePermiso(['usuarios.dar_de_baja']),
     validateParams(usuarioIdParamsSchema),
     controller.reactivar,
   );

@@ -1,9 +1,8 @@
-import { and, asc, count, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 
 import type { Executor } from '../../db.js';
 import {
-  condicion,
   estadoEstudio,
   estudio,
   estudioCondicion,
@@ -57,13 +56,6 @@ export type CrearEstudioInput = {
   idCondiciones: string[];
 };
 
-export type CondicionListada = {
-  id: string;
-  nombre: string;
-  tipo: string | null;
-  descripcion: string | null;
-};
-
 /**
  * Lo inyecta `estudio.dependencies.ts` para que el repositorio no abra
  * conexiones por su cuenta. Mismo contrato que el de `profesional`.
@@ -90,7 +82,6 @@ export interface EstudioRepository {
   obtenerEstadoActual(
     idEstudio: string,
   ): Promise<EstadoEstudioActual | undefined>;
-  listarCondiciones(): Promise<CondicionListada[]>;
   asociarCondicion(input: {
     idEstudio: string;
     idCondicion: string;
@@ -262,19 +253,6 @@ export function createEstudioRepository(
         .limit(1);
 
       return actual;
-    },
-
-    listarCondiciones() {
-      return executor
-        .select({
-          id: condicion.id,
-          nombre: condicion.nombre,
-          tipo: condicion.tipo,
-          descripcion: condicion.descripcion,
-        })
-        .from(condicion)
-        .where(isNull(condicion.fechaBaja))
-        .orderBy(asc(condicion.nombre));
     },
 
     async asociarCondicion({ idEstudio, idCondicion }) {

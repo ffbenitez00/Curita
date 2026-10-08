@@ -133,7 +133,9 @@ export const cambiarPasswordSchema = z
     passwordNuevo: z
       .string({ message: 'Ingresá la nueva contraseña.' })
       .min(8, { message: 'La contraseña debe tener al menos 8 caracteres.' })
-      .max(128, { message: 'La contraseña no puede superar los 128 caracteres.' }),
+      .max(128, {
+        message: 'La contraseña no puede superar los 128 caracteres.',
+      }),
     passwordConfirmacion: z
       .string({ message: 'Confirmá la nueva contraseña.' })
       .min(1, { message: 'Confirmá la nueva contraseña.' }),
@@ -151,12 +153,7 @@ export const actualizarPerfilSchema = z.object({
   // Reusa `emailSchema` para que el perfil acepte el mismo input que el alta y
   // el inicio de sesion: con espacios alrededor y en cualquier caja.
   email: emailSchema.optional().or(z.literal('')),
-  telefono: z
-    .string()
-    .trim()
-    .max(20)
-    .optional()
-    .or(z.literal('')),
+  telefono: z.string().trim().max(20).optional().or(z.literal('')),
 });
 
 export type CambiarPasswordInput = z.infer<typeof cambiarPasswordSchema>;

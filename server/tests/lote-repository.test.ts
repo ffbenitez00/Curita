@@ -59,7 +59,8 @@ const filaLote = [LOTE, HOSPITAL, FARMACO, null, null, 100, 90] as unknown[];
 /** `select "numero", "estado", "id_usuario", "fecha_alta"`. */
 const filaEstadoLote = [2, 'vencido', USUARIO, FECHA] as unknown[];
 
-/** `select "id", "id_hospital", "id_paciente", ... from "receta"`. */
+/** `select "id", "id_hospital", "id_paciente", ... from "receta"`. Las ultimas
+ * tres columnas (paciente y farmaco) llegan por joins en `listarRecetas`. */
 const filaReceta = [
   RECETA,
   HOSPITAL,
@@ -71,6 +72,11 @@ const filaReceta = [
   null,
   // `receta.fecha_vencimiento` es `date`: drizzle espera un Date aca.
   FECHA,
+  // `receta.fecha_alta` es `timestamptz`.
+  FECHA,
+  'María',
+  'González',
+  'Amoxicilina',
 ] as unknown[];
 
 const CREAR_LOTE = {

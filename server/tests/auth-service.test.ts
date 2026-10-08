@@ -96,6 +96,11 @@ function buildDeps(overrides?: {
   const paciente: PacienteRepository = {
     crear: vi.fn().mockResolvedValue({ personaId: 'persona-1' }),
     buscarPorUsuario: vi.fn().mockResolvedValue(undefined),
+    listar: vi.fn().mockResolvedValue({ filas: [], total: 0 }),
+    obtenerPorId: vi.fn().mockResolvedValue(undefined),
+    crearPersonaYPaciente: vi
+      .fn()
+      .mockResolvedValue({ idPersona: 'persona-1' }),
     ...overrides?.paciente,
   };
   const usuarioPermiso: UsuarioPermisoRepository = {
@@ -110,7 +115,16 @@ function buildDeps(overrides?: {
   };
   const hospital: HospitalRepository = {
     listarPorIds: vi.fn().mockResolvedValue([]),
-    listarActivos: vi.fn().mockResolvedValue([]),
+    listar: vi.fn().mockResolvedValue([]),
+    crear: vi.fn().mockResolvedValue({ id: 'hospital-1' }),
+    actualizar: vi.fn().mockResolvedValue(true),
+    obtenerConfiguracion: vi
+      .fn()
+      .mockResolvedValue({ id: 'hospital-1', minutosTolerancia: 0 }),
+    actualizarConfiguracion: vi.fn().mockResolvedValue(true),
+    marcarBaja: vi.fn().mockResolvedValue(true),
+    reactivar: vi.fn().mockResolvedValue(false),
+    existeActivo: vi.fn().mockResolvedValue(true),
     ...overrides?.hospital,
   };
   const tokenService: TokenService = {
@@ -429,11 +443,12 @@ describe('authService.getSession', () => {
           .mockResolvedValue(['ver_turnos', 'editar_perfil']),
       },
       hospital: {
-        listarPorIds: vi
-          .fn()
-          .mockResolvedValue([
-            { id: 'hospital-1', nombre: 'Hospital Neuquén' },
-          ]),
+        listarPorIds: vi.fn().mockResolvedValue([
+          {
+            id: 'hospital-1',
+            nombre: 'Hospital Neuquén',
+          },
+        ]),
       },
     });
 
@@ -455,7 +470,11 @@ describe('authService.getSession', () => {
       ],
       permisos: ['ver_turnos', 'editar_perfil'],
       hospitales: [
-        { id: 'hospital-1', nombre: 'Hospital Neuquén', roles: ['MEDICO'] },
+        {
+          id: 'hospital-1',
+          nombre: 'Hospital Neuquén',
+          roles: ['MEDICO'],
+        },
       ],
     });
   });

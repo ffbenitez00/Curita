@@ -20,7 +20,6 @@ function buildRepository(
       fecha: new Date('2026-01-01T00:00:00Z'),
     }),
     obtenerEstadoActual: vi.fn().mockResolvedValue(undefined),
-    listarCondiciones: vi.fn().mockResolvedValue([]),
     asociarCondicion: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   };
@@ -405,21 +404,6 @@ describe('createEstudioService.obtenerEstadoActual', () => {
       status: 404,
       code: 'ESTUDIO_NO_ENCONTRADO',
     });
-  });
-});
-
-describe('createEstudioService.listarCondiciones', () => {
-  it('delega en el repositorio', async () => {
-    const condiciones = [
-      { id: 'c1', nombre: 'Ayuno', tipo: null, descripcion: null },
-    ];
-    const { service } = buildService(
-      buildRepository({
-        listarCondiciones: vi.fn().mockResolvedValue(condiciones),
-      }),
-    );
-
-    await expect(service.listarCondiciones()).resolves.toEqual(condiciones);
   });
 });
 

@@ -25,3 +25,20 @@ export const hospitalRequireSuperAdmin = createRequireActor({
   rolGlobal: [ROLES.SUPER_ADMIN],
   permitirAlcanceGlobal: true,
 });
+
+/**
+ * Alcance de la configuracion de un hospital puntual (`:id`): el HOSPITAL_ADMIN
+ * solo alcanza su hospital asignado (`hospitalIdParam` lo verifica contra sus
+ * asignaciones) y el SUPER_ADMIN global pasa sobre cualquiera
+ * (`permitirAlcanceGlobal`, porque su asignacion es global, sin hospital).
+ */
+export const hospitalRequireConfiguracion = createRequireActor({
+  usuarioRolRepository: createUsuarioRolRepository(db),
+  usuarioRepository: createUsuarioRepository(db),
+  personaRepository: createPersonaRepository(db),
+  pacienteRepository: createPacienteRepository(db),
+})({
+  roles: [ROLES.SUPER_ADMIN, ROLES.HOSPITAL_ADMIN],
+  hospitalIdParam: 'id',
+  permitirAlcanceGlobal: true,
+});

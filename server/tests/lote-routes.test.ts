@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createApp } from '../src/app.js';
 import { AppError } from '../src/lib/http-error.js';
+import type { RequirePermiso } from '../src/middleware/authorize.js';
 import type { LoteService } from '../src/modules/lote/lote.service.js';
+import { requirePermisoCon } from './helpers/requirePermiso.js';
 
 const HOSPITAL = '11111111-1111-4111-8111-111111111111';
 const LOTE = '33333333-3333-4333-8333-333333333333';
@@ -29,6 +31,7 @@ function buildService(overrides: Partial<LoteService> = {}): LoteService {
       fecha: '2026-01-01T00:00:00.000Z',
     }),
     crearReceta: vi.fn().mockResolvedValue({ id: RECETA }),
+    obtenerRecetaDetalle: vi.fn().mockResolvedValue(undefined),
     registrarEstadoReceta: vi.fn().mockResolvedValue({
       numero: 2,
       estado: 'consumida',
@@ -88,7 +91,10 @@ function app(
     requireAdmin?: Middleware;
     requireMedico?: Middleware;
     requireDespacho?: Middleware;
+    /** Alcance de `GET /recetas/:id` (sin `hospitalId` en URL). */
+    requireReceta?: Middleware;
     authenticate?: Middleware;
+    requirePermiso?: RequirePermiso;
   } = {},
 ) {
   return createApp({
@@ -97,7 +103,9 @@ function app(
     loteRequireAdmin: opciones.requireAdmin ?? pass,
     loteRequireMedico: opciones.requireMedico ?? pass,
     loteRequireDespacho: opciones.requireDespacho ?? pass,
+    loteRequireReceta: opciones.requireReceta ?? enHospital(),
     authenticate: opciones.authenticate ?? pass,
+    requirePermiso: opciones.requirePermiso ?? (() => pass),
   });
 }
 
@@ -189,6 +197,8 @@ describe('GET /recetas', () => {
     expect(service.listarRecetas).toHaveBeenCalledWith(
       expect.objectContaining({ roles: ['HOSPITAL_ADMIN'] }),
       expect.objectContaining({ idPaciente: RECETA }),
+      // `requirePermiso` de la base no escribe permisos: el controller pasa [].
+      [],
     );
   });
 
@@ -506,7 +516,7 @@ describe('POST /lotes/:id/retiros', () => {
 
 describe('POST /recetas', () => {
   const CUERPO = {
-    idHospital: HOSPITAL,
+    hospitalId: HOSPITAL,
     idPaciente: '66666666-6666-4666-8666-666666666666',
     idPersona: '77777777-7777-4777-8777-777777777777',
     idFarmaco: FARMACO,
@@ -523,7 +533,7 @@ describe('POST /recetas', () => {
   it('400 sin idPersona', async () => {
     const service = buildService();
     const res = await request(app(service)).post('/recetas').send({
-      idHospital: CUERPO.idHospital,
+      hospitalId: CUERPO.hospitalId,
       idPaciente: CUERPO.idPaciente,
       idFarmaco: CUERPO.idFarmaco,
     });
@@ -594,5 +604,175 @@ describe('POST /recetas/:id/estados', () => {
       .send({ hospitalId: HOSPITAL, estado: 'vencida' });
 
     expect(res.status).toBe(403);
+  });
+});
+
+describe('GET /recetas/:id', () => {
+  const DETALLE = {
+    id: RECETA,
+    idHospital: HOSPITAL,
+    idPaciente: '66666666-6666-4666-8666-666666666666',
+    unidades: null,
+    dosis: '1 comprimido cada 8 horas',
+    descripcion: null,
+    fechaVencimiento: null,
+    fechaAlta: '2026-03-10T15:00:00.000Z',
+    estado: 'disponible',
+    paciente: {
+      nombre: 'María',
+      apellido: 'González',
+      numeroDocumento: 30123456,
+      obraSocial: 'OSDE',
+    },
+    medico: {
+      nombre: 'Juan',
+      apellido: 'Pérez',
+      numeroMatricula: 'MP 12345',
+    },
+    farmaco: {
+      nombreComercial: 'Amoxicilina',
+      descripcion: null,
+      presentacion: 'Comprimidos',
+      cantidad: 500,
+      unidad: 'mg',
+      laboratorio: 'Laboratorio X',
+    },
+    hospital: {
+      id: HOSPITAL,
+      nombre: 'Hospital Central',
+      cuit: '30641237899',
+      telefono: null,
+      direccion: null,
+      ciudad: null,
+      provincia: null,
+    },
+  };
+
+  it('responde el detalle del service', async () => {
+    const service = buildService({
+      obtenerRecetaDetalle: vi.fn().mockResolvedValue(DETALLE),
+    });
+    const res = await request(app(service)).get(`/recetas/${RECETA}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(DETALLE);
+    expect(service.obtenerRecetaDetalle).toHaveBeenCalledWith(
+      expect.objectContaining({ idHospitalActivo: HOSPITAL }),
+      RECETA,
+      expect.any(Array),
+    );
+  });
+
+  it('404 cuando el servicio reporta que la receta no existe', async () => {
+    const service = buildService({
+      obtenerRecetaDetalle: vi
+        .fn()
+        .mockRejectedValue(
+          new AppError(404, 'RECETA_NO_ENCONTRADA', 'La receta no existe.'),
+        ),
+    });
+    const res = await request(app(service)).get(`/recetas/${RECETA}`);
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('RECETA_NO_ENCONTRADA');
+  });
+
+  it('400 con un id que no es uuid', async () => {
+    const service = buildService();
+    const res = await request(app(service)).get('/recetas/no-es-uuid');
+
+    expect(res.status).toBe(400);
+    expect(service.obtenerRecetaDetalle).not.toHaveBeenCalled();
+  });
+
+  it('401 sin autenticar', async () => {
+    const res = await request(
+      app(buildService(), { authenticate: unauthorized }),
+    ).get(`/recetas/${RECETA}`);
+
+    expect(res.status).toBe(401);
+  });
+
+  it('403 sin el permiso recetas.ver', async () => {
+    const service = buildService();
+    const res = await request(
+      app(service, { requirePermiso: requirePermisoCon([]) }),
+    ).get(`/recetas/${RECETA}`);
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('PERMISO_INSUFICIENTE');
+    expect(service.obtenerRecetaDetalle).not.toHaveBeenCalled();
+  });
+
+  it('403 fuera de alcance cuando el servicio lo reporta', async () => {
+    const service = buildService({
+      obtenerRecetaDetalle: vi
+        .fn()
+        .mockRejectedValue(
+          new AppError(
+            403,
+            'RECETA_NO_PERMITIDA',
+            'No podés ver la receta de otro paciente.',
+          ),
+        ),
+    });
+    const res = await request(app(service)).get(`/recetas/${RECETA}`);
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('RECETA_NO_PERMITIDA');
+  });
+});
+
+describe('permisos de lotes (createRequirePermiso)', () => {
+  /**
+   * El middleware real con repos fakes: quitar un permiso de la lista simula
+   * el rol del actor sin esa fila en `permiso_rol`. Los gates de rol pasan
+   * siempre, asi que un 403 viene del permiso.
+   */
+  function conPermisos(permisos: string[], service = buildService()) {
+    return app(service, { requirePermiso: requirePermisoCon(permisos) });
+  }
+
+  it('GET /lotes responde 200 con lotes.ver', async () => {
+    const service = buildService();
+    const res = await request(conPermisos(['lotes.ver'], service)).get(
+      `/lotes?hospitalId=${HOSPITAL}`,
+    );
+
+    expect(res.status).toBe(200);
+    expect(service.listar).toHaveBeenCalled();
+  });
+
+  it('GET /lotes responde 403 sin lotes.ver (rol pasa, permiso falta)', async () => {
+    const service = buildService();
+    const res = await request(conPermisos([], service)).get(
+      `/lotes?hospitalId=${HOSPITAL}`,
+    );
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('PERMISO_INSUFICIENTE');
+    expect(service.listar).not.toHaveBeenCalled();
+  });
+
+  it('POST /lotes exige lotes.recibir', async () => {
+    const ok = await request(conPermisos(['lotes.recibir']))
+      .post('/lotes')
+      .send(CUERPO_LOTE);
+    expect(ok.status).toBe(201);
+
+    const sinPermiso = await request(conPermisos(['lotes.ver']))
+      .post('/lotes')
+      .send(CUERPO_LOTE);
+    expect(sinPermiso.status).toBe(403);
+    expect(sinPermiso.body.error.code).toBe('PERMISO_INSUFICIENTE');
+  });
+
+  it('POST /estados a vencido exige lotes.dar_de_baja, no lotes.despachar', async () => {
+    const res = await request(conPermisos(['lotes.despachar']))
+      .post(`/lotes/${LOTE}/estados`)
+      .send({ hospitalId: HOSPITAL, estado: 'vencido' });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('PERMISO_INSUFICIENTE');
   });
 });

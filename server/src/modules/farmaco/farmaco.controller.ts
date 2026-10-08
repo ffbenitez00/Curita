@@ -28,6 +28,14 @@ export function createFarmacoController(service: FarmacoService) {
       res.json(condiciones);
     },
 
+    async listarPrincipiosActivos(_req: Request, res: Response): Promise<void> {
+      res.json(await service.listarPrincipiosActivos());
+    },
+
+    async listarExcipientes(_req: Request, res: Response): Promise<void> {
+      res.json(await service.listarExcipientes());
+    },
+
     async crear(_req: Request, res: Response): Promise<void> {
       const body = res.locals.body as CrearFarmacoBody;
       const resultado = await service.crear(body);

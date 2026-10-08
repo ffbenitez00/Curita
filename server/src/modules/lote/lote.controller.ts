@@ -22,9 +22,11 @@ export function createLoteController(service: LoteService) {
 
     async listarRecetas(_req: Request, res: Response): Promise<void> {
       const query = res.locals.query as ListarRecetasQuery;
+      const permisos = (res.locals.permisos as string[] | undefined) ?? [];
       const resultado = await service.listarRecetas(
         res.locals.actor as Actor,
         query,
+        permisos,
       );
       res.json(resultado);
     },
@@ -62,6 +64,17 @@ export function createLoteController(service: LoteService) {
         body,
       );
       res.status(201).json(resultado);
+    },
+
+    async obtenerRecetaDetalle(req: Request, res: Response): Promise<void> {
+      const permisos = (res.locals.permisos as string[] | undefined) ?? [];
+      const detalle = await service.obtenerRecetaDetalle(
+        res.locals.actor as Actor,
+        // `validateParams` ya garantizo que el id es un uuid.
+        req.params.id as string,
+        permisos,
+      );
+      res.json(detalle);
     },
 
     async registrarEstadoReceta(req: Request, res: Response): Promise<void> {

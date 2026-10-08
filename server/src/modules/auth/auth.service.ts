@@ -10,7 +10,12 @@ import type { RolRepository } from '../rol/rol.repository.js';
 import type { UsuarioPermisoRepository } from '../usuario/usuarioPermiso.repository.js';
 import type { UsuarioRolRepository } from '../usuario/usuarioRol.repository.js';
 import type { UsuarioRepository } from '../usuario/usuario.repository.js';
-import type { SignInInput, SignUpInput, CambiarPasswordInput, ActualizarPerfilInput } from './auth.schemas.js';
+import type {
+  SignInInput,
+  SignUpInput,
+  CambiarPasswordInput,
+  ActualizarPerfilInput,
+} from './auth.schemas.js';
 
 export type RepositoryContext = {
   persona: PersonaRepository;
@@ -95,8 +100,14 @@ export interface AuthService {
   checkEmail(email: string): Promise<{ disponible: boolean }>;
   signIn(input: SignInInput): Promise<SignInResult>;
   getSession(usuarioId: string): Promise<Session>;
-  cambiarPassword(usuarioId: string, input: CambiarPasswordInput): Promise<void>;
-  actualizarPerfil(usuarioId: string, input: ActualizarPerfilInput): Promise<void>;
+  cambiarPassword(
+    usuarioId: string,
+    input: CambiarPasswordInput,
+  ): Promise<void>;
+  actualizarPerfil(
+    usuarioId: string,
+    input: ActualizarPerfilInput,
+  ): Promise<void>;
 }
 
 export function createAuthService({
@@ -295,7 +306,8 @@ export function createAuthService({
       }
 
       // Obtener el hash de contraseña
-      const passwordHash = await usuarioRepository.buscarPasswordHashPorId(usuarioId);
+      const passwordHash =
+        await usuarioRepository.buscarPasswordHashPorId(usuarioId);
       if (!passwordHash) {
         throw new AppError(
           404,
@@ -336,7 +348,8 @@ export function createAuthService({
       }
 
       // Verificar contraseña actual
-      const passwordHash = await usuarioRepository.buscarPasswordHashPorId(usuarioId);
+      const passwordHash =
+        await usuarioRepository.buscarPasswordHashPorId(usuarioId);
       if (!passwordHash) {
         throw new AppError(
           404,
@@ -381,7 +394,10 @@ export function createAuthService({
       }
 
       if (Object.keys(datosPersona).length > 0) {
-        await personaRepository.actualizar(usuarioActivo.personaId, datosPersona);
+        await personaRepository.actualizar(
+          usuarioActivo.personaId,
+          datosPersona,
+        );
       }
     },
   };

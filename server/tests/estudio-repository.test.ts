@@ -338,15 +338,3 @@ describe('createEstudioRepository.obtenerEstadoActual', () => {
     expect(statements[0].limit).toBe(1);
   });
 });
-
-describe('createEstudioRepository.listarCondiciones', () => {
-  it('devuelve las condiciones tal cual', async () => {
-    const condiciones = [
-      { id: 'c1', nombre: 'Ayuno', tipo: 'requisito', descripcion: null },
-    ];
-    const { repository, statements } = repoCon(() => condiciones);
-
-    await expect(repository.listarCondiciones()).resolves.toEqual(condiciones);
-    expect(statements[0].tabla).toBe('condicion');
-  });
-});

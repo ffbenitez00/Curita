@@ -51,7 +51,7 @@ export function createAuthController(service: AuthService) {
       res.json(session);
     },
 
-async cambiarPassword(_req: Request, res: Response): Promise<void> {
+    async cambiarPassword(_req: Request, res: Response): Promise<void> {
       await service.cambiarPassword(
         usuarioIdDe(res),
         res.locals.body as CambiarPasswordInput,
@@ -61,7 +61,7 @@ async cambiarPassword(_req: Request, res: Response): Promise<void> {
       res.status(204).send();
     },
 
-async actualizarPerfil(_req: Request, res: Response): Promise<void> {
+    async actualizarPerfil(_req: Request, res: Response): Promise<void> {
       await service.actualizarPerfil(
         usuarioIdDe(res),
         res.locals.body as ActualizarPerfilInput,

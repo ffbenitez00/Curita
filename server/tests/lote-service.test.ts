@@ -47,11 +47,58 @@ function receta(overrides: Record<string, unknown> = {}) {
     idPaciente: PACIENTE,
     idPersona: MEDICO,
     idFarmaco: FARMACO,
+    pacienteNombre: 'María',
+    pacienteApellido: 'González',
+    farmacoNombre: 'Amoxicilina',
     unidades: null,
     dosis: null,
     descripcion: null,
     fechaVencimiento: null,
+    fechaAlta: new Date('2026-03-10T15:00:00.000Z'),
     estado: 'disponible' as const,
+    ...overrides,
+  };
+}
+
+function detalleReceta(overrides: Record<string, unknown> = {}) {
+  return {
+    id: RECETA,
+    idHospital: HOSPITAL,
+    idPaciente: PACIENTE,
+    unidades: null,
+    dosis: '1 comprimido cada 8 horas',
+    descripcion: null,
+    fechaVencimiento: null,
+    fechaAlta: new Date('2026-03-10T15:00:00.000Z'),
+    estado: 'disponible' as const,
+    paciente: {
+      nombre: 'María',
+      apellido: 'González',
+      numeroDocumento: 30123456,
+      obraSocial: 'OSDE',
+    },
+    medico: {
+      nombre: 'Juan',
+      apellido: 'Pérez',
+      numeroMatricula: 'MP 12345',
+    },
+    farmaco: {
+      nombreComercial: 'Amoxicilina',
+      descripcion: null,
+      presentacion: 'Comprimidos',
+      cantidad: 500,
+      unidad: 'mg',
+      laboratorio: 'Laboratorio X',
+    },
+    hospital: {
+      id: HOSPITAL,
+      nombre: 'Hospital Central',
+      cuit: '30641237899',
+      telefono: '+54 299 444-1000',
+      direccion: 'Av. Argentina 100',
+      ciudad: 'Neuquén',
+      provincia: 'Neuquén',
+    },
     ...overrides,
   };
 }
@@ -82,6 +129,7 @@ function buildRepository(
     }),
     crearReceta: vi.fn().mockResolvedValue({ id: RECETA }),
     obtenerReceta: vi.fn().mockResolvedValue(receta()),
+    obtenerRecetaDetalle: vi.fn().mockResolvedValue(detalleReceta()),
     registrarEstadoReceta: vi.fn().mockResolvedValue({
       numero: 2,
       estado: 'consumida',
@@ -125,7 +173,7 @@ const CUERPO_RETIRO = {
 };
 
 const CUERPO_RECETA = {
-  idHospital: HOSPITAL,
+  hospitalId: HOSPITAL,
   idPaciente: PACIENTE,
   idPersona: MEDICO,
   idFarmaco: FARMACO,
@@ -802,6 +850,79 @@ describe('createLoteService.registrarEstadoReceta', () => {
   });
 });
 
+describe('createLoteService.obtenerRecetaDetalle', () => {
+  it('devuelve el detalle completo con ver_todos', async () => {
+    const repository = buildRepository({
+      obtenerRecetaDetalle: vi.fn().mockResolvedValue(detalleReceta()),
+    });
+    const { service } = buildService(repository);
+
+    await expect(
+      service.obtenerRecetaDetalle(actor(), RECETA, ['recetas.ver_todos']),
+    ).resolves.toEqual(detalleReceta());
+    expect(repository.obtenerRecetaDetalle).toHaveBeenCalledWith(RECETA);
+  });
+
+  it('404 cuando la receta no existe', async () => {
+    const repository = buildRepository({
+      obtenerRecetaDetalle: vi.fn().mockResolvedValue(undefined),
+    });
+    const { service } = buildService(repository);
+
+    await expect(
+      service.obtenerRecetaDetalle(actor(), RECETA, ['recetas.ver']),
+    ).rejects.toMatchObject({
+      status: 404,
+      code: 'RECETA_NO_ENCONTRADA',
+    });
+  });
+
+  it('403 cuando la receta es de otro hospital', async () => {
+    const repository = buildRepository({
+      obtenerRecetaDetalle: vi
+        .fn()
+        .mockResolvedValue(detalleReceta({ idHospital: OTRO_HOSPITAL })),
+    });
+    const { service } = buildService(repository);
+
+    await expect(
+      service.obtenerRecetaDetalle(actor(), RECETA, ['recetas.ver_todos']),
+    ).rejects.toMatchObject({
+      status: 403,
+      code: 'HOSPITAL_NO_PERMITIDO',
+    });
+  });
+
+  it('403 sin ver_todos si la receta no es del propio paciente', async () => {
+    const repository = buildRepository({
+      obtenerRecetaDetalle: vi.fn().mockResolvedValue(detalleReceta()),
+    });
+    const { service } = buildService(repository);
+
+    await expect(
+      service.obtenerRecetaDetalle(actor({ idPersona: MEDICO }), RECETA, [
+        'recetas.ver',
+      ]),
+    ).rejects.toMatchObject({
+      status: 403,
+      code: 'RECETA_NO_PERMITIDA',
+    });
+  });
+
+  it('con solo ver deja pasar la receta del propio paciente', async () => {
+    const repository = buildRepository({
+      obtenerRecetaDetalle: vi.fn().mockResolvedValue(detalleReceta()),
+    });
+    const { service } = buildService(repository);
+
+    await expect(
+      service.obtenerRecetaDetalle(actor({ idPersona: PACIENTE }), RECETA, [
+        'recetas.ver',
+      ]),
+    ).resolves.toMatchObject({ id: RECETA });
+  });
+});
+
 describe('createLoteService.listar', () => {
   it('traduce pagina y porPagina a limit y offset', async () => {
     const { service, repository } = buildService();
@@ -837,7 +958,7 @@ describe('createLoteService.listar', () => {
 });
 
 describe('createLoteService.listarRecetas', () => {
-  it('un PACIENTE solo ve las recetas de su propia ficha', async () => {
+  it('con solo recetas.ver solo ve las recetas de su propia ficha', async () => {
     // Se descarta el `idPaciente` del query en vez de rechazarlo, para no
     // filtrar que el filtro existe.
     const { service, repository } = buildService();
@@ -850,6 +971,7 @@ describe('createLoteService.listarRecetas', () => {
         pagina: 1,
         porPagina: 20,
       },
+      ['recetas.ver'],
     );
 
     expect(repository.listarRecetas).toHaveBeenCalledWith(
@@ -857,31 +979,58 @@ describe('createLoteService.listarRecetas', () => {
     );
   });
 
-  it('403 si el PACIENTE no tiene ficha', async () => {
+  it('sin recetas.ver_todos y sin ficha propia devuelve 403', async () => {
     const { service, repository } = buildService();
 
     await expect(
-      service.listarRecetas(actor({ roles: ['PACIENTE'], idPersona: null }), {
-        hospitalId: HOSPITAL,
-        pagina: 1,
-        porPagina: 20,
-      }),
+      service.listarRecetas(
+        actor({ roles: ['PACIENTE'], idPersona: null }),
+        {
+          hospitalId: HOSPITAL,
+          pagina: 1,
+          porPagina: 20,
+        },
+        ['recetas.ver'],
+      ),
     ).rejects.toMatchObject({ status: 403, code: 'PACIENTE_SIN_FICHA' });
     expect(repository.listarRecetas).not.toHaveBeenCalled();
   });
 
-  it('un profesional ve las recetas del filtro que manda', async () => {
+  it('un actor con recetas.ver_todos ve las recetas del filtro que manda', async () => {
     const { service, repository } = buildService();
 
-    await service.listarRecetas(actor(), {
-      hospitalId: HOSPITAL,
-      idPaciente: PACIENTE,
-      pagina: 1,
-      porPagina: 20,
-    });
+    await service.listarRecetas(
+      actor(),
+      {
+        hospitalId: HOSPITAL,
+        idPaciente: PACIENTE,
+        pagina: 1,
+        porPagina: 20,
+      },
+      ['recetas.ver', 'recetas.ver_todos'],
+    );
 
     expect(repository.listarRecetas).toHaveBeenCalledWith(
       expect.objectContaining({ idPaciente: PACIENTE }),
+    );
+  });
+
+  it('sin recetas.ver_todos acota a la ficha propia aunque el query pida otra', async () => {
+    const { service, repository } = buildService();
+
+    await service.listarRecetas(
+      actor({ idPersona: MEDICO }),
+      {
+        hospitalId: HOSPITAL,
+        idPaciente: PACIENTE,
+        pagina: 1,
+        porPagina: 20,
+      },
+      ['recetas.ver'],
+    );
+
+    expect(repository.listarRecetas).toHaveBeenCalledWith(
+      expect.objectContaining({ idPaciente: MEDICO }),
     );
   });
 });

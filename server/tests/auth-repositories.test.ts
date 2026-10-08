@@ -103,11 +103,19 @@ describe('permiso repositories', () => {
 describe('hospital repository', () => {
   it('listarPorIds devuelve hospitales y corta si no hay ids', async () => {
     const fake = buildFakeExecutor();
-    fake.setRows([{ id: 'hospital-1', nombre: 'Hospital Neuquén' }]);
+    fake.setRows([
+      {
+        id: 'hospital-1',
+        nombre: 'Hospital Neuquén',
+      },
+    ]);
     const repo = createHospitalRepository(fake.executor);
 
     await expect(repo.listarPorIds(['hospital-1'])).resolves.toEqual([
-      { id: 'hospital-1', nombre: 'Hospital Neuquén' },
+      {
+        id: 'hospital-1',
+        nombre: 'Hospital Neuquén',
+      },
     ]);
     await expect(repo.listarPorIds([])).resolves.toEqual([]);
     expect(fake.select).toHaveBeenCalledOnce();

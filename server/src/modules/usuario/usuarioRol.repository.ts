@@ -29,7 +29,11 @@ export interface UsuarioRolRepository {
   listarAsignacionesActivas(idUsuario: string): Promise<AsignacionActiva[]>;
   listarPorUsuario(idUsuario: string): Promise<UsuarioRolAsignacion[]>;
   listarPorHospital(idHospital: string): Promise<UsuarioRolAsignacion[]>;
-  darDeBajaAsignacion(idUsuario: string, idRol: string, idHospital: string | null): Promise<void>;
+  darDeBajaAsignacion(
+    idUsuario: string,
+    idRol: string,
+    idHospital: string | null,
+  ): Promise<void>;
   listarAsignacionesPorIds(ids: string[]): Promise<UsuarioRolAsignacion[]>;
 }
 
@@ -103,7 +107,9 @@ export function createUsuarioRolRepository(
           and(
             eq(usuarioRol.idUsuario, idUsuario),
             eq(usuarioRol.idRol, idRol),
-            idHospital ? eq(usuarioRol.idHospital, idHospital) : isNull(usuarioRol.idHospital),
+            idHospital
+              ? eq(usuarioRol.idHospital, idHospital)
+              : isNull(usuarioRol.idHospital),
           ),
         );
     },

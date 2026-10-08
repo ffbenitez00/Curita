@@ -1,7 +1,6 @@
 import type { ActorHospital } from '../../lib/auth-context.js';
 import { AppError } from '../../lib/http-error.js';
 import { isCheckViolation, isForeignKeyViolation } from '../../lib/pg-error.js';
-import { ROLES } from '../rol/rol.constants.js';
 import type {
   EstadoLote,
   EstadoLoteActual,
@@ -9,6 +8,7 @@ import type {
   EstadoRecetaActual,
   LoteListado,
   LoteRepository,
+  RecetaDetalle,
   RecetaListado,
 } from './lote.repository.js';
 import type {
@@ -74,6 +74,12 @@ export interface LoteService {
   listarRecetas(
     actor: ActorHospital,
     input: ListarRecetasQuery,
+    /**
+     * Permisos resueltos del actor (`res.locals.permisos`): con
+     * `recetas.ver_todos` lee todas las recetas del hospital; con solo
+     * `recetas.ver` solo las propias.
+     */
+    permisos: string[],
   ): Promise<ListarRecetasResultado>;
   crear(actor: ActorHospital, input: CrearLoteBody): Promise<{ id: string }>;
   registrarEstadoLote(
@@ -88,6 +94,17 @@ export interface LoteService {
     actor: ActorHospital,
     input: CrearRecetaBody,
   ): Promise<{ id: string }>;
+  /**
+   * Detalle para imprimir de una receta puntual. Alcance: mismo que
+   * `listarRecetas` — `recetas.ver_todos` ve cualquiera del hospital (validado
+   * con `exigirHospital`); con solo `recetas.ver` la receta tiene que ser del
+   * propio paciente.
+   */
+  obtenerRecetaDetalle(
+    actor: ActorHospital,
+    idReceta: string,
+    permisos: string[],
+  ): Promise<RecetaDetalle>;
   registrarEstadoReceta(
     actor: ActorHospital,
     input: { idReceta: string } & RegistrarEstadoRecetaBody,
@@ -113,10 +130,6 @@ function hospitalDelActor(actor: ActorHospital): string {
     );
   }
   return actor.idHospitalActivo;
-}
-
-function esPaciente(actor: ActorHospital): boolean {
-  return actor.roles.includes(ROLES.PACIENTE);
 }
 
 /**
@@ -179,14 +192,18 @@ export function createLoteService({
       });
     },
 
-    async listarRecetas(actor, input) {
-      // Un PACIENTE solo ve sus propias recetas: se descarta el `idPaciente`
-      // del query en vez de rechazarlo, para no filtrar que el filtro existe.
-      const idPaciente = esPaciente(actor)
-        ? (actor.idPersona ?? undefined)
-        : input.idPaciente;
+    async listarRecetas(actor, input, permisos) {
+      // Alcance de fila: `recetas.ver_todos` da el ambito amplio (todas las
+      // recetas del hospital, y el `idPaciente` del query si viene). Con solo
+      // `recetas.ver` la lectura es propia del actor: se descarta el
+      // `idPaciente` del query en vez de rechazarlo, para no filtrar que el
+      // filtro existe.
+      const verTodos = permisos.includes('recetas.ver_todos');
+      const idPaciente = verTodos
+        ? input.idPaciente
+        : (actor.idPersona ?? undefined);
 
-      if (esPaciente(actor) && !idPaciente) {
+      if (!verTodos && !idPaciente) {
         throw new AppError(
           403,
           'PACIENTE_SIN_FICHA',
@@ -366,6 +383,30 @@ export function createLoteService({
         }
         throw error;
       }
+    },
+
+    async obtenerRecetaDetalle(actor, idReceta, permisos) {
+      const detalle = await repository.obtenerRecetaDetalle(idReceta);
+      if (!detalle) {
+        throw new AppError(404, 'RECETA_NO_ENCONTRADA', 'La receta no existe.');
+      }
+      exigirHospital(actor, detalle.idHospital);
+
+      // Alcance de fila, igual que `listarRecetas`: `recetas.ver_todos` ve
+      // cualquiera del hospital; con solo `recetas.ver` la receta tiene que
+      // ser la del propio paciente.
+      const verTodos = permisos.includes('recetas.ver_todos');
+      const esPropia =
+        actor.idPersona !== null && detalle.idPaciente === actor.idPersona;
+      if (!verTodos && !esPropia) {
+        throw new AppError(
+          403,
+          'RECETA_NO_PERMITIDA',
+          'No podés ver la receta de otro paciente.',
+        );
+      }
+
+      return detalle;
     },
 
     async registrarEstadoReceta(actor, input) {

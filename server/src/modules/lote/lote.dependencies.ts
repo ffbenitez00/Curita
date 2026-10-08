@@ -64,3 +64,26 @@ export const loteRequireMedico = requireActor({
   roles: [ROLES.MEDICO, ROLES.SUPER_ADMIN],
   permitirAlcanceGlobal: true,
 });
+
+/**
+ * Lectura de una receta puntual (`GET /recetas/:id`): no viaja `hospitalId` en
+ * query ni body, asi que el hospital activo sale de la asignacion del actor
+ * (null si no tiene, p. ej. un PACIENTE) y el service acota el alcance con
+ * `exigirHospital` + alcance de fila por permiso.
+ *
+ * Incluye FARMACEUTA y AUDITOR, que leen recetas (`recetas.ver_todos` /
+ * `recetas.ver`) y son los que imprimen la receta al dispensarla.
+ */
+export const loteRequireReceta = requireActor({
+  roles: [
+    ROLES.RECEPCIONISTA,
+    ROLES.MEDICO,
+    ROLES.ENFERMERO,
+    ROLES.PACIENTE,
+    ROLES.HOSPITAL_ADMIN,
+    ROLES.SUPER_ADMIN,
+    ROLES.FARMACEUTA,
+    ROLES.AUDITOR,
+  ],
+  permitirAlcanceGlobal: true,
+});

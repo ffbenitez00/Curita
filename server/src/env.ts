@@ -20,4 +20,9 @@ export const env = {
     'postgres://curita:curita@localhost:5432/curita',
   jwtSecret: jwtSecret ?? 'curita-dev-secret',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? '8h',
+  /**
+   * Directorio de archivos institucionales (logos `{id}.png`). Se expone en
+   * `/logos` via `express.static`. En Docker se monta como volumen.
+   */
+  uploadsDir: process.env.UPLOADS_DIR ?? './uploads/logos',
 };

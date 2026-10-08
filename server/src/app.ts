@@ -3,6 +3,8 @@ import express, { type RequestHandler } from 'express';
 
 import { pool } from './db.js';
 import { env } from './env.js';
+import { requirePermiso as defaultRequirePermiso } from './middleware/authorize.dependencies.js';
+import type { RequirePermiso } from './middleware/authorize.js';
 import { errorHandler } from './middleware/error-handler.js';
 import {
   authDependencies,
@@ -19,6 +21,9 @@ import {
 } from './modules/dashboard/dashboard.dependencies.js';
 import { createDashboardRouter } from './modules/dashboard/dashboard.routes.js';
 import type { DashboardService } from './modules/dashboard/dashboard.service.js';
+import { condicionService as defaultCondicionService } from './modules/condicion/condicion.dependencies.js';
+import { createCondicionRouter } from './modules/condicion/condicion.routes.js';
+import type { CondicionService } from './modules/condicion/condicion.service.js';
 import {
   farmacoRequireAdmin as defaultFarmacoRequireAdmin,
   farmacoService as defaultFarmacoService,
@@ -32,11 +37,15 @@ import {
 import { createEstudioRouter } from './modules/estudio/estudio.routes.js';
 import type { EstudioService } from './modules/estudio/estudio.service.js';
 import {
+  hospitalRequireConfiguracion as defaultHospitalRequireConfiguracion,
   hospitalRequireSuperAdmin as defaultHospitalRequireSuperAdmin,
   hospitalService as defaultHospitalService,
 } from './modules/hospital/hospital.dependencies.js';
 import { createHospitalRouter } from './modules/hospital/hospital.routes.js';
 import type { HospitalService } from './modules/hospital/hospital.service.js';
+import { pacienteService as defaultPacienteService } from './modules/paciente/paciente.dependencies.js';
+import { createPacienteRouter } from './modules/paciente/paciente.routes.js';
+import type { PacienteService } from './modules/paciente/paciente.service.js';
 import {
   usuarioRequireHospital as defaultUsuarioRequireHospital,
   usuarioService as defaultUsuarioService,
@@ -48,6 +57,7 @@ import {
   loteRequireDespacho as defaultLoteRequireDespacho,
   loteRequireHospital as defaultLoteRequireHospital,
   loteRequireMedico as defaultLoteRequireMedico,
+  loteRequireReceta as defaultLoteRequireReceta,
   loteService as defaultLoteService,
 } from './modules/lote/lote.dependencies.js';
 import { createLoteRouter } from './modules/lote/lote.routes.js';
@@ -78,8 +88,11 @@ import type { TurnoService } from './modules/turno/turno.service.js';
 export type AppDependencies = {
   authService?: AuthService;
   authenticate?: RequestHandler;
+  requirePermiso?: RequirePermiso;
   dashboardService?: DashboardService;
   dashboardRequireRole?: RequestHandler;
+  condicionService?: CondicionService;
+  pacienteService?: PacienteService;
   profesionalService?: ProfesionalService;
   profesionalRequireActor?: RequestHandler;
   permisoService?: PermisoService;
@@ -89,6 +102,7 @@ export type AppDependencies = {
   estudioRequireActor?: RequestHandler;
   hospitalService?: HospitalService;
   hospitalRequireSuperAdmin?: RequestHandler;
+  hospitalRequireConfiguracion?: RequestHandler;
   usuarioService?: UsuarioService;
   usuarioRequireHospital?: RequestHandler;
   turnoService?: TurnoService;
@@ -103,13 +117,17 @@ export type AppDependencies = {
   loteRequireAdmin?: RequestHandler;
   loteRequireDespacho?: RequestHandler;
   loteRequireMedico?: RequestHandler;
+  loteRequireReceta?: RequestHandler;
 };
 
 export function createApp({
   authService = createAuthService(authDependencies),
   authenticate = defaultAuthenticate,
+  requirePermiso = defaultRequirePermiso,
   dashboardService = defaultDashboardService,
   dashboardRequireRole = defaultDashboardRequireRole,
+  condicionService = defaultCondicionService,
+  pacienteService = defaultPacienteService,
   profesionalService = defaultProfesionalService,
   profesionalRequireActor = defaultProfesionalRequireActor,
   permisoService = defaultPermisoService,
@@ -119,6 +137,7 @@ export function createApp({
   estudioRequireActor = defaultEstudioRequireActor,
   hospitalService = defaultHospitalService,
   hospitalRequireSuperAdmin = defaultHospitalRequireSuperAdmin,
+  hospitalRequireConfiguracion = defaultHospitalRequireConfiguracion,
   usuarioService = defaultUsuarioService,
   usuarioRequireHospital = defaultUsuarioRequireHospital,
   turnoService = defaultTurnoService,
@@ -133,6 +152,7 @@ export function createApp({
   loteRequireAdmin = defaultLoteRequireAdmin,
   loteRequireDespacho = defaultLoteRequireDespacho,
   loteRequireMedico = defaultLoteRequireMedico,
+  loteRequireReceta = defaultLoteRequireReceta,
 }: AppDependencies = {}): express.Express {
   const app = express();
 
@@ -142,6 +162,13 @@ export function createApp({
   app.get('/ping', (_req, res) => {
     res.json({ message: 'pong' });
   });
+
+  // Logos institucionales (`{id}.png`) servidos como estaticos sin auth. El
+  // client los pide por `/api/logos/...`: el reverse proxy (Vite/nginx) deja
+  // fuera del rewrite a `/api` asi que el server los ve en `/logos/...`.
+  // `maxAge: 0` + validadores (ETag/Last-Modified) sacan el caché fuerte: al
+  // reemplazar un logo el browser revalida y baja la versión nueva.
+  app.use('/logos', express.static(env.uploadsDir, { maxAge: '0' }));
 
   app.get('/health', async (_req, res) => {
     try {
@@ -164,11 +191,17 @@ export function createApp({
       profesionalService,
       authenticate,
       profesionalRequireActor,
+      requirePermiso,
     ),
   );
   app.use(
     '/',
-    createEstudioRouter(estudioService, authenticate, estudioRequireActor),
+    createEstudioRouter(
+      estudioService,
+      authenticate,
+      estudioRequireActor,
+      requirePermiso,
+    ),
   );
   app.use(
     '/',
@@ -176,11 +209,18 @@ export function createApp({
       hospitalService,
       authenticate,
       hospitalRequireSuperAdmin,
+      hospitalRequireConfiguracion,
+      requirePermiso,
     ),
   );
   app.use(
     '/',
-    createUsuarioRouter(usuarioService, authenticate, usuarioRequireHospital),
+    createUsuarioRouter(
+      usuarioService,
+      authenticate,
+      usuarioRequireHospital,
+      requirePermiso,
+    ),
   );
   app.use(
     '/',
@@ -189,6 +229,7 @@ export function createApp({
       authenticate,
       permisoRequireAdmin,
       permisoRequireSuperAdmin,
+      requirePermiso,
     ),
   );
   app.use(
@@ -200,13 +241,31 @@ export function createApp({
       turnoRequireAdmin,
       turnoRequireEstado,
       turnoRequireVisita,
+      requirePermiso,
     ),
   );
-  // Montado al final: `GET /condiciones` vive en el router de `estudio` y el
-  // orden de `app.use` decide cual responde primero.
+  // Catalogo global de condiciones y contraindicaciones. `GET /condiciones`
+  // vive aca: salio del router de `estudio` en el plan RBAC.
   app.use(
     '/',
-    createFarmacoRouter(farmacoService, authenticate, farmacoRequireAdmin),
+    createCondicionRouter(condicionService, authenticate, requirePermiso),
+  );
+  // Catalogo global de pacientes: registro medico, sin alcance por hospital.
+  app.use(
+    '/',
+    createPacienteRouter(pacienteService, authenticate, requirePermiso),
+  );
+  // `GET /condiciones` no se declara aca: ya lo expone el router de `condicion`,
+  // montado antes. Montarlo tambien lo dejaria muerto, porque Express resuelve
+  // contra el primer handler que coincide.
+  app.use(
+    '/',
+    createFarmacoRouter(
+      farmacoService,
+      authenticate,
+      farmacoRequireAdmin,
+      requirePermiso,
+    ),
   );
   app.use(
     '/',
@@ -217,6 +276,8 @@ export function createApp({
       loteRequireAdmin,
       loteRequireMedico,
       loteRequireDespacho,
+      requirePermiso,
+      loteRequireReceta,
     ),
   );
 

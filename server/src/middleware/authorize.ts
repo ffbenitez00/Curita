@@ -3,7 +3,9 @@ import type { RequestHandler } from 'express';
 import type { ActorHospital } from '../lib/auth-context.js';
 import { AppError } from '../lib/http-error.js';
 import type { PacienteRepository } from '../modules/paciente/paciente.repository.js';
+import type { PermisoRepository } from '../modules/permiso/permiso.repository.js';
 import type { PersonaRepository } from '../modules/persona/persona.repository.js';
+import type { UsuarioPermisoRepository } from '../modules/usuario/usuarioPermiso.repository.js';
 import type { UsuarioRepository } from '../modules/usuario/usuario.repository.js';
 import type { UsuarioRolRepository } from '../modules/usuario/usuarioRol.repository.js';
 
@@ -19,7 +21,14 @@ function forbidden(): AppError {
 
 function authUsuarioId(res: Parameters<RequestHandler>[1]): string | undefined {
   const auth = res.locals.auth as { usuarioId: string } | undefined;
-  return auth?.usuarioId;
+  if (auth?.usuarioId) {
+    return auth.usuarioId;
+  }
+  // `requireActor` deja el actor en `res.locals.actor`; sirve cuando el
+  // middleware de permiso corre con un `authenticate` que no escribio
+  // `res.locals.auth` (o antes del requireActor, si alguna ruta lo apila asi).
+  const actor = res.locals.actor as { usuarioId: string } | undefined;
+  return actor?.usuarioId;
 }
 
 /**
@@ -255,5 +264,105 @@ export function createRequireActor(deps: ActorDependencies) {
       };
       next();
     };
+  };
+}
+
+/** Fábrica de middleware de permiso: `requirePermiso(['usuarios.ver'])`. */
+export type RequirePermiso = (nombres: string[]) => RequestHandler;
+
+export type PermisoDependencies = {
+  usuarioRolRepository: Pick<UsuarioRolRepository, 'listarAsignacionesActivas'>;
+  permisoRepository: Pick<PermisoRepository, 'listarNombresPorRoles'>;
+  usuarioPermisoRepository: Pick<
+    UsuarioPermisoRepository,
+    'listarPermisosDirectosActivos'
+  >;
+};
+
+/**
+ * Autorizacion por permiso: exige que el usuario tenga TODOS los permisos de
+ * `nombres`. La regla de capas es que el rol decide el "area" (globales y
+ * `createRequireActor` siguen mandando en sus rutas) y el permiso decide la
+ * "vista" o la operacion puntual; por eso este middleware se apila despues de
+ * `authenticate` y, en rutas de hospital, despues de `requireActor`, sin
+ * reemplazarlo.
+ *
+ * Compone los permisos igual que `auth.service.getSession`: los de sus roles
+ * activos (`permiso_rol`) mas los directos (`usuario_permiso`). Lee el usuario
+ * de `res.locals.auth` (o del `actor` que ya dejo `requireActor`), asi funciona
+ * con o sin `requireActor` adelante.
+ *
+ * Sin cache entre requests: son las mismas queries baratas de `/auth/me`. Si se
+ * optimiza, la cache es por request, nunca entre requests.
+ */
+export function createRequirePermiso(
+  deps: PermisoDependencies,
+): RequirePermiso {
+  return (nombres) => {
+    return async (_req, res, next) => {
+      if (nombres.length === 0) {
+        next();
+        return;
+      }
+      const usuarioId = authUsuarioId(res);
+      if (!usuarioId) {
+        next(forbidden());
+        return;
+      }
+
+      const asignaciones =
+        await deps.usuarioRolRepository.listarAsignacionesActivas(usuarioId);
+      const idsRol = [...new Set(asignaciones.map((a) => a.idRol))];
+      const [porRoles, directos] = await Promise.all([
+        deps.permisoRepository.listarNombresPorRoles(idsRol),
+        deps.usuarioPermisoRepository.listarPermisosDirectosActivos(usuarioId),
+      ]);
+      const tiene = new Set([...porRoles, ...directos]);
+      // El service de listados necesita el conjunto completo (no solo los
+      // nombres exigidos en la ruta) para resolver el alcance de fila:
+      // `X.ver` es el ambito propio y `X.ver_todos` el amplio. Se publica en
+      // `res.locals.permisos` y el controller lo pasa al service.
+      res.locals.permisos = [...tiene];
+      const faltantes = nombres.filter((nombre) => !tiene.has(nombre));
+
+      if (faltantes.length > 0) {
+        next(
+          new AppError(
+            403,
+            'PERMISO_INSUFICIENTE',
+            'No tenés los permisos necesarios para realizar esta operación.',
+            [
+              { field: 'requeridos', message: nombres.join(', ') },
+              { field: 'faltantes', message: faltantes.join(', ') },
+              { field: 'tiene', message: [...tiene].sort().join(', ') },
+            ],
+          ),
+        );
+        return;
+      }
+      next();
+    };
+  };
+}
+
+/**
+ * Variante para escrituras de estado: el permiso depende del estado destino,
+ * que viaja en el body ya validado (`res.locals.body`, corre despues de
+ * `validateBody`). Un estado sin mapa se rechaza: no existe transicion, y en
+ * una cadena de autorizacion lo conservador es negar.
+ */
+export function createRequirePermisoPorEstado(
+  requirePermiso: RequirePermiso,
+  mapa: Record<string, string>,
+): RequestHandler {
+  return (req, res, next) => {
+    const body = res.locals.body as { estado?: unknown } | undefined;
+    const estado = typeof body?.estado === 'string' ? body.estado : undefined;
+    const permiso = estado ? mapa[estado] : undefined;
+    if (!permiso) {
+      next(forbidden());
+      return;
+    }
+    return requirePermiso([permiso])(req, res, next);
   };
 }

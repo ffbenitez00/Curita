@@ -17,6 +17,8 @@ function buildRepository(
     buscarPorId: vi.fn().mockResolvedValue(undefined),
     buscarPorTexto: vi.fn().mockResolvedValue({ filas: [], total: 0 }),
     listarCondiciones: vi.fn().mockResolvedValue([]),
+    listarPrincipiosActivos: vi.fn().mockResolvedValue([]),
+    listarExcipientes: vi.fn().mockResolvedValue([]),
     listarContraindicaciones: vi.fn().mockResolvedValue({ en: [], con: [] }),
     crear: vi.fn().mockResolvedValue({ id: FARMACO }),
     ...overrides,
@@ -109,6 +111,34 @@ describe('createFarmacoService.listarCondiciones', () => {
 
     await expect(service.listarCondiciones()).resolves.toEqual(condiciones);
     expect(repository.listarCondiciones).toHaveBeenCalled();
+  });
+});
+
+describe('createFarmacoService catalogos para el alta', () => {
+  it('delega el listado de principios activos', async () => {
+    const principios = [{ id: PA, nombre: 'Paracetamol' }];
+    const { service, repository } = buildService(
+      buildRepository({
+        listarPrincipiosActivos: vi.fn().mockResolvedValue(principios),
+      }),
+    );
+
+    await expect(service.listarPrincipiosActivos()).resolves.toEqual(
+      principios,
+    );
+    expect(repository.listarPrincipiosActivos).toHaveBeenCalled();
+  });
+
+  it('delega el listado de excipientes', async () => {
+    const excipientes = [{ id: EX, nombre: 'Almidón de maíz' }];
+    const { service, repository } = buildService(
+      buildRepository({
+        listarExcipientes: vi.fn().mockResolvedValue(excipientes),
+      }),
+    );
+
+    await expect(service.listarExcipientes()).resolves.toEqual(excipientes);
+    expect(repository.listarExcipientes).toHaveBeenCalled();
   });
 });
 

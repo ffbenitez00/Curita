@@ -54,8 +54,11 @@ export const registrarEstadoRecetaBodySchema = z.object({
 
 export const estadoLoteQuerySchema = z.object({ hospitalId: z.uuid() });
 
+// El hospital es `hospitalId` (no `idHospital`): `loteRequireHospital` lee el
+// alcance del body con `hospitalIdBody: 'hospitalId'`, igual que en lotes,
+// estados y retiros. El service deriva el hospital del actor, no del body.
 export const crearRecetaBodySchema = z.object({
-  idHospital: z.uuid(),
+  hospitalId: z.uuid(),
   idPaciente: z.uuid(),
   idPersona: z.uuid(),
   idFarmaco: z.uuid(),

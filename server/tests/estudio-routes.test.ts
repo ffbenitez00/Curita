@@ -22,7 +22,6 @@ function buildService(overrides: Partial<EstudioService> = {}): EstudioService {
       idUsuario: null,
       fecha: '2026-01-01T00:00:00.000Z',
     }),
-    listarCondiciones: vi.fn().mockResolvedValue([]),
     ...overrides,
   };
 }
@@ -44,11 +43,6 @@ const forbidden = (
       'No tenés autorización para realizar esta operación.',
     ),
   );
-const unauthorized = (
-  _req: express.Request,
-  _res: express.Response,
-  next: express.NextFunction,
-) => next(new AppError(401, 'UNAUTHENTICATED', 'Se requiere iniciar sesión.'));
 
 // El controller lee el actor de `res.locals`, asi que el middleware de pruebas
 // lo escribe.
@@ -72,6 +66,7 @@ function app(
   return createApp({
     estudioService: service,
     authenticate,
+    requirePermiso: () => pass,
     estudioRequireActor: requireActor,
   });
 }
@@ -195,39 +190,5 @@ describe('GET /estudios/:id/estado', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.estado).toBe('pendiente');
-  });
-});
-
-describe('GET /condiciones', () => {
-  it('no exige rol de administracion, pero si estar autenticado', async () => {
-    const service = buildService();
-    const res = await request(app(service, conActor, unauthorized)).get(
-      '/condiciones',
-    );
-
-    expect(res.status).toBe(401);
-    expect(service.listarCondiciones).not.toHaveBeenCalled();
-  });
-
-  it('no pasa por requireActor', async () => {
-    const service = buildService();
-    // Un requireActor que forbids: la ruta no lo encadena, asi que responde 200.
-    const res = await request(app(service, forbidden)).get('/condiciones');
-
-    expect(res.status).toBe(200);
-  });
-
-  it('responde 200 con la lista', async () => {
-    const condiciones = [
-      { id: 'c1', nombre: 'Ayuno', tipo: null, descripcion: null },
-    ];
-    const service = buildService({
-      listarCondiciones: vi.fn().mockResolvedValue(condiciones),
-    });
-
-    const res = await request(app(service)).get('/condiciones');
-
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual(condiciones);
   });
 });

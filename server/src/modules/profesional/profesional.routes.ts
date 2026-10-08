@@ -1,5 +1,6 @@
 import { Router, type RequestHandler } from 'express';
 
+import type { RequirePermiso } from '../../middleware/authorize.js';
 import {
   validateBody,
   validateParams,
@@ -21,6 +22,7 @@ export function createProfesionalRouter(
   service: ProfesionalService,
   authenticate: RequestHandler,
   requireActor: RequestHandler,
+  requirePermiso: RequirePermiso,
 ): Router {
   const controller = createProfesionalController(service);
   const router = Router();
@@ -29,6 +31,7 @@ export function createProfesionalRouter(
     '/profesionales',
     authenticate,
     requireActor,
+    requirePermiso(['profesionales.ver']),
     validateQuery(listarProfesionalesQuerySchema),
     controller.listar,
   );
@@ -36,6 +39,7 @@ export function createProfesionalRouter(
     '/profesionales/medicos',
     authenticate,
     requireActor,
+    requirePermiso(['profesionales.gestionar']),
     validateBody(registrarMedicoBodySchema),
     controller.registrarMedico,
   );
@@ -43,6 +47,7 @@ export function createProfesionalRouter(
     '/profesionales/enfermeros',
     authenticate,
     requireActor,
+    requirePermiso(['profesionales.gestionar']),
     validateBody(registrarEnfermeroBodySchema),
     controller.registrarEnfermero,
   );
@@ -50,6 +55,7 @@ export function createProfesionalRouter(
     '/profesionales/farmaceutas',
     authenticate,
     requireActor,
+    requirePermiso(['profesionales.gestionar']),
     validateBody(registrarFarmaceutaBodySchema),
     controller.registrarFarmaceuta,
   );
@@ -57,17 +63,25 @@ export function createProfesionalRouter(
     '/profesionales/:idPersona/especialidades',
     authenticate,
     requireActor,
+    requirePermiso(['profesionales.gestionar']),
     validateParams(profesionalIdParamsSchema),
     validateBody(asignarEspecialidadBodySchema),
     controller.asignarEspecialidad,
   );
   // Listar especialidades es de lectura y lo necesita cualquiera que registre
-  // un profesional, asi que no exige rol de administracion.
-  router.get('/especialidades', authenticate, controller.listarEspecialidades);
+  // un profesional, asi que no exige rol de administracion: solo el permiso de
+  // ver profesionales.
+  router.get(
+    '/especialidades',
+    authenticate,
+    requirePermiso(['profesionales.ver']),
+    controller.listarEspecialidades,
+  );
   router.post(
     '/especialidades',
     authenticate,
     requireActor,
+    requirePermiso(['profesionales.gestionar']),
     validateBody(crearEspecialidadBodySchema),
     controller.crearEspecialidad,
   );

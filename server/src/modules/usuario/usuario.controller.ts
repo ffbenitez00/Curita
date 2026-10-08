@@ -24,14 +24,12 @@ export function createUsuarioController(service: UsuarioService) {
       const { id } = req.params as UsuarioIdParams;
       const usuario = await service.obtener(id);
       if (!usuario) {
-        res
-          .status(404)
-          .json({
-            error: {
-              code: 'USUARIO_NO_ENCONTRADO',
-              message: 'El usuario no existe.',
-            },
-          });
+        res.status(404).json({
+          error: {
+            code: 'USUARIO_NO_ENCONTRADO',
+            message: 'El usuario no existe.',
+          },
+        });
         return;
       }
       res.json(usuario);

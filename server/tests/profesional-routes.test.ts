@@ -58,6 +58,7 @@ function app(
   return createApp({
     profesionalService: service,
     authenticate,
+    requirePermiso: () => pass,
     profesionalRequireActor: requireActor,
   });
 }

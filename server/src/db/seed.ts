@@ -1,4 +1,13 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  notInArray,
+  or,
+  sql,
+} from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 
 import { db, pool, type TransactionExecutor } from '../db.js';
@@ -43,6 +52,7 @@ import {
   type UsuarioSeed,
 } from './seeds/usuarios.js';
 import { HOSPITALES_SEED } from './seed-data.js';
+import { PACIENTES_SEED } from './seeds/pacientes.js';
 
 /**
  * Seeds de catalogo.
@@ -54,29 +64,86 @@ import { HOSPITALES_SEED } from './seed-data.js';
  */
 
 async function seedHospitales(): Promise<number> {
+  // `hospital.nombre` es la clave natural: si ya existe (p. ej. una BD sembrada
+  // antes del CUIT limpio), se actualiza sin tocar `minutos_tolerancia` ni
+  // `fecha_baja` (una baja manual no se revierte con el seed).
   const insertados = await db
     .insert(hospital)
     .values(HOSPITALES_SEED)
-    .onConflictDoNothing()
+    .onConflictDoUpdate({
+      target: hospital.nombre,
+      set: {
+        cuit: sql`excluded.cuit`,
+        telefono: sql`excluded.telefono`,
+        email: sql`excluded.email`,
+        direccion: sql`excluded.direccion`,
+        ciudad: sql`excluded.ciudad`,
+        provincia: sql`excluded.provincia`,
+        fechaActualizacion: new Date(),
+      },
+    })
     .returning({ nombre: hospital.nombre });
   return insertados.length;
 }
 
+/**
+ * El catalogo de permisos es autoritativo: los que ya no estan en
+ * `PERMISOS_SEED` se borran. Las FK de `permiso_rol` y `usuario_permiso`
+ * sobre `permiso` son `onDelete: cascade`, asi que las asignaciones de un
+ * permiso viejo desaparecen con el y no queda nada colgado en la matriz.
+ */
+async function purgarPermisosHuerfanos(): Promise<number> {
+  const nombres = PERMISOS_SEED.map((item) => item.nombre);
+  const borrados = await db
+    .delete(permiso)
+    .where(notInArray(permiso.nombre, nombres))
+    .returning({ nombre: permiso.nombre });
+
+  for (const fila of borrados) {
+    console.warn(
+      `  · permiso "${fila.nombre}" fuera del catalogo: eliminado con sus asignaciones`,
+    );
+  }
+  return borrados.length;
+}
+
 async function seedPermisos(): Promise<number> {
+  const nombres = PERMISOS_SEED.map((item) => item.nombre);
   const insertados = await db
     .insert(permiso)
     .values(PERMISOS_SEED)
     .onConflictDoNothing()
     .returning({ nombre: permiso.nombre });
-  return insertados.length;
+
+  // Un permiso del catalogo dado de baja no vuelve con el insert: choca contra
+  // el unique de `nombre` y `listarActivos` lo seguira filtrando. Se reactiva
+  // a mano para que el catalogo sea la unica fuente de verdad de `fecha_baja`.
+  const reactivados = await db
+    .update(permiso)
+    .set({ fechaBaja: null, fechaActualizacion: new Date() })
+    .where(and(inArray(permiso.nombre, nombres), isNotNull(permiso.fechaBaja)))
+    .returning({ nombre: permiso.nombre });
+
+  for (const fila of reactivados) {
+    console.warn(
+      `  · permiso "${fila.nombre}" estaba dado de baja: reactivado`,
+    );
+  }
+  return insertados.length + reactivados.length;
 }
 
 /**
- * Asigna permisos a los roles que ya existen. El catalogo de roles vive en la
- * migracion `0002`/`0009`, asi que un rol faltante se reporta en vez de fallar:
- * el seed de datos no debe depender del de roles.
+ * Alinea `permiso_rol` con `ASIGNACIONES_ROL_SEED` para los roles del
+ * catalogo: borra lo que sobra (activa o dada de baja, el seed es
+ * autoritativo), reactiva lo que volvio al catalogo y agrega lo que falta.
+ * Una corrida sobre una base ya alineada no escribe nada.
+ *
+ * El catalogo de roles vive en la migracion `0002`/`0009`, asi que un rol
+ * faltante se reporta en vez de fallar: el seed de datos no debe depender del
+ * de roles. Los roles fuera del catalogo no se tocan.
  */
 async function seedPermisoRol(): Promise<number> {
+  const nombresRoles = Object.keys(ASIGNACIONES_ROL_SEED);
   const [idsPermiso, rolesActivos] = await Promise.all([
     db.select({ id: permiso.id, nombre: permiso.nombre }).from(permiso),
     db
@@ -86,8 +153,9 @@ async function seedPermisoRol(): Promise<number> {
   ]);
 
   const porNombre = new Map(idsPermiso.map((p) => [p.nombre, p.id]));
-  const insertados: Array<{ idPermiso: string; idRol: string }> = [];
 
+  // (idPermiso, idRol) que el catalogo pide, aplanado para comparar.
+  const deseadas = new Map<string, { idPermiso: string; idRol: string }>();
   for (const [nombreRol, permisos] of Object.entries(ASIGNACIONES_ROL_SEED)) {
     const filaRol = rolesActivos.find((item) => item.nombre === nombreRol);
     if (!filaRol) {
@@ -105,20 +173,96 @@ async function seedPermisoRol(): Promise<number> {
         );
         continue;
       }
-      insertados.push({ idPermiso, idRol: filaRol.id });
+      deseadas.set(`${idPermiso}:${filaRol.id}`, {
+        idPermiso,
+        idRol: filaRol.id,
+      });
     }
   }
 
-  if (insertados.length === 0) {
-    return 0;
+  const idsRoles = rolesActivos
+    .filter((item) => nombresRoles.includes(item.nombre))
+    .map((item) => item.id);
+
+  const existentes =
+    idsRoles.length === 0
+      ? []
+      : await db
+          .select({
+            idPermiso: permisoRol.idPermiso,
+            idRol: permisoRol.idRol,
+            fechaBaja: permisoRol.fechaBaja,
+          })
+          .from(permisoRol)
+          .where(inArray(permisoRol.idRol, idsRoles));
+
+  const sobran: Array<{ idPermiso: string; idRol: string }> = [];
+  const volver: Array<{ idPermiso: string; idRol: string }> = [];
+  const faltantes: Array<{ idPermiso: string; idRol: string }> = [];
+
+  for (const fila of existentes) {
+    const clave = `${fila.idPermiso}:${fila.idRol}`;
+    if (!deseadas.has(clave)) {
+      sobran.push({ idPermiso: fila.idPermiso, idRol: fila.idRol });
+    } else if (fila.fechaBaja !== null) {
+      volver.push({ idPermiso: fila.idPermiso, idRol: fila.idRol });
+    }
   }
 
-  const rows = await db
-    .insert(permisoRol)
-    .values(insertados)
-    .onConflictDoNothing()
-    .returning({ idPermiso: permisoRol.idPermiso });
-  return rows.length;
+  for (const deseada of deseadas.values()) {
+    const clave = `${deseada.idPermiso}:${deseada.idRol}`;
+    if (!existentes.some((f) => `${f.idPermiso}:${f.idRol}` === clave)) {
+      faltantes.push(deseada);
+    }
+  }
+
+  let escrituras = 0;
+
+  if (sobran.length > 0) {
+    const borrados = await db
+      .delete(permisoRol)
+      .where(
+        or(
+          ...sobran.map((fila) =>
+            and(
+              eq(permisoRol.idPermiso, fila.idPermiso),
+              eq(permisoRol.idRol, fila.idRol),
+            ),
+          ),
+        ),
+      )
+      .returning({ idRol: permisoRol.idRol });
+    escrituras += borrados.length;
+  }
+
+  if (volver.length > 0) {
+    const reactivadas = await db
+      .update(permisoRol)
+      .set({ fechaBaja: null, fechaActualizacion: new Date() })
+      .where(
+        or(
+          ...volver.map((fila) =>
+            and(
+              eq(permisoRol.idPermiso, fila.idPermiso),
+              eq(permisoRol.idRol, fila.idRol),
+            ),
+          ),
+        ),
+      )
+      .returning({ idRol: permisoRol.idRol });
+    escrituras += reactivadas.length;
+  }
+
+  if (faltantes.length > 0) {
+    const insertadas = await db
+      .insert(permisoRol)
+      .values(faltantes)
+      .onConflictDoNothing()
+      .returning({ idRol: permisoRol.idRol });
+    escrituras += insertadas.length;
+  }
+
+  return escrituras;
 }
 
 async function seedEspecialidades(): Promise<number> {
@@ -657,6 +801,103 @@ async function alinearUsuarioSemilla(
  * persona, el usuario y su asignacion de rol, y para que el error no corte el
  * seed de las demas cuentas.
  */
+
+/**
+ * Pacientes de demostracion sin cuenta de usuario: solo persona + paciente.
+ * Idempotente por `numero_documento` (UNIQUE de `persona`), con los mismos
+ * supuestos que `alinearUsuarioSemilla`: la `persona` existente no se toca.
+ */
+async function seedPacientes(): Promise<{
+  insertados: number;
+  enBase: number;
+}> {
+  let insertados = 0;
+  let omitidos = 0;
+
+  for (const item of PACIENTES_SEED) {
+    try {
+      const conteo = await db.transaction(async (tx) => {
+        const [creada] = await tx
+          .insert(persona)
+          .values({
+            nombre: item.nombre,
+            apellido: item.apellido,
+            numeroDocumento: item.numeroDocumento,
+            fechaNacimiento: item.fechaNacimiento,
+            sexo: item.sexo,
+            telefono: item.telefono ?? null,
+            email: item.email ?? null,
+            domicilio: item.domicilio ?? null,
+          })
+          .onConflictDoNothing()
+          .returning({ id: persona.id });
+
+        // `onConflictDoNothing` no distingue por que no se inserto; la clave
+        // natural se resuelve contra la base por `numero_documento`.
+        const idPersona =
+          creada?.id ??
+          (
+            await tx
+              .select({ id: persona.id })
+              .from(persona)
+              .where(eq(persona.numeroDocumento, item.numeroDocumento))
+          )[0]?.id;
+
+        if (!idPersona) {
+          throw new Error(
+            `no se pudo resolver la persona con documento ${item.numeroDocumento}`,
+          );
+        }
+
+        const [pacienteActual] = await tx
+          .select({ fechaBaja: paciente.fechaBaja })
+          .from(paciente)
+          .where(eq(paciente.idPersona, idPersona));
+
+        if (!pacienteActual) {
+          await tx.insert(paciente).values({
+            idPersona,
+            obraSocial: item.obraSocial ?? null,
+          });
+          return 1;
+        }
+
+        if (pacienteActual.fechaBaja) {
+          await tx
+            .update(paciente)
+            .set({
+              fechaBaja: null,
+              obraSocial: item.obraSocial ?? null,
+              fechaActualizacion: new Date(),
+            })
+            .where(eq(paciente.idPersona, idPersona));
+          return 1;
+        }
+
+        return 0;
+      });
+
+      insertados += conteo;
+    } catch (error: unknown) {
+      omitidos++;
+      console.warn(
+        `  · ${item.apellido}, ${item.nombre} (DNI ${item.numeroDocumento}) NO se pudo sembrar: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  if (omitidos > 0) {
+    console.warn(
+      `  · ${omitidos} de ${PACIENTES_SEED.length} pacientes no se pudieron sembrar`,
+    );
+  }
+
+  return {
+    insertados,
+    enBase: await contar(paciente),
+  };
+}
+
 async function seedUsuarios(): Promise<ResumenUsuarios> {
   const [rolesActivos, idsHospital] = await Promise.all([
     db
@@ -726,14 +967,19 @@ async function main(): Promise<void> {
     `hospital: ${insertadosHospitales} insertados, ${await contar(hospital)} en base.`,
   );
 
+  const huerfanos = await purgarPermisosHuerfanos();
+  if (huerfanos > 0) {
+    console.log(`permiso: ${huerfanos} fuera del catalogo eliminados.`);
+  }
+
   const permisos = await seedPermisos();
   console.log(
-    `permiso: ${permisos} insertados, ${await contar(permiso)} en base.`,
+    `permiso: ${permisos} escritas, ${await contar(permiso)} en base.`,
   );
 
   const asignaciones = await seedPermisoRol();
   console.log(
-    `permiso_rol: ${asignaciones} insertados, ${await contar(permisoRol)} en base.`,
+    `permiso_rol: ${asignaciones} escritas, ${await contar(permisoRol)} en base.`,
   );
 
   const especialidades = await seedEspecialidades();
@@ -789,6 +1035,11 @@ async function main(): Promise<void> {
       `  · password de los ${USUARIOS_SEED.length} usuarios de demostracion: ${PASSWORD_SEED}`,
     );
   }
+
+  const pacientes = await seedPacientes();
+  console.log(
+    `paciente: ${pacientes.insertados} insertados/reactivados, ${pacientes.enBase} en base.`,
+  );
 }
 
 main()

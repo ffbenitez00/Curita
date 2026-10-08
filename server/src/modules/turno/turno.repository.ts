@@ -48,6 +48,12 @@ export type ListarTurnoInput = {
   fecha: string;
   idPersona?: string;
   idEspecialidad?: string;
+  /**
+   * Alcance propio (`turnos.ver` sin `turnos.ver_todos`): solo los turnos en
+   * los que la persona figura como profesional del turno o como paciente del
+   * estado vigente.
+   */
+  idPropietario?: string;
   limit: number;
   offset: number;
 };
@@ -131,6 +137,29 @@ function condicionesListado(filtro: ListarTurnoInput): SQL {
   }
   if (filtro.idEspecialidad) {
     condiciones.push(eq(turno.idEspecialidad, filtro.idEspecialidad));
+  }
+  if (filtro.idPropietario) {
+    const id = filtro.idPropietario;
+    // Propio = la persona es el profesional del turno o el paciente del estado
+    // vigente (el de mayor numero entre los activos). El fragmento lleva sus
+    // propios parentesis: sin ellos el `OR` se combina con los `AND` de la
+    // clausula y dejaria pasar turnos ajenos.
+    condiciones.push(sql`(
+      turno.id_persona = ${id}
+      OR EXISTS (
+        SELECT 1
+        FROM estado_turno e
+        WHERE e.id_turno = turno.id
+          AND e.id_paciente = ${id}
+          AND e.fecha_baja IS NULL
+          AND e.numero = (
+            SELECT max(e2.numero)
+            FROM estado_turno e2
+            WHERE e2.id_turno = turno.id
+              AND e2.fecha_baja IS NULL
+          )
+      )
+    )`);
   }
 
   return and(...condiciones)!;

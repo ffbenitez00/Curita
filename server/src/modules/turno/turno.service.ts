@@ -9,6 +9,7 @@ import type {
   ConsultorioListado,
   EstadoTurno,
   EstadoTurnoActual,
+  ListarTurnoInput,
   TurnoListado,
   TurnoRepository,
 } from './turno.repository.js';
@@ -52,6 +53,12 @@ export interface TurnoService {
   listar(
     actor: ActorHospital,
     input: ListarTurnosQuery,
+    /**
+     * Permisos resueltos del actor (`res.locals.permisos`): con
+     * `turnos.ver_todos` ve todo el hospital; con solo `turnos.ver` ve sus
+     * filas propias.
+     */
+    permisos: string[],
   ): Promise<ListarTurnosResultado>;
   crear(actor: ActorHospital, input: CrearTurnoBody): Promise<{ id: string }>;
   registrarEstado(
@@ -92,15 +99,28 @@ export function createTurnoService({
   repository: TurnoRepository;
 }): TurnoService {
   return {
-    async listar(actor, input) {
-      return repository.listar({
+    async listar(actor, input, permisos) {
+      const filtro: ListarTurnoInput = {
         idHospital: hospitalDelActor(actor),
         fecha: input.fecha,
         idPersona: input.idPersona,
         idEspecialidad: input.idEspecialidad,
         limit: input.porPagina,
         offset: (input.pagina - 1) * input.porPagina,
-      });
+      };
+
+      // Alcance de fila: `turnos.ver` es el ambito propio (turnos donde el
+      // actor es el profesional o el paciente asignado) y `turnos.ver_todos`
+      // es el ambito amplio del hospital. Sin `ver_todos` y sin persona no hay
+      // fila propia que mostrar: se devuelve vacio sin consultar.
+      if (!permisos.includes('turnos.ver_todos')) {
+        if (!actor.idPersona) {
+          return { filas: [], total: 0 };
+        }
+        filtro.idPropietario = actor.idPersona;
+      }
+
+      return repository.listar(filtro);
     },
 
     async crear(actor, input) {

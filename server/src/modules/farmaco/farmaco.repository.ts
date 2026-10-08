@@ -65,6 +65,10 @@ export type CondicionListada = {
   descripcion: string | null;
 };
 
+/** Fila de los catalogos globales usados al dar de alta un farmaco. */
+export type PrincipioActivoListado = { id: string; nombre: string };
+export type ExcipienteListado = { id: string; nombre: string };
+
 export type ComponenteFarmaco = {
   idPrincipioActivo: string;
   cantidad: number | null;
@@ -113,6 +117,8 @@ export interface FarmacoRepository {
     limite: number,
   ): Promise<{ filas: FarmacoListado[]; total: number }>;
   listarCondiciones(): Promise<CondicionListada[]>;
+  listarPrincipiosActivos(): Promise<PrincipioActivoListado[]>;
+  listarExcipientes(): Promise<ExcipienteListado[]>;
   listarContraindicaciones(idFarmaco: string): Promise<Contraindicaciones>;
   crear(input: CrearFarmacoInput): Promise<{ id: string }>;
 }
@@ -206,6 +212,25 @@ export function createFarmacoRepository(
         .from(condicion)
         .where(isNull(condicion.fechaBaja))
         .orderBy(asc(condicion.nombre));
+    },
+
+    listarPrincipiosActivos() {
+      return executor
+        .select({
+          id: principioActivo.id,
+          nombre: principioActivo.nombreGenerico,
+        })
+        .from(principioActivo)
+        .where(isNull(principioActivo.fechaBaja))
+        .orderBy(asc(principioActivo.nombreGenerico));
+    },
+
+    listarExcipientes() {
+      return executor
+        .select({ id: excipiente.id, nombre: excipiente.nombreGenerico })
+        .from(excipiente)
+        .where(isNull(excipiente.fechaBaja))
+        .orderBy(asc(excipiente.nombreGenerico));
     },
 
     listarContraindicaciones(idFarmaco) {
