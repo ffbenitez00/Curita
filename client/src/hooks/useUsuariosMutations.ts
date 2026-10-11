@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { useToast } from '@/context/ToastContext';
 import { USUARIOS_KEY } from '@/hooks/useUsuarios';
-import { mensajeDeError } from '@/lib/api-errors';
+import { toastDeError } from '@/lib/toast-errores';
 import { ApiError } from '@/lib/http';
 import {
   agregarRol as agregarRolRequest,
@@ -34,11 +34,7 @@ export function useUsuariosMutations() {
       return queryClient.invalidateQueries({ queryKey: [USUARIOS_KEY] });
     },
     onError: (error: ApiError) => {
-      showToast({
-        type: 'error',
-        title: fallo,
-        description: mensajeDeError(error),
-      });
+      showToast(toastDeError(fallo, error));
     },
   });
 

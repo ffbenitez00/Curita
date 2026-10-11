@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { useToast } from '@/context/ToastContext';
-import { mensajeDeError } from '@/lib/api-errors';
+import { toastDeError } from '@/lib/toast-errores';
 import type { ApiError } from '@/lib/http';
 import {
   actualizar,
@@ -33,11 +33,7 @@ export function useHospitalesMutations() {
       return queryClient.invalidateQueries({ queryKey: [HOSPITALES_KEY] });
     },
     onError: (error: ApiError) => {
-      showToast({
-        type: 'error',
-        title: fallo,
-        description: mensajeDeError(error),
-      });
+      showToast(toastDeError(fallo, error));
     },
   });
 

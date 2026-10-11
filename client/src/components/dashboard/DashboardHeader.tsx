@@ -3,11 +3,14 @@ import { Link, useLocation } from 'react-router';
 
 import { UserMenu } from '@/components/dashboard/UserMenu';
 import { VistaSelector } from '@/components/dashboard/VistaSelector';
+import { useVista } from '@/context';
 import { labelForPath } from '@/lib/dashboard-nav';
+import { etiquetaDeVista } from '@/lib/vista-utils';
 
 type Props = {
   persona: { nombre: string; apellido: string; email: string | null };
-  rolLabel: string | null;
+  /** Sidebar de escritorio en modo iconos (sin texto). */
+  minimizada: boolean;
   onSignOut: () => void;
   /** Abre el cajon de navegacion movil del sidebar. */
   onMenuOpen: () => void;
@@ -15,15 +18,20 @@ type Props = {
 
 export function DashboardHeader({
   persona,
-  rolLabel,
+  minimizada,
   onSignOut,
   onMenuOpen,
 }: Props) {
   const { pathname } = useLocation();
+  const { vistaActiva } = useVista();
   const actual = labelForPath(pathname);
 
+  // Plan 012: el chip del header muestra el rol de la vista activa (con su
+  // hospital cuando aplica), no solo SUPER_ADMIN.
+  const rolLabel = vistaActiva ? etiquetaDeVista(vistaActiva) : null;
+
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-pure-white/85 px-6 backdrop-blur">
+    <header className="sticky top-0 z-30 flex h-20 items-center justify-between border-b border-border bg-pure-white/85 px-6 backdrop-blur">
       <nav aria-label="Ubicación" className="flex items-center gap-2 text-sm">
         <button
           type="button"
@@ -47,7 +55,7 @@ export function DashboardHeader({
         <span className="font-semibold text-darkest-primary">{actual}</span>
       </nav>
       <div className="flex items-center gap-3">
-        <VistaSelector />
+        <VistaSelector compacto={minimizada} />
         <UserMenu persona={persona} rolLabel={rolLabel} onSignOut={onSignOut} />
       </div>
     </header>

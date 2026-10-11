@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router';
 import { AuthContext, type AuthContextValue } from '@/context/AuthContext';
 import { ToastProvider } from '@/components/ui/Toast';
 import { VistaContext } from '@/context';
-import type { Vista } from '@/context/VistaContextValue';
+import type { Vista, VistaContextValue } from '@/context/VistaContextValue';
 import { idVista } from '@/lib/vista-utils';
 import { NAV_GROUPS } from '@/lib/dashboard-nav';
 import type { Session } from '@/types/auth';
@@ -33,7 +33,7 @@ const VISTA_ADMIN: Vista = {
 
 export const VISTAS_MOCK: Vista[] = [VISTA_ADMIN, VISTA_STAFF];
 
-export const vistaContextMock = {
+export const vistaContextMock: VistaContextValue = {
   vistas: VISTAS_MOCK,
   vistaActiva: VISTA_STAFF,
   setVistaActiva: () => {},
@@ -41,13 +41,61 @@ export const vistaContextMock = {
   cambiarVista: () => {},
 };
 
-export const withVista: Decorator = (Story) => (
-  <MemoryRouter initialEntries={['/dashboard/usuarios']}>
-    <VistaContext.Provider value={vistaContextMock}>
-      <Story />
-    </VistaContext.Provider>
-  </MemoryRouter>
-);
+/** Una sola vista: no hay ningún selector que mostrar. */
+export const vistaContextUnica: VistaContextValue = {
+  vistas: [VISTA_STAFF],
+  vistaActiva: VISTA_STAFF,
+  setVistaActiva: () => {},
+  esVistaStaff: true,
+  cambiarVista: () => {},
+};
+
+const VISTA_FARMACEUTA: Vista = {
+  id: idVista('rol-farmaceuta', 'hospital-norte'),
+  idRol: 'rol-farmaceuta',
+  nombre: 'FARMACEUTA',
+  idHospital: 'hospital-norte',
+  hospitalNombre: 'Hospital Norte',
+};
+
+/** Dos roles del mismo hospital: solo se muestra el selector de rol. */
+export const vistaContextMismoHospital: VistaContextValue = {
+  vistas: [VISTA_STAFF, VISTA_FARMACEUTA],
+  vistaActiva: VISTA_STAFF,
+  setVistaActiva: () => {},
+  esVistaStaff: true,
+  cambiarVista: () => {},
+};
+
+const VISTA_MEDICO_SUR: Vista = {
+  ...VISTA_STAFF,
+  id: idVista('rol-medico', 'hospital-sur'),
+  idHospital: 'hospital-sur',
+  hospitalNombre: 'Hospital Sur',
+};
+
+/** El mismo rol en dos hospitales: solo se muestra el selector de hospital. */
+export const vistaContextMultiHospital: VistaContextValue = {
+  vistas: [VISTA_STAFF, VISTA_MEDICO_SUR],
+  vistaActiva: VISTA_STAFF,
+  setVistaActiva: () => {},
+  esVistaStaff: true,
+  cambiarVista: () => {},
+};
+
+/** Decorator parametrizable: permite probar distintos conjuntos de vistas. */
+export const withVista = (
+  value: VistaContextValue = vistaContextMock,
+): Decorator =>
+  function WithVista(Story) {
+    return (
+      <MemoryRouter initialEntries={['/dashboard/profesionales']}>
+        <VistaContext.Provider value={value}>
+          <Story />
+        </VistaContext.Provider>
+      </MemoryRouter>
+    );
+  };
 
 const SESION_MOCK: Session = {
   usuario: {
@@ -66,9 +114,9 @@ const SESION_MOCK: Session = {
       id: 'rol-admin',
       nombre: 'SUPER_ADMIN',
       idHospital: null,
+      permisos: [],
     },
   ],
-  permisos: [],
   hospitales: [],
 };
 
@@ -133,17 +181,39 @@ const PERMISOS_NAV = [
  * (filtra por rol) y sesion (filtra por permiso). Van en un solo
  * `MemoryRouter`: apilar `withVista` con `withAuth` anidaria dos routers.
  *
+ * Los `permisos` del parametro se asignan al rol de la vista activa
+ * (`rol-medico`, MEDICO en Hospital Norte); el SUPER_ADMIN global queda sin
+ * permisos para que la story filtre igual que el dashboard real (por rol
+ * activo).
+ *
  * `withVistaYSesion([])` simula a un usuario sin ningun permiso de nav.
  */
 export const withVistaYSesion = (
   permisos: string[] = PERMISOS_NAV,
 ): Decorator =>
   function WithVistaYSesion(Story) {
+    const sesion: Session = {
+      ...SESION_MOCK,
+      roles: [
+        SESION_MOCK.roles[0],
+        {
+          id: 'rol-medico',
+          nombre: 'MEDICO',
+          idHospital: 'hospital-norte',
+          permisos,
+        },
+      ],
+      hospitales: [
+        {
+          id: 'hospital-norte',
+          nombre: 'Hospital Norte',
+          roles: ['MEDICO'],
+        },
+      ],
+    };
     return (
-      <MemoryRouter initialEntries={['/dashboard/usuarios']}>
-        <AuthContext.Provider
-          value={{ ...CON_SESION, session: { ...SESION_MOCK, permisos } }}
-        >
+      <MemoryRouter initialEntries={['/dashboard/profesionales']}>
+        <AuthContext.Provider value={{ ...CON_SESION, session: sesion }}>
           <VistaContext.Provider value={vistaContextMock}>
             <Story />
           </VistaContext.Provider>
@@ -151,6 +221,27 @@ export const withVistaYSesion = (
       </MemoryRouter>
     );
   };
+
+/**
+ * Sesion de SUPER_ADMIN global con los permisos de nav completos: el dashboard
+ * de esa vista muestra KPIs + accesos rapidos.
+ */
+export const sesionSuperAdmin: AuthContextValue = {
+  status: 'authenticated',
+  session: {
+    ...SESION_MOCK,
+    roles: [
+      {
+        id: 'rol-admin',
+        nombre: 'SUPER_ADMIN',
+        idHospital: null,
+        permisos: PERMISOS_NAV,
+      },
+    ],
+  },
+  signIn: async () => SESION_MOCK,
+  signOut: () => {},
+};
 
 /** Sesion con `must_change_password` en true: dispara el banner de /cuenta. */
 export const sesionConClaveInicial: AuthContextValue = {
@@ -196,6 +287,7 @@ export const sesionAdminHospital: AuthContextValue = {
         id: 'rol-admin-hospital',
         nombre: 'HOSPITAL_ADMIN',
         idHospital: 'hospital-norte',
+        permisos: [],
       },
     ],
     hospitales: [

@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router';
+import { Navigate, Route, Routes } from 'react-router';
 
 import { DashboardLayout } from '@/components/dashboard/DashboardLayout';
 import { SectionPlaceholder } from '@/components/dashboard/SectionPlaceholder';
@@ -16,10 +16,9 @@ import Farmacia from '@/pages/dashboard/Farmacia';
 import Pacientes from '@/pages/dashboard/Pacientes';
 import Profesionales from '@/pages/dashboard/Profesionales';
 import Recetas from '@/pages/dashboard/Recetas';
+import EmitirReceta from '@/pages/dashboard/EmitirReceta';
 import RecetaImprimible from '@/pages/dashboard/RecetaImprimible';
 import Roles from '@/pages/dashboard/Roles';
-import Usuarios from '@/pages/dashboard/Usuarios';
-import PatientPortal from '@/pages/portal/PatientPortal';
 import {
   RequireArea,
   RequireAuth,
@@ -35,7 +34,7 @@ export function AppRoutes() {
         <Route path="/sin-acceso" element={<SinAcceso />} />
 
         {/* `/cuenta` vive fuera de las areas: el mismo perfil y la misma clave
-            sirven para el dashboard y para el portal del paciente. */}
+            sirven para el dashboard en cualquier vista. */}
         <Route path="/cuenta" element={<Cuenta />} />
 
         <Route element={<RequireArea area="dashboard" />}>
@@ -47,16 +46,17 @@ export function AppRoutes() {
               <Route path="hospitales" element={<Hospitales />} />
             </Route>
             <Route element={<RequirePermiso permiso="usuarios.ver" />}>
-              <Route path="usuarios" element={<Usuarios />} />
+              <Route path="profesionales" element={<Profesionales />} />
             </Route>
+            <Route
+              path="usuarios"
+              element={<Navigate to="/dashboard/profesionales" replace />}
+            />
             <Route element={<RequirePermiso permiso="roles.ver" />}>
               <Route path="roles" element={<Roles />} />
             </Route>
             <Route element={<RequirePermiso permiso="pacientes.ver" />}>
               <Route path="pacientes" element={<Pacientes />} />
-            </Route>
-            <Route element={<RequirePermiso permiso="profesionales.ver" />}>
-              <Route path="profesionales" element={<Profesionales />} />
             </Route>
             <Route element={<RequirePermiso permiso="farmacos.ver" />}>
               <Route path="farmacia" element={<Farmacia />} />
@@ -64,6 +64,9 @@ export function AppRoutes() {
             <Route element={<RequirePermiso permiso="recetas.ver" />}>
               <Route path="recetas" element={<Recetas />} />
               <Route path="recetas/:id" element={<RecetaImprimible />} />
+            </Route>
+            <Route element={<RequirePermiso permiso="recetas.emitir" />}>
+              <Route path="recetas/emitir" element={<EmitirReceta />} />
             </Route>
             <Route element={<RequirePermiso permiso="condiciones.ver" />}>
               <Route path="condiciones" element={<Condiciones />} />
@@ -89,10 +92,6 @@ export function AppRoutes() {
               }
             />
           </Route>
-        </Route>
-
-        <Route element={<RequireArea area="portal" />}>
-          <Route path="/portal" element={<PatientPortal />} />
         </Route>
       </Route>
 

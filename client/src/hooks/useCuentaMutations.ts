@@ -1,7 +1,7 @@
 ﻿import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { useToast } from '@/context/ToastContext';
-import { mensajeDeError } from '@/lib/api-errors';
+import { toastDeError } from '@/lib/toast-errores';
 import { ApiError } from '@/lib/http';
 import {
   actualizarPerfil as actualizarPerfilRequest,
@@ -38,11 +38,7 @@ export function useCuentaMutations() {
       await refrescarSesion();
     },
     onError: (error: ApiError) => {
-      showToast({
-        type: 'error',
-        title: 'No se pudo actualizar el perfil',
-        description: mensajeDeError(error),
-      });
+      showToast(toastDeError('No se pudo actualizar el perfil', error));
     },
   });
 
@@ -60,11 +56,7 @@ export function useCuentaMutations() {
       await refrescarSesion();
     },
     onError: (error: ApiError) => {
-      showToast({
-        type: 'error',
-        title: 'No se pudo cambiar la contraseña',
-        description: mensajeDeError(error),
-      });
+      showToast(toastDeError('No se pudo cambiar la contraseña', error));
     },
   });
 

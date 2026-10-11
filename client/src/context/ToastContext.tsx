@@ -7,7 +7,11 @@ export type Toast = {
   type: ToastType;
   title: string;
   description?: string;
+  /** Duración en ms; `0` = queda hasta cerrarlo. */
   duration?: number;
+  /** idVistas que habilitan la operación (403 `ROL_NO_SELECCIONADO`): el
+   *  contenedor las renderiza como CTAs "Cambiar a <rol>". */
+  rolesSugeridos?: string[];
 };
 
 export type ToastContextType = {

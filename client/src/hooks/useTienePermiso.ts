@@ -1,22 +1,30 @@
 import { useMemo } from 'react';
 
 import { useAuth } from '@/context/AuthContext';
+import { useVista } from '@/context/VistaContextValue';
 
 /**
  * El permiso es la autoridad de acceso a una vista; el rol queda como el
- * contenedor que lo agrupa (`permiso_rol`). Lee `session.permisos`, que
- * `GET /auth/me` ya compone como la union de los permisos de todos los roles
- * del usuario mas los directos (`usuario_permiso`).
+ * contenedor que lo agrupa (`permiso_rol`). Los permisos viajan por sesión,
+ * agrupados por rol (`SessionRol.permisos`), y se evalúan sobre el rol de la
+ * vista activa: los permisos directos (`usuario_permiso`) no cuentan.
  *
  * Devuelve una funcion estable para que no rompa los `useMemo` de los
  * consumidores en cada render.
  */
-/** Array inmutable para que `session?.permisos ?? []` no recree la ref en cada render. */
+/** Array inmutable para que `permisos ?? []` no recree la ref en cada render. */
 const SIN_PERMISOS: string[] = [];
 
 export function useTienePermiso(): (nombre: string) => boolean {
   const { session } = useAuth();
-  const permisos = session?.permisos ?? SIN_PERMISOS;
+  const { vistaActiva } = useVista();
+
+  const permisos = useMemo(() => {
+    const rolDeLaVista = session?.roles.find(
+      (rol) => rol.id === vistaActiva?.idRol,
+    );
+    return rolDeLaVista?.permisos ?? SIN_PERMISOS;
+  }, [session, vistaActiva]);
 
   return useMemo(() => {
     const conjunto = new Set(permisos);

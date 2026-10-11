@@ -10,6 +10,8 @@ import {
 import { useNavigate } from 'react-router';
 
 import { useAuth } from '@/context/AuthContext';
+import { limpiarRolActivo, escribirRolActivo } from '@/lib/rol-activo';
+import { EVENTO_CAMBIAR_VISTA } from '@/lib/vista-event';
 import { homeDeVista, vistasDeSession } from '@/lib/vista-utils';
 import { VistaContext, type Vista } from './VistaContextValue';
 
@@ -26,6 +28,7 @@ export function VistaProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (vistas.length === 0) {
+      limpiarRolActivo();
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setVistaActivaState(null);
       return;
@@ -48,6 +51,8 @@ export function VistaProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (vistaActiva) {
       localStorage.setItem(VISTA_ACTIVA_KEY, vistaActiva.id);
+      // El server autoriza por el rol de esta vista (header X-Rol-Activo).
+      escribirRolActivo(vistaActiva.id);
     }
   }, [vistaActiva]);
 
@@ -65,6 +70,21 @@ export function VistaProvider({ children }: { children: ReactNode }) {
     },
     [vistas, navigate],
   );
+
+  // Las CTAs del toast `ROL_NO_SELECCIONADO` viven fuera del proveedor y piden
+  // el cambio por evento; aca se aplica el mismo `cambiarVista` del selector.
+  useEffect(() => {
+    const alSolicitarCambio = (event: Event) => {
+      const id = (event as CustomEvent<string>).detail;
+      if (id) {
+        cambiarVista(id);
+      }
+    };
+    window.addEventListener(EVENTO_CAMBIAR_VISTA, alSolicitarCambio);
+    return () => {
+      window.removeEventListener(EVENTO_CAMBIAR_VISTA, alSolicitarCambio);
+    };
+  }, [cambiarVista]);
 
   const esVistaStaff = useMemo(() => {
     if (!vistaActiva) return false;

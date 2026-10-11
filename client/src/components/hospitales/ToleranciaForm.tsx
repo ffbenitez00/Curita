@@ -69,12 +69,12 @@ export function ToleranciaForm({
     <form
       onSubmit={handleSubmit}
       noValidate
-      className="flex items-start gap-2"
+      className="flex flex-col gap-2"
       key={hospitalId}
     >
       <FormField
         name={`tolerancia-${hospitalId}`}
-        label="Tolerancia del turno (min)"
+        label="Tolerancia de turnos (min)"
         description="0 desactiva la espera."
         isRequired
         errorMessage={errorLocal ?? errorMessage}

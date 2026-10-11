@@ -154,6 +154,7 @@ export default function Hospitales() {
       </div>
 
       <HospitalesTable
+        className="overflow-x-scroll"
         hospitales={hospitales}
         isLoading={isPending}
         isError={isError}

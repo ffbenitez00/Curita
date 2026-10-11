@@ -1,29 +1,7 @@
 import type { Session } from '@/types/auth';
-import { resolveVistaInicial, homeDeVista } from './vista-utils';
 
-const SUPER_ADMIN = 'SUPER_ADMIN';
-const PACIENTE = 'PACIENTE';
-
-function tieneRolGlobal(session: Session, nombre: string): boolean {
-  return session.roles.some(
-    (rol) => rol.idHospital === null && rol.nombre === nombre,
-  );
-}
-
-export function resolveLanding(session: Session): string {
-  const vista = resolveVistaInicial(session);
-  if (vista) {
-    return homeDeVista(vista);
-  }
-
-  // Sin vista resoluble: se decide por los roles globales.
-  if (tieneRolGlobal(session, SUPER_ADMIN)) {
-    return '/dashboard';
-  }
-
-  if (tieneRolGlobal(session, PACIENTE)) {
-    return '/portal';
-  }
-
-  return '/sin-acceso';
+// Plan 012: unica redireccion para todo usuario autenticado. El dashboard se
+// adapta al rol activo y las rutas que requieren permiso redirigen a este home.
+export function resolveLanding(_session: Session): string {
+  return '/dashboard';
 }

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useToast } from '@/context/ToastContext';
-import { mensajeDeError } from '@/lib/api-errors';
+import { toastDeError } from '@/lib/toast-errores';
 import type { ApiError } from '@/lib/http';
 import {
   actualizarConfiguracion,
@@ -49,11 +49,7 @@ export function useActualizarConfiguracionHospital() {
       return queryClient.invalidateQueries({ queryKey: [CONFIG_HOSPITAL_KEY] });
     },
     onError: (error: ApiError) => {
-      showToast({
-        type: 'error',
-        title: 'No se pudo guardar',
-        description: mensajeDeError(error),
-      });
+      showToast(toastDeError('No se pudo guardar', error));
     },
   });
 }

@@ -288,7 +288,7 @@ export function HospitalFormModal({
                 </Button>
               </div>
               <p className="w-full text-xs text-primary-dark/60">
-                 PNG de hasta 2 MB.
+                PNG de hasta 2 MB.
               </p>
             </div>
             <input

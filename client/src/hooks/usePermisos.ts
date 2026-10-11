@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { mensajeDeError } from '@/lib/api-errors';
+import { toastDeError } from '@/lib/toast-errores';
 import type { ApiError } from '@/lib/http';
 import {
   listarPermisos,
@@ -69,11 +69,7 @@ export function useReemplazarPermisos() {
       await queryClient.invalidateQueries({ queryKey: [ROLES_KEY] });
     },
     onError: (error: ApiError) => {
-      showToast({
-        type: 'error',
-        title: 'No se pudieron guardar los permisos',
-        description: mensajeDeError(error),
-      });
+      showToast(toastDeError('No se pudieron guardar los permisos', error));
     },
   });
 }

@@ -74,11 +74,18 @@ export function resolveVistaInicial(session: Session | null): Vista | null {
   return null;
 }
 
-export function homeDeVista(vista: Vista): string {
-  if (vista.nombre === 'PACIENTE') {
-    return '/portal';
-  }
-  // SUPER_ADMIN y roles de hospital (HOSPITAL_ADMIN, MEDICO, ENFERMERO,
-  // FARMACEUTA, RECEPCIONISTA, AUDITOR)
+export function homeDeVista(_vista: Vista): string {
+  // Plan 012: toda vista (SUPER_ADMIN, staff o PACIENTE) desemboca en
+  // `/dashboard`. El area `/portal` se elimino y el menu se adapta al rol
+  // activo dentro del dashboard.
   return '/dashboard';
+}
+
+/** `MEDICO · Hospital Norte` o `SUPER_ADMIN` (vista global). */
+export function etiquetaDeVista(
+  vista: Pick<Vista, 'nombre' | 'hospitalNombre'>,
+): string {
+  return vista.hospitalNombre
+    ? `${vista.nombre} · ${vista.hospitalNombre}`
+    : vista.nombre;
 }

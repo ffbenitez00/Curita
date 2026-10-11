@@ -7,6 +7,9 @@ const meta = {
   title: 'Dashboard/Sidebar',
   component: Sidebar,
   parameters: { layout: 'fullscreen' },
+  args: {
+    onToggleMinimizada: () => {},
+  },
   tags: ['autodocs'],
 } satisfies Meta<typeof Sidebar>;
 
@@ -51,5 +54,15 @@ export const MovilAbierta: Story = {
   args: {
     open: true,
     onClose: () => {},
+  },
+};
+
+/** Modo iconos de escritorio: `w-16`, labels en `title`/`sr-only`, sin
+ *  títulos de grupo. El toggle que lo alterna vive en el header del panel. */
+export const Minimizada: Story = {
+  decorators: [withVistaYSesion()],
+  args: {
+    open: false,
+    minimizada: true,
   },
 };

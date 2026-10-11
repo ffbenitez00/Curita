@@ -1,15 +1,20 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Button } from '@heroui/react';
 import { ToastProvider } from '@/components/ui/Toast';
+import { AuthContext } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
+import { idVista } from '@/lib/vista-utils';
+import { conSesion } from '@/stories/decorators';
 
 const meta = {
   title: 'Componentes/Toast',
   decorators: [
     (Story) => (
-      <ToastProvider>
-        <Story />
-      </ToastProvider>
+      <AuthContext.Provider value={conSesion}>
+        <ToastProvider>
+          <Story />
+        </ToastProvider>
+      </AuthContext.Provider>
     ),
   ],
   parameters: {
@@ -86,6 +91,20 @@ function ToastDemo() {
           }
         >
           Persistente
+        </Button>
+        <Button
+          variant="secondary"
+          onPress={() =>
+            showToast({
+              type: 'warning',
+              title: 'Rol no seleccionado',
+              description: 'Tu rol actual no habilita esta operación.',
+              rolesSugeridos: [idVista('rol-admin', 'global')],
+              duration: 0,
+            })
+          }
+        >
+          Rol no seleccionado
         </Button>
       </div>
       {toasts.length > 0 && (

@@ -1,6 +1,6 @@
-import { X } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import { useEffect } from 'react';
-import { NavLink } from 'react-router';
+import { Link, NavLink } from 'react-router';
 
 import { Logo } from '@/components/Logo';
 import { useVista } from '@/context';
@@ -12,13 +12,52 @@ type Props = {
   open?: boolean;
   /** Cierra el cajon movil. */
   onClose?: () => void;
+  /** Modo iconos en escritorio: `w-16`, sin texto (persistido por el layout). */
+  minimizada?: boolean;
+  /** Alterna el modo iconos; el boton vive en el header del panel. */
+  onToggleMinimizada?: () => void;
 };
 
-export function SidebarHeader({ onClose }: { onClose?: () => void }) {
+export function SidebarHeader({
+  onClose,
+  minimizada = false,
+  onToggleMinimizada,
+}: {
+  onClose?: () => void;
+  minimizada?: boolean;
+  onToggleMinimizada?: () => void;
+}) {
   return (
-    <div className="flex items-center gap-2 px-4 py-5">
-      <Logo className="size-8" />
-      <span className="text-lg font-semibold tracking-tight">Curita</span>
+    <div
+      className={`flex h-24 flex-col-reverse items-center justify-center px-2 py-14 ${
+        minimizada ? '' : ''
+      }`}
+    >
+      <Link
+        to="/"
+        className="flex items-center gap-2 rounded-lg font-semibold text-darkest-primary focus-visible:ring-2 focus-visible:ring-primary-dark focus-visible:outline-none"
+      >
+        <Logo className={minimizada ? '' : undefined} withName={!minimizada} />
+      </Link>
+      {/* Toggle del modo iconos: vive sobre el panel (solo escritorio). */}
+      {onToggleMinimizada ? (
+        <button
+          type="button"
+          aria-label={
+            minimizada ? 'Expandir menú lateral' : 'Minimizar menú lateral'
+          }
+          onClick={onToggleMinimizada}
+          className={`hidden size-8 shrink-0 items-center justify-center rounded-lg text-primary-dark transition-colors hover:bg-primary-lighter focus-visible:ring-2 focus-visible:ring-primary-dark focus-visible:outline-none lg:inline-flex ${
+            minimizada ? '' : 'ml-auto'
+          }`}
+        >
+          {minimizada ? (
+            <PanelLeftOpen className="size-5" aria-hidden="true" />
+          ) : (
+            <PanelLeftClose className="size-5" aria-hidden="true" />
+          )}
+        </button>
+      ) : null}
       {onClose ? (
         <button
           type="button"
@@ -26,14 +65,20 @@ export function SidebarHeader({ onClose }: { onClose?: () => void }) {
           onClick={onClose}
           className="ml-auto inline-flex size-8 items-center justify-center rounded-lg text-primary-dark transition-colors hover:bg-primary-lighter focus-visible:ring-2 focus-visible:ring-primary-dark focus-visible:outline-none lg:hidden"
         >
-          <X className="size-5" aria-hidden="true" />
+          <X className="my-2 size-5" aria-hidden="true" />
         </button>
       ) : null}
     </div>
   );
 }
 
-export function SidebarNavigation({ onNavigate }: { onNavigate?: () => void }) {
+export function SidebarNavigation({
+  onNavigate,
+  minimizada = false,
+}: {
+  onNavigate?: () => void;
+  minimizada?: boolean;
+}) {
   const { vistaActiva } = useVista();
   const tienePermiso = useTienePermiso();
   const grupos = filtrarNavGrupos(vistaActiva?.nombre ?? null, tienePermiso);
@@ -43,12 +88,21 @@ export function SidebarNavigation({ onNavigate }: { onNavigate?: () => void }) {
   }
 
   return (
-    <nav aria-label="Administración" className="flex-1 space-y-4 px-2">
+    <nav
+      aria-label="Administración"
+      className="flex-1 space-y-4 overflow-y-auto px-2"
+    >
       {grupos.map((grupo) => (
         <div key={grupo.title}>
-          <p className="px-3 pb-1 text-xs font-semibold tracking-wide text-primary-dark/50 uppercase">
-            {grupo.title}
-          </p>
+          {!minimizada ? (
+            <p className="px-3 pb-1 text-xs font-semibold tracking-wide text-primary-dark/50 uppercase">
+              {grupo.title}
+            </p>
+          ) : (
+            <p className="truncate pb-1 text-xs font-semibold tracking-wide text-primary-dark/50 uppercase">
+              {grupo.title}
+            </p>
+          )}
           <ul className="space-y-1">
             {grupo.items.map((item) => (
               <li key={item.to}>
@@ -56,16 +110,22 @@ export function SidebarNavigation({ onNavigate }: { onNavigate?: () => void }) {
                   to={item.to}
                   end={item.to === '/dashboard'}
                   onClick={onNavigate}
+                  title={minimizada ? item.label : undefined}
+                  aria-label={minimizada ? item.label : undefined}
                   className={({ isActive }) =>
-                    `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                    `flex min-h-9 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                      minimizada ? 'justify-center' : ''
+                    } ${
                       isActive
                         ? 'bg-primary-dark text-pure-white'
                         : 'text-primary-dark/80 hover:bg-primary-lighter'
                     }`
                   }
                 >
-                  <item.icon className="size-4" aria-hidden="true" />
-                  {item.label}
+                  <item.icon className="size-4 shrink-0" aria-hidden="true" />
+                  <span className={minimizada ? 'sr-only' : undefined}>
+                    {item.label}
+                  </span>
                 </NavLink>
               </li>
             ))}
@@ -76,10 +136,16 @@ export function SidebarNavigation({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-export function SidebarFooter() {
+export function SidebarFooter({
+  minimizada = false,
+}: {
+  minimizada?: boolean;
+}) {
   return (
     <div className="border-t border-border px-4 py-3 text-xs text-primary-dark/60">
-      Curita · Administración
+      <span className={minimizada ? 'sr-only' : undefined}>
+        Curita · Administración
+      </span>
     </div>
   );
 }
@@ -87,12 +153,19 @@ export function SidebarFooter() {
 /**
  * El sidebar tiene dos presentaciones:
  *
- * - Escritorio (`lg` y mas): una columna fija al costado, como siempre.
+ * - Escritorio (`lg` y mas): una columna fija al costado con altura completa
+ *   (`lg:sticky lg:top-0 lg:h-screen`); en modo iconos se reduce a `w-16`.
  * - Movil (menos de `lg`): un cajon que se desliza desde la izquierda cuando
  *   `open` es `true`, con backdrop para cerrarlo. El boton que lo abre vive en
- *   `DashboardHeader` y solo se ve en movil.
+ *   `DashboardHeader` y solo se ve en movil. El modo iconos no aplica: el cajon
+ *   siempre muestra las etiquetas.
  */
-export function Sidebar({ open = false, onClose }: Props) {
+export function Sidebar({
+  open = false,
+  onClose,
+  minimizada = false,
+  onToggleMinimizada,
+}: Props) {
   useEffect(() => {
     if (!open) {
       return;
@@ -116,10 +189,17 @@ export function Sidebar({ open = false, onClose }: Props) {
 
   return (
     <>
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-border bg-pure-white lg:flex">
-        <SidebarHeader />
-        <SidebarNavigation />
-        <SidebarFooter />
+      <aside
+        className={`hidden shrink-0 flex-col border-r border-border bg-pure-white lg:sticky lg:top-0 lg:flex lg:h-screen ${
+          minimizada ? 'lg:w-16' : 'lg:w-52'
+        }`}
+      >
+        <SidebarHeader
+          minimizada={minimizada}
+          onToggleMinimizada={onToggleMinimizada}
+        />
+        <SidebarNavigation minimizada={minimizada} />
+        <SidebarFooter minimizada={minimizada} />
       </aside>
 
       {/* Cajon movil: siendo `invisible` libera el foco y los clicks al cerrar. */}
@@ -136,7 +216,7 @@ export function Sidebar({ open = false, onClose }: Props) {
             open ? 'opacity-100' : 'opacity-0'
           }`}
         />
-        <aside className="absolute inset-y-0 left-0 flex w-64 flex-col border-r border-border bg-pure-white shadow-xl transition-transform duration-200">
+        <aside className="absolute inset-y-0 left-0 flex w-52 flex-col border-r border-border bg-pure-white shadow-xl transition-transform duration-200">
           <SidebarHeader onClose={onClose} />
           <SidebarNavigation onNavigate={onClose} />
           <SidebarFooter />

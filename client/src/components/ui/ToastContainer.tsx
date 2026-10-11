@@ -1,9 +1,57 @@
+import { useAuth } from '@/context/AuthContext';
+import { useMemo } from 'react';
+import { solicitarCambioDeVista } from '@/lib/vista-event';
+import { etiquetaDeVista, vistasDeSession } from '@/lib/vista-utils';
 import { type Toast } from './Toast';
 
 type Props = {
   toasts: Toast[];
   onClose: (id: string) => void;
 };
+
+/**
+ * CTAs de un toast `ROL_NO_SELECCIONADO`: las `rolesSugeridos` se resuelven a
+ * vistas de la sesión (etiqueta) y cada botón pide el cambio de vista por
+ * evento, porque este contenedor vive fuera del `VistaProvider`.
+ */
+function SugerenciasDeVista({
+  toast,
+  onClose,
+}: {
+  toast: Toast;
+  onClose: (id: string) => void;
+}) {
+  const { session } = useAuth();
+  const sugeridas = useMemo(
+    () =>
+      vistasDeSession(session).filter((vista) =>
+        toast.rolesSugeridos?.includes(vista.id),
+      ),
+    [session, toast.rolesSugeridos],
+  );
+
+  if (sugeridas.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="mt-3 flex flex-wrap gap-2">
+      {sugeridas.map((vista) => (
+        <button
+          key={vista.id}
+          type="button"
+          onClick={() => {
+            solicitarCambioDeVista(vista.id);
+            onClose(toast.id);
+          }}
+          className="rounded-md border border-current px-2.5 py-1 text-xs font-semibold transition-opacity hover:opacity-70 focus-visible:ring-2 focus-visible:ring-current focus-visible:outline-none"
+        >
+          Cambiar a {etiquetaDeVista(vista)}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function ToastContainer({ toasts, onClose }: Props) {
   return (
@@ -80,6 +128,7 @@ export function ToastContainer({ toasts, onClose }: Props) {
             {toast.description && (
               <p className="mt-0.5 text-sm opacity-80">{toast.description}</p>
             )}
+            <SugerenciasDeVista toast={toast} onClose={onClose} />
           </div>
           <button
             onClick={() => onClose(toast.id)}

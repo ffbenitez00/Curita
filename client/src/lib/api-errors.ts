@@ -24,3 +24,16 @@ export function mensajeDeError(error: unknown): string | undefined {
   }
   return undefined;
 }
+
+/** 403 del server: la vista activa no cubre la operacion pero otro rol asignado sí. */
+export function esRolNoSeleccionado(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'ROL_NO_SELECCIONADO';
+}
+
+/** idVistas de los roles que cubren la operacion (`detail.field === 'rolSugerido'`). */
+export function rolesSugeridosDe(error: unknown): string[] {
+  if (!(error instanceof ApiError)) return [];
+  return error.details
+    .filter((detail) => detail.field === 'rolSugerido')
+    .map((detail) => detail.message);
+}

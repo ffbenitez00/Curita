@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useToast } from '@/context/ToastContext';
-import { mensajeDeError } from '@/lib/api-errors';
+import { toastDeError } from '@/lib/toast-errores';
 import type { ApiError } from '@/lib/http';
 import { crear, listar } from '@/services/paciente.service';
 import type {
@@ -21,10 +21,14 @@ export type PacientesResultado = {
   totalPaginas: number;
 };
 
-export function usePacientes(query: ListarPacientesQuery) {
+export function usePacientes(
+  query: ListarPacientesQuery,
+  opciones: { enabled?: boolean } = {},
+) {
   const result = useQuery<ListarPacientesResponse, ApiError>({
     queryKey: [PACIENTES_KEY, query],
     queryFn: () => listar(query),
+    enabled: opciones.enabled ?? true,
   });
 
   const total = result.data?.total ?? 0;
@@ -59,11 +63,7 @@ export function usePacientesMutations() {
       return queryClient.invalidateQueries({ queryKey: [PACIENTES_KEY] });
     },
     onError: (error: ApiError) => {
-      showToast({
-        type: 'error',
-        title: 'No se pudo dar de alta el paciente',
-        description: mensajeDeError(error),
-      });
+      showToast(toastDeError('No se pudo dar de alta el paciente', error));
     },
   });
 

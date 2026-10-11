@@ -65,6 +65,8 @@ export type SessionRol = {
   id: string;
   nombre: string;
   idHospital: string | null;
+  /** Permisos de `permiso_rol` para este rol (los directos no cuentan). */
+  permisos: string[];
 };
 
 export type SessionHospital = {
@@ -87,7 +89,6 @@ export type Session = {
     email: string | null;
   };
   roles: SessionRol[];
-  permisos: string[];
   hospitales: SessionHospital[];
 };
 
