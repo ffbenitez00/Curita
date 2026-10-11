@@ -4,12 +4,12 @@ import {
   LayoutDashboard,
   Pill,
   ReceiptText,
+  NotebookPen,
   ScrollText,
   Settings,
   ShieldCheck,
   Stethoscope,
   UserRound,
-  Users,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -53,13 +53,6 @@ export const NAV_GROUPS: NavGroup[] = [
         permiso: 'hospitales.ver',
       },
       {
-        label: 'Usuarios',
-        to: '/dashboard/usuarios',
-        icon: Users,
-        roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN'],
-        permiso: 'usuarios.ver',
-      },
-      {
         label: 'Roles y permisos',
         to: '/dashboard/roles',
         icon: ShieldCheck,
@@ -90,15 +83,11 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'Profesionales',
         to: '/dashboard/profesionales',
         icon: Stethoscope,
-        roles: [
-          'SUPER_ADMIN',
-          'HOSPITAL_ADMIN',
-          'MEDICO',
-          'ENFERMERO',
-          'FARMACEUTA',
-          'AUDITOR',
-        ],
-        permiso: 'profesionales.ver',
+        // Fusion de /dashboard/usuarios con /dashboard/profesionales: el panel
+        // queda reservado a los administradores (mismo acceso que tenia la
+        // vista de usuarios).
+        roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN'],
+        permiso: 'usuarios.ver',
       },
       {
         label: 'Farmacia',
@@ -115,6 +104,13 @@ export const NAV_GROUPS: NavGroup[] = [
         // la autoridad real y el rol solo la vista activa.
         roles: ['SUPER_ADMIN', 'FARMACEUTA', 'AUDITOR'],
         permiso: 'recetas.ver',
+      },
+      {
+        label: 'Emitir receta',
+        to: '/dashboard/recetas/emitir',
+        icon: NotebookPen,
+        roles: ['SUPER_ADMIN', 'MEDICO'],
+        permiso: 'recetas.emitir',
       },
       {
         label: 'Condiciones y contraindicaciones',

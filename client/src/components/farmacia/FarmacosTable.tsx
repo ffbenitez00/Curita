@@ -1,5 +1,5 @@
 import { Button } from '@heroui/react';
-import { Stethoscope } from 'lucide-react';
+import { Pencil, Stethoscope, Trash2 } from 'lucide-react';
 
 import { DataTable } from '@/components/ui/DataTable';
 import type { FarmacoListado } from '@/types/farmaco';
@@ -10,6 +10,10 @@ type Props = {
   isError: boolean;
   onRetry?: () => void;
   onVerFicha: (farmaco: FarmacoListado) => void;
+  /** Vista SUPER_ADMIN global: habilita editar y dar de baja. */
+  puedeAdministrar?: boolean;
+  onEditar?: (farmaco: FarmacoListado) => void;
+  onDarDeBaja?: (farmaco: FarmacoListado) => void;
   className?: string;
 };
 
@@ -19,6 +23,9 @@ export function FarmacosTable({
   isError,
   onRetry,
   onVerFicha,
+  puedeAdministrar = false,
+  onEditar,
+  onDarDeBaja,
   className,
 }: Props) {
   const columnas = [
@@ -72,15 +79,39 @@ export function FarmacosTable({
       actions={{
         header: 'Acciones',
         render: (farmaco: FarmacoListado) => (
-          <Button
-            variant="ghost"
-            size="sm"
-            onPress={() => onVerFicha(farmaco)}
-            aria-label={`Ver ficha de ${farmaco.nombreComercial}`}
-          >
-            <Stethoscope className="size-4" aria-hidden="true" />
-            Ver ficha
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              onPress={() => onVerFicha(farmaco)}
+              aria-label={`Ver ficha de ${farmaco.nombreComercial}`}
+            >
+              <Stethoscope className="size-4" aria-hidden="true" />
+              Ver ficha
+            </Button>
+            {puedeAdministrar && onEditar ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onPress={() => onEditar(farmaco)}
+                aria-label={`Editar ${farmaco.nombreComercial}`}
+              >
+                <Pencil className="size-4" aria-hidden="true" />
+                Editar
+              </Button>
+            ) : null}
+            {puedeAdministrar && onDarDeBaja ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onPress={() => onDarDeBaja(farmaco)}
+                aria-label={`Dar de baja ${farmaco.nombreComercial}`}
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
+                Dar de baja
+              </Button>
+            ) : null}
+          </div>
         ),
       }}
     />

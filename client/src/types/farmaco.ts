@@ -86,3 +86,9 @@ export type CrearFarmacoRequest = {
 export type PrincipioActivoListado = { id: string; nombre: string };
 /** Catálogo global para los pickers del alta (`GET /excipientes`). */
 export type ExcipienteListado = { id: string; nombre: string };
+
+/** Body de `PATCH /farmacos/:id`: mismo contrato que el alta (reemplazo). */
+export type ActualizarFarmacoRequest = CrearFarmacoRequest;
+
+/** Body del alta de los catálogos globales de composición. */
+export type NombreCatalogoRequest = { nombre: string };

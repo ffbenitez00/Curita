@@ -20,6 +20,8 @@ export type RecetaListado = {
   pacienteApellido: string;
   farmacoNombre: string;
   unidades: number | null;
+  /** Unidades que todavía se pueden retirar; `null` cuando la receta no fija tope. */
+  unidadesPendientes: number | null;
   dosis: string | null;
   descripcion: string | null;
   fechaVencimiento: string | null;
@@ -37,6 +39,10 @@ export type ListarRecetasQuery = {
   hospitalId: string;
   pagina: number;
   porPagina: number;
+  /** Estado vigente por el que filtrar (p. ej. `disponible` para dispensar). */
+  estado?: EstadoReceta;
+  /** Acota a las recetas de un paciente (búsqueda puntual al dispensar). */
+  idPaciente?: string;
 };
 
 /**
@@ -81,4 +87,37 @@ export type RecetaDetalle = {
     ciudad: string | null;
     provincia: string | null;
   };
+};
+
+/** Body de `POST /recetas/:id/dispensaciones`: dispensación con el lote elegido. */
+export type DispensarRecetaRequest = {
+  hospitalId: string;
+  idLote: string;
+  cantidad: number;
+};
+
+/**
+ * Resultado de la dispensación: stock restante del lote y unidades que quedan
+ * por dispensar de la receta (`null` si no fija tope). `consumida` indica que
+ * esta dispensación agotó las unidades y la receta dejó de estar disponible.
+ */
+export type DispensarRecetaResponse = {
+  id: string;
+  cantidadDisponible: number;
+  unidadesPendientes: number | null;
+  consumida: boolean;
+};
+
+/** Body de `POST /recetas`: emisión de una receta por el médico. */
+export type CrearRecetaRequest = {
+  hospitalId: string;
+  idPaciente: string;
+  /** Persona del médico que firma; sale de la sesión (`usuario.personaId`). */
+  idPersona: string;
+  idFarmaco: string;
+  unidades?: number | null;
+  dosis?: string | null;
+  descripcion?: string | null;
+  /** `AAAA-MM-DD`. */
+  fechaVencimiento?: string | null;
 };

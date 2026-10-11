@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useToast } from '@/context/ToastContext';
-import { mensajeDeError } from '@/lib/api-errors';
+import { toastDeError } from '@/lib/toast-errores';
 import type { ApiError } from '@/lib/http';
 import {
   agregarContraindicacionCon,
@@ -41,14 +41,16 @@ export function useCondiciones() {
 }
 
 /**
- * Búsqueda de fármacos para los selects del panel. `GET /farmacos` exige un
- * término, así que sin texto no se dispara la consulta.
+ * Búsqueda de fármacos para los selects del panel. Sin texto no se dispara la
+ * consulta: los pickers solo consultan cuando el usuario escribe (el listado
+ * completo paginado lo usa la pestaña Catálogo de Farmacia).
  */
 export function useBuscarFarmacos(termino: string) {
-  const activo = termino.trim().length > 0;
+  const limpio = termino.trim();
+  const activo = limpio.length > 0;
   const query = useQuery({
-    queryKey: [FARMACOS_KEY, 'busqueda', termino.trim()],
-    queryFn: () => buscar(termino.trim()),
+    queryKey: [FARMACOS_KEY, 'busqueda', limpio, 1, 20],
+    queryFn: () => buscar(limpio, { pagina: 1, porPagina: 20 }),
     enabled: activo,
     staleTime: STALE_TIME,
   });
@@ -99,11 +101,7 @@ export function useCondicionesMutations() {
       return queryClient.invalidateQueries({ queryKey: clave });
     },
     onError: (error: ApiError) => {
-      showToast({
-        type: 'error',
-        title: fallo,
-        description: mensajeDeError(error),
-      });
+      showToast(toastDeError(fallo, error));
     },
   });
 

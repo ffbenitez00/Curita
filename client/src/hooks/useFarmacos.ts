@@ -1,17 +1,27 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useToast } from '@/context/ToastContext';
-import { mensajeDeError } from '@/lib/api-errors';
+import { toastDeError } from '@/lib/toast-errores';
 import type { ApiError } from '@/lib/http';
 import {
+  actualizar as actualizarFarmacoRequest,
   buscar,
   crear as crearFarmacoRequest,
+  crearExcipiente as crearExcipienteRequest,
+  crearPrincipioActivo as crearPrincipioActivoRequest,
+  darDeBaja as darDeBajaFarmacoRequest,
   listarExcipientes,
   listarPrincipiosActivos,
   obtener,
 } from '@/services/farmaco.service';
 import { CONDICIONES_KEY } from '@/hooks/useCondiciones';
-import type { CrearFarmacoRequest } from '@/types/farmaco';
+import type {
+  ActualizarFarmacoRequest,
+  CrearFarmacoRequest,
+  ExcipienteListado,
+  NombreCatalogoRequest,
+  PrincipioActivoListado,
+} from '@/types/farmaco';
 
 export const FARMACOS_KEY = 'farmacos';
 
@@ -19,21 +29,32 @@ export const FARMACOS_KEY = 'farmacos';
 const STALE_TIME = 60 * 1000;
 
 /**
- * Búsqueda del catálogo. `GET /farmacos` exige un término, así que sin texto
- * no se dispara la consulta. Sirve también a los pickers de otros módulos
- * (comparte queryKey con `useBuscarFarmacos` de condiciones).
+ * Búsqueda del catálogo. Con término filtra por nombre, presentación y
+ * laboratorio; la pestaña Catálogo la usa con `permitirVacio` para listar todo
+ * paginado cuando no hay texto. Los pickers de otros módulos no lo piden: sin
+ * término no disparan la consulta (comparte queryKey con `useBuscarFarmacos` de
+ * condiciones).
  */
-export function useBuscarFarmacos(termino: string) {
-  const activo = termino.trim().length > 0;
+export function useBuscarFarmacos(
+  termino: string,
+  opciones?: { permitirVacio?: boolean; pagina?: number; porPagina?: number },
+) {
+  const limpio = termino.trim();
+  const pagina = opciones?.pagina ?? 1;
+  const porPagina = opciones?.porPagina ?? 20;
+  const activo = opciones?.permitirVacio === true || limpio.length > 0;
   const query = useQuery({
-    queryKey: [FARMACOS_KEY, 'busqueda', termino.trim()],
-    queryFn: () => buscar(termino.trim()),
+    queryKey: [FARMACOS_KEY, 'busqueda', limpio, pagina, porPagina],
+    queryFn: () => buscar(limpio, { pagina, porPagina }),
     enabled: activo,
     staleTime: STALE_TIME,
   });
 
+  const total = query.data?.total ?? 0;
   return {
     farmacos: query.data?.filas ?? [],
+    total,
+    totalPaginas: Math.ceil(total / porPagina),
     isPending: activo && query.isPending,
     isError: query.isError,
   };
@@ -105,11 +126,125 @@ export function useCrearFarmaco() {
       return queryClient.invalidateQueries({ queryKey: [CONDICIONES_KEY] });
     },
     onError: (error: ApiError) => {
+      showToast(toastDeError('No se pudo crear el fármaco', error));
+    },
+  });
+}
+
+/**
+ * Edición del catálogo (`farmacos.gestionar`, solo SUPER_ADMIN global). Se
+ * invalidan el listado y las condiciones porque el fármaco puede aparecer en
+ * `contraindicadoCon` de otros.
+ */
+export function useActualizarFarmaco() {
+  const queryClient = useQueryClient();
+  const { showToast } = useToast();
+
+  return useMutation({
+    mutationFn: ({
+      id,
+      payload,
+    }: {
+      id: string;
+      payload: ActualizarFarmacoRequest;
+    }) => actualizarFarmacoRequest(id, payload),
+    onSuccess: () => {
       showToast({
-        type: 'error',
-        title: 'No se pudo crear el fármaco',
-        description: mensajeDeError(error),
+        type: 'success',
+        title: 'Fármaco actualizado',
+        description: 'Los cambios quedaron guardados en el catálogo.',
       });
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: [FARMACOS_KEY] }),
+        queryClient.invalidateQueries({ queryKey: [CONDICIONES_KEY] }),
+      ]);
+    },
+    onError: (error: ApiError) => {
+      showToast(toastDeError('No se pudo actualizar el fármaco', error));
+    },
+  });
+}
+
+/** Baja lógica del catálogo (solo SUPER_ADMIN global). */
+export function useDarDeBajaFarmaco() {
+  const queryClient = useQueryClient();
+  const { showToast } = useToast();
+
+  return useMutation({
+    mutationFn: (id: string) => darDeBajaFarmacoRequest(id),
+    onSuccess: () => {
+      showToast({
+        type: 'success',
+        title: 'Fármaco dado de baja',
+        description: 'El fármaco salió del catálogo activo.',
+      });
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: [FARMACOS_KEY] }),
+        queryClient.invalidateQueries({ queryKey: [CONDICIONES_KEY] }),
+      ]);
+    },
+    onError: (error: ApiError) => {
+      showToast(toastDeError('No se pudo dar de baja el fármaco', error));
+    },
+  });
+}
+
+/**
+ * Alta inline de un principio activo desde el modal de fármaco. Ademas de
+ * invalidar, siembra el cache con la fila nueva para que el picker muestre su
+ * nombre sin esperar al refetch.
+ */
+export function useCrearPrincipioActivo() {
+  const queryClient = useQueryClient();
+  const { showToast } = useToast();
+
+  return useMutation({
+    mutationFn: (payload: NombreCatalogoRequest) =>
+      crearPrincipioActivoRequest(payload),
+    onSuccess: (data, variables) => {
+      queryClient.setQueryData<PrincipioActivoListado[]>(
+        [FARMACOS_KEY, 'principios-activos'],
+        (prev) => [...(prev ?? []), { id: data.id, nombre: variables.nombre }],
+      );
+      showToast({
+        type: 'success',
+        title: 'Principio activo creado',
+        description: 'Quedó disponible en el catálogo.',
+      });
+      return queryClient.invalidateQueries({
+        queryKey: [FARMACOS_KEY, 'principios-activos'],
+      });
+    },
+    onError: (error: ApiError) => {
+      showToast(toastDeError('No se pudo crear el principio activo', error));
+    },
+  });
+}
+
+/** Alta inline de un excipiente desde el modal de fármaco. */
+export function useCrearExcipiente() {
+  const queryClient = useQueryClient();
+  const { showToast } = useToast();
+
+  return useMutation({
+    mutationFn: (payload: NombreCatalogoRequest) =>
+      crearExcipienteRequest(payload),
+    onSuccess: (data, variables) => {
+      queryClient.setQueryData<ExcipienteListado[]>(
+        [FARMACOS_KEY, 'excipientes'],
+        (prev) => [...(prev ?? []), { id: data.id, nombre: variables.nombre }],
+      );
+      showToast({
+        type: 'success',
+        title: 'Excipiente creado',
+        description: 'Quedó disponible en el catálogo.',
+      });
+      return queryClient.invalidateQueries({
+        queryKey: [FARMACOS_KEY, 'excipientes'],
+      });
+    },
+    onError: (error: ApiError) => {
+      showToast(toastDeError('No se pudo crear el excipiente', error));
     },
   });
 }

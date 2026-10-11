@@ -22,6 +22,15 @@ type Story = StoryObj<typeof FarmacosTable>;
 /** Catálogo con resultados de la búsqueda. */
 export const Default: Story = {};
 
+/** Vista SUPER_ADMIN global: aparecen editar y dar de baja. */
+export const Administrador: Story = {
+  args: {
+    puedeAdministrar: true,
+    onEditar: () => {},
+    onDarDeBaja: () => {},
+  },
+};
+
 /** Espera de `GET /farmacos`. */
 export const Cargando: Story = {
   args: { isLoading: true, farmacos: [] },

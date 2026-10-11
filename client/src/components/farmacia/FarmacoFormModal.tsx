@@ -10,6 +10,7 @@ import type { Condicion } from '@/types/condicion';
 import type {
   CrearFarmacoRequest,
   ExcipienteListado,
+  FarmacoDetalle,
   FarmacoListado,
   PrincipioActivoListado,
 } from '@/types/farmaco';
@@ -79,12 +80,42 @@ function valoresIniciales(): Values {
   };
 }
 
+/** Carga la ficha existente en el formulario (modo edicion). */
+function valoresDesdeDetalle(detalle: FarmacoDetalle): Values {
+  return {
+    nombreComercial: detalle.nombreComercial,
+    presentacion: detalle.presentacion ?? '',
+    descripcion: detalle.descripcion ?? '',
+    laboratorio: detalle.laboratorio ?? '',
+    cantidad: detalle.cantidad !== null ? String(detalle.cantidad) : '',
+    unidad: detalle.unidad ?? '',
+    pa: detalle.principiosActivos.map((pa) => ({
+      id: pa.id,
+      cantidad: pa.cantidad !== null ? String(pa.cantidad) : '',
+      unidad: pa.unidad ?? '',
+    })),
+    excipientes: detalle.excipientes.map((ex) => ({
+      id: ex.id,
+      cantidad: ex.cantidad !== null ? String(ex.cantidad) : '',
+      unidad: ex.unidad ?? '',
+      funcion: ex.funcion ?? '',
+    })),
+    contraindicadoEn: detalle.contraindicadoEn.map((c) => c.idCondicion),
+    contraindicadoCon: detalle.contraindicadoCon.map((c) => c.idFarmaco),
+  };
+}
+
 type Props = {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   isSubmitting?: boolean;
   /** Errores del server por campo. */
   errores?: Record<string, string>;
+  /** Ficha a editar; sin esto el formulario es de alta. */
+  farmaco?: FarmacoDetalle | null;
+  /** Alta inline de composición desde el propio modal. */
+  onCrearPrincipioActivo?: (nombre: string) => Promise<{ id: string }>;
+  onCrearExcipiente?: (nombre: string) => Promise<{ id: string }>;
   principiosActivos: PrincipioActivoListado[];
   excipientes: ExcipienteListado[];
   condiciones: Condicion[];
@@ -98,6 +129,9 @@ export function FarmacoFormModal({
   onOpenChange,
   isSubmitting = false,
   errores = {},
+  farmaco = null,
+  onCrearPrincipioActivo,
+  onCrearExcipiente,
   principiosActivos,
   excipientes,
   condiciones,
@@ -105,14 +139,29 @@ export function FarmacoFormModal({
   onSubmit,
 }: Props) {
   const formRef = useRef<HTMLFormElement>(null);
-  const [values, setValues] = useState<Values>(valoresIniciales);
+  const esEdicion = farmaco !== null;
+  const [values, setValues] = useState<Values>(() =>
+    farmaco ? valoresDesdeDetalle(farmaco) : valoresIniciales(),
+  );
   const [erroresForm, setErroresForm] = useState<Record<string, string>>({});
+  const [nuevoPa, setNuevoPa] = useState('');
+  const [nuevoExcipiente, setNuevoExcipiente] = useState('');
+  const [creandoPa, setCreandoPa] = useState(false);
+  const [creandoExcipiente, setCreandoExcipiente] = useState(false);
+  const [errorInlinePa, setErrorInlinePa] = useState<string | null>(null);
+  const [errorInlineExcipiente, setErrorInlineExcipiente] = useState<
+    string | null
+  >(null);
 
   /** Reset al cerrar: la próxima apertura arranca limpia. */
   function handleOpenChange(abierto: boolean) {
     if (!abierto) {
-      setValues(valoresIniciales());
+      setValues(farmaco ? valoresDesdeDetalle(farmaco) : valoresIniciales());
       setErroresForm({});
+      setNuevoPa('');
+      setNuevoExcipiente('');
+      setErrorInlinePa(null);
+      setErrorInlineExcipiente(null);
     }
     onOpenChange(abierto);
   }
@@ -257,6 +306,47 @@ export function FarmacoFormModal({
     });
   }
 
+  async function crearPaInline() {
+    const nombre = nuevoPa.trim();
+    if (!nombre || !onCrearPrincipioActivo) return;
+    setErrorInlinePa(null);
+    setCreandoPa(true);
+    try {
+      const { id } = await onCrearPrincipioActivo(nombre);
+      setValues((prev) => ({
+        ...prev,
+        pa: [...prev.pa, { id, cantidad: '', unidad: '' }],
+      }));
+      setNuevoPa('');
+    } catch {
+      setErrorInlinePa('No se pudo crear el principio activo.');
+    } finally {
+      setCreandoPa(false);
+    }
+  }
+
+  async function crearExcipienteInline() {
+    const nombre = nuevoExcipiente.trim();
+    if (!nombre || !onCrearExcipiente) return;
+    setErrorInlineExcipiente(null);
+    setCreandoExcipiente(true);
+    try {
+      const { id } = await onCrearExcipiente(nombre);
+      setValues((prev) => ({
+        ...prev,
+        excipientes: [
+          ...prev.excipientes,
+          { id, cantidad: '', unidad: '', funcion: '' },
+        ],
+      }));
+      setNuevoExcipiente('');
+    } catch {
+      setErrorInlineExcipiente('No se pudo crear el excipiente.');
+    } finally {
+      setCreandoExcipiente(false);
+    }
+  }
+
   const puedeAgregarPA =
     !values.pa.some((fila) => fila.id === '') &&
     principiosActivos.some((pa) => !seleccionadosPA.has(pa.id));
@@ -273,9 +363,13 @@ export function FarmacoFormModal({
     <Modal
       isOpen={isOpen}
       onOpenChange={handleOpenChange}
-      title="Alta de fármaco"
-      description="Alta en el catálogo global de farmacia."
-      confirmLabel="Crear fármaco"
+      title={esEdicion ? 'Editar fármaco' : 'Alta de fármaco'}
+      description={
+        esEdicion
+          ? 'Actualizá el catálogo global de farmacia.'
+          : 'Alta en el catálogo global de farmacia.'
+      }
+      confirmLabel={esEdicion ? 'Guardar cambios' : 'Crear fármaco'}
       isLoading={isSubmitting}
       onConfirm={() => formRef.current?.requestSubmit()}
     >
@@ -408,6 +502,41 @@ export function FarmacoFormModal({
             <Plus className="size-4" aria-hidden="true" />
             Agregar principio activo
           </Button>
+          {onCrearPrincipioActivo ? (
+            <div className="flex flex-wrap items-end gap-2 pt-1">
+              <FormField
+                name="nuevo-pa"
+                label="¿No está en el catálogo? Creá un principio activo"
+                errorMessage={errorInlinePa ?? undefined}
+                className="min-w-56 flex-1"
+              >
+                <Input
+                  value={nuevoPa}
+                  onChange={(e) => {
+                    setNuevoPa(e.target.value);
+                    setErrorInlinePa(null);
+                  }}
+                  placeholder="Ej.: Amoxicilina"
+                  maxLength={100}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void crearPaInline();
+                    }
+                  }}
+                />
+              </FormField>
+              <Button
+                variant="ghost"
+                size="sm"
+                isDisabled={!nuevoPa.trim() || creandoPa || isSubmitting}
+                onPress={() => void crearPaInline()}
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                Crear
+              </Button>
+            </div>
+          ) : null}
         </section>
 
         <section className="space-y-2 border-t border-border pt-4">
@@ -453,6 +582,43 @@ export function FarmacoFormModal({
             <Plus className="size-4" aria-hidden="true" />
             Agregar excipiente
           </Button>
+          {onCrearExcipiente ? (
+            <div className="flex flex-wrap items-end gap-2 pt-1">
+              <FormField
+                name="nuevo-excipiente"
+                label="¿No está en el catálogo? Creá un excipiente"
+                errorMessage={errorInlineExcipiente ?? undefined}
+                className="min-w-56 flex-1"
+              >
+                <Input
+                  value={nuevoExcipiente}
+                  onChange={(e) => {
+                    setNuevoExcipiente(e.target.value);
+                    setErrorInlineExcipiente(null);
+                  }}
+                  placeholder="Ej.: Almidón de maíz"
+                  maxLength={100}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void crearExcipienteInline();
+                    }
+                  }}
+                />
+              </FormField>
+              <Button
+                variant="ghost"
+                size="sm"
+                isDisabled={
+                  !nuevoExcipiente.trim() || creandoExcipiente || isSubmitting
+                }
+                onPress={() => void crearExcipienteInline()}
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                Crear
+              </Button>
+            </div>
+          ) : null}
         </section>
 
         <section className="space-y-2 border-t border-border pt-4">
@@ -530,13 +696,18 @@ export function FarmacoFormModal({
             {values.contraindicadoCon.length > 0 ? (
               <div className="flex flex-wrap gap-1">
                 {values.contraindicadoCon.map((id) => {
-                  const farmaco = busquedaCon.opciones.find((o) => o.id === id);
+                  const opcion = busquedaCon.opciones.find((o) => o.id === id);
+                  const nombre =
+                    opcion?.nombreComercial ??
+                    farmaco?.contraindicadoCon.find((c) => c.idFarmaco === id)
+                      ?.nombreComercial ??
+                    id.slice(0, 8);
                   return (
                     <span
                       key={id}
                       className="inline-flex items-center gap-1 rounded-full bg-primary-dark/5 px-2 py-0.5 text-xs text-primary-dark"
                     >
-                      {farmaco ? farmaco.nombreComercial : id.slice(0, 8)}
+                      {nombre}
                       <button
                         type="button"
                         aria-label="Quitar fármaco"

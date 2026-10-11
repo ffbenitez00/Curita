@@ -3,8 +3,8 @@ import type {
   CrearLoteRequest,
   ListarLotesQuery,
   ListarLotesResponse,
+  ListarStockResponse,
   RegistrarEstadoLoteRequest,
-  RegistrarRetiroRequest,
 } from '@/types/lote';
 
 /** `GET /lotes`: el stock tiene ámbito de hospital. */
@@ -15,6 +15,15 @@ export function listar(query: ListarLotesQuery): Promise<ListarLotesResponse> {
     porPagina: String(query.porPagina),
   });
   return apiFetch<ListarLotesResponse>(`/lotes?${params.toString()}`);
+}
+
+/** `GET /lotes/stock`: lotes disponibles de un fármaco en el hospital. */
+export function listarStock(
+  hospitalId: string,
+  idFarmaco: string,
+): Promise<ListarStockResponse> {
+  const params = new URLSearchParams({ hospitalId, idFarmaco });
+  return apiFetch<ListarStockResponse>(`/lotes/stock?${params.toString()}`);
 }
 
 /** Alta de lote: `POST /lotes` (gate `lotes.recibir` + rol admin). */
@@ -31,17 +40,6 @@ export function registrarEstado(
   payload: RegistrarEstadoLoteRequest,
 ): Promise<{ id: string; estado: string }> {
   return apiFetch<{ id: string; estado: string }>(`/lotes/${id}/estados`, {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
-}
-
-/** Retiro/despacho de stock: `POST /lotes/:id/retiros` (gate `lotes.despachar`). */
-export function registrarRetiro(
-  id: string,
-  payload: RegistrarRetiroRequest,
-): Promise<{ id: string; cantidad: number }> {
-  return apiFetch<{ id: string; cantidad: number }>(`/lotes/${id}/retiros`, {
     method: 'POST',
     body: JSON.stringify(payload),
   });

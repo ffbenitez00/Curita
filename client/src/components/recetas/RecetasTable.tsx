@@ -52,6 +52,17 @@ export function RecetasTable({
           ),
         },
         {
+          key: 'pendientes',
+          header: 'Pendientes',
+          render: (receta) => (
+            <p className="text-sm tabular-nums">
+              {receta.unidadesPendientes === null
+                ? '—'
+                : receta.unidadesPendientes}
+            </p>
+          ),
+        },
+        {
           key: 'fecha',
           header: 'Fecha',
           render: (receta) => (

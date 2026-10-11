@@ -19,9 +19,7 @@ const meta = {
     nombresFarmacos: NOMBRES,
     isLoading: false,
     isError: false,
-    puedeDespachar: true,
     puedeDarDeBaja: true,
-    onDespachar: () => {},
     onDarDeBaja: () => {},
     onDescartar: () => {},
   },
@@ -50,5 +48,5 @@ export const Vacio: Story = {
 
 /** Modo lectura: sin acciones por fila. */
 export const SoloLectura: Story = {
-  args: { puedeDespachar: false, puedeDarDeBaja: false },
+  args: { puedeDarDeBaja: false },
 };

@@ -1,21 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useToast } from '@/context/ToastContext';
-import { mensajeDeError } from '@/lib/api-errors';
+import { toastDeError } from '@/lib/toast-errores';
 import type { ApiError } from '@/lib/http';
 import {
   crear as crearLoteRequest,
   listar,
+  listarStock,
   registrarEstado,
-  registrarRetiro,
 } from '@/services/lote.service';
 import type {
   CrearLoteRequest,
   EstadoLote,
   ListarLotesQuery,
   ListarLotesResponse,
+  ListarStockResponse,
   RegistrarEstadoLoteRequest,
-  RegistrarRetiroRequest,
 } from '@/types/lote';
 
 export const LOTES_KEY = 'lotes';
@@ -46,9 +46,32 @@ export function useLotes(query: ListarLotesQuery) {
   };
 }
 
-/** Alias de invalidación usado por las tres mutaciones de stock. */
+/** Alias de invalidación usado por las mutaciones de stock. */
 function invalidarLotes(queryClient: ReturnType<typeof useQueryClient>) {
   return queryClient.invalidateQueries({ queryKey: [LOTES_KEY] });
+}
+
+/**
+ * Stock dispensable de un fármaco en el hospital: lotes `disponibles` con saldo,
+ * ordenados por vencimiento. Sin hospital o sin fármaco la query no se dispara.
+ */
+export function useStockLoteFarmaco(
+  hospitalId: string,
+  idFarmaco: string | null | undefined,
+) {
+  const result = useQuery<ListarStockResponse, ApiError>({
+    queryKey: [LOTES_KEY, 'stock', hospitalId, idFarmaco ?? null],
+    queryFn: () => listarStock(hospitalId, idFarmaco as string),
+    enabled: hospitalId !== '' && Boolean(idFarmaco),
+  });
+
+  return {
+    lotes: result.data?.lotes ?? [],
+    totalDisponible: result.data?.totalDisponible ?? 0,
+    isPending: result.isPending,
+    isError: result.isError,
+    refetch: result.refetch,
+  };
 }
 
 /** Alta de lote (entrada de stock): gate `lotes.recibir` + rol admin del server. */
@@ -67,11 +90,7 @@ export function useAltaLote() {
       return invalidarLotes(queryClient);
     },
     onError: (error: ApiError) => {
-      showToast({
-        type: 'error',
-        title: 'No se pudo recibir el lote',
-        description: mensajeDeError(error),
-      });
+      showToast(toastDeError('No se pudo recibir el lote', error));
     },
   });
 }
@@ -99,11 +118,7 @@ export function useRegistrarEstadoLote() {
       return invalidarLotes(queryClient);
     },
     onError: (error: ApiError) => {
-      showToast({
-        type: 'error',
-        title: 'No se pudo actualizar el estado',
-        description: mensajeDeError(error),
-      });
+      showToast(toastDeError('No se pudo actualizar el estado', error));
     },
   });
 }
@@ -117,35 +132,4 @@ function etiquetaDe(estado: EstadoLote): string {
     descartado: 'Descartado',
   };
   return ETIQUETAS[estado];
-}
-
-/** Retiro/despacho de stock de un lote disponible: gate `lotes.despachar`. */
-export function useRegistrarRetiro() {
-  const queryClient = useQueryClient();
-  const { showToast } = useToast();
-
-  return useMutation({
-    mutationFn: ({
-      id,
-      payload,
-    }: {
-      id: string;
-      payload: RegistrarRetiroRequest;
-    }) => registrarRetiro(id, payload),
-    onSuccess: (_data, variables) => {
-      showToast({
-        type: 'success',
-        title: 'Retiro registrado',
-        description: `Se descontaron ${variables.payload.cantidad} unidades del lote.`,
-      });
-      return invalidarLotes(queryClient);
-    },
-    onError: (error: ApiError) => {
-      showToast({
-        type: 'error',
-        title: 'No se pudo registrar el retiro',
-        description: mensajeDeError(error),
-      });
-    },
-  });
 }

@@ -1,5 +1,5 @@
 import { Button, Chip } from '@heroui/react';
-import { PackageX, Truck } from 'lucide-react';
+import { PackageX } from 'lucide-react';
 
 import { DataTable } from '@/components/ui/DataTable';
 import { formatearFechaISO } from '@/lib/formatos';
@@ -16,9 +16,7 @@ type Props = {
   isLoading: boolean;
   isError: boolean;
   onRetry?: () => void;
-  puedeDespachar: boolean;
   puedeDarDeBaja: boolean;
-  onDespachar: (lote: Lote) => void;
   onDarDeBaja: (lote: Lote) => void;
   onDescartar: (lote: Lote) => void;
   className?: string;
@@ -37,9 +35,7 @@ export function LotesTable({
   isLoading,
   isError,
   onRetry,
-  puedeDespachar,
   puedeDarDeBaja,
-  onDespachar,
   onDarDeBaja,
   onDescartar,
   className,
@@ -112,9 +108,7 @@ export function LotesTable({
         render: (lote: Lote) => (
           <AccionesLote
             lote={lote}
-            puedeDespachar={puedeDespachar}
             puedeDarDeBaja={puedeDarDeBaja}
-            onDespachar={onDespachar}
             onDarDeBaja={onDarDeBaja}
             onDescartar={onDescartar}
           />
@@ -127,46 +121,27 @@ export function LotesTable({
 /** Devuelve las acciones válidas según el estado vigente del lote. */
 function AccionesLote({
   lote,
-  puedeDespachar,
   puedeDarDeBaja,
-  onDespachar,
   onDarDeBaja,
   onDescartar,
 }: {
   lote: Lote;
-  puedeDespachar: boolean;
   puedeDarDeBaja: boolean;
-  onDespachar: (lote: Lote) => void;
   onDarDeBaja: (lote: Lote) => void;
   onDescartar: (lote: Lote) => void;
 }) {
   if (lote.estado === 'disponible') {
-    return (
-      <div className="flex gap-1">
-        {puedeDespachar ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            onPress={() => onDespachar(lote)}
-            aria-label={`Despachar lote de ${lote.idFarmaco}`}
-          >
-            <Truck className="size-4" aria-hidden="true" />
-            Despachar
-          </Button>
-        ) : null}
-        {puedeDarDeBaja ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            onPress={() => onDarDeBaja(lote)}
-            aria-label={`Dar de baja el lote ${lote.id}`}
-          >
-            <PackageX className="size-4" aria-hidden="true" />
-            Dar de baja
-          </Button>
-        ) : null}
-      </div>
-    );
+    return puedeDarDeBaja ? (
+      <Button
+        variant="ghost"
+        size="sm"
+        onPress={() => onDarDeBaja(lote)}
+        aria-label={`Dar de baja el lote ${lote.id}`}
+      >
+        <PackageX className="size-4" aria-hidden="true" />
+        Dar de baja
+      </Button>
+    ) : null;
   }
 
   if (lote.estado === 'vencido' || lote.estado === 'defectuoso') {

@@ -35,6 +35,18 @@ export type ListarLotesResponse = {
   total: number;
 };
 
+/** Fila de `GET /lotes/stock`: lote disponible de un fármaco en el hospital. */
+export type StockLote = {
+  id: string;
+  fechaVencimiento: string | null;
+  cantidadDisponible: number;
+};
+
+export type ListarStockResponse = {
+  lotes: StockLote[];
+  totalDisponible: number;
+};
+
 export type ListarLotesQuery = {
   hospitalId: string;
   pagina: number;
@@ -54,15 +66,6 @@ export type CrearLoteRequest = {
 export type RegistrarEstadoLoteRequest = {
   hospitalId: string;
   estado: EstadoLote;
-};
-
-/** Body de `POST /lotes/:id/retiros` (despacho/consumo de stock). */
-export type RegistrarRetiroRequest = {
-  hospitalId: string;
-  idReceta?: string | null;
-  cantidad: number;
-  fechaRetiro: string;
-  observacion?: string | null;
 };
 
 /** Estados destino que gestiona la modal de baja de lote. */
