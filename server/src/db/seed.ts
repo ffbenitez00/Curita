@@ -20,12 +20,15 @@ import {
   contraindicadoEn,
   enfermero,
   especialidad,
+  estadoLote,
+  estadoReceta,
   excipiente,
   farmaceuta,
   farmaco,
   farmacoEX,
   farmacoPA,
   hospital,
+  lote,
   medico,
   paciente,
   permiso,
@@ -33,6 +36,8 @@ import {
   persona,
   principioActivo,
   profesional,
+  receta,
+  retiro,
   rol,
   usuario,
   usuarioRol,
@@ -42,9 +47,11 @@ import { CONSULTORIOS_SEED } from './seeds/consultorios.js';
 import {
   EXCIPIENTES_SEED,
   FARMACOS_SEED,
+  LOTES_SEED,
   PRINCIPIOS_ACTIVOS_SEED,
 } from './seeds/farmacia.js';
 import { ASIGNACIONES_ROL_SEED, PERMISOS_SEED } from './seeds/permisos.js';
+import { RECETAS_SEED } from './seeds/recetas.js';
 import {
   PASSWORD_SEED,
   USUARIOS_SEED,
@@ -606,6 +613,87 @@ async function asegurarSubtipoProfesional(
 }
 
 /**
+ * Deja el `usuario` de una persona activo, con la password compartida y sin
+ * `must_change_password`. Escribe solo si difiere de la base, asi que repetir el
+ * seed no genera updates. Devuelve el id para poder asignarle roles.
+ */
+async function asegurarUsuario(
+  tx: TransactionExecutor,
+  idPersona: string,
+  passwordHash: string,
+): Promise<{ idUsuario: string; creado: boolean }> {
+  const [usuarioActual] = await tx
+    .select({
+      id: usuario.id,
+      passwordHash: usuario.passwordHash,
+      fechaBaja: usuario.fechaBaja,
+    })
+    .from(usuario)
+    .where(eq(usuario.idPersona, idPersona));
+
+  if (!usuarioActual) {
+    const [nuevo] = await tx
+      .insert(usuario)
+      .values({ idPersona, passwordHash, mustChangePassword: false })
+      .returning({ id: usuario.id });
+    return { idUsuario: nuevo.id, creado: true };
+  }
+
+  const alineado =
+    !usuarioActual.fechaBaja &&
+    (await passwordYaEsDelSeed(usuarioActual.passwordHash));
+
+  if (!alineado) {
+    await tx
+      .update(usuario)
+      .set({ passwordHash, mustChangePassword: false, fechaBaja: null })
+      .where(eq(usuario.id, usuarioActual.id));
+    return { idUsuario: usuarioActual.id, creado: true };
+  }
+
+  return { idUsuario: usuarioActual.id, creado: false };
+}
+
+/**
+ * Deja activa la asignacion de rol de un usuario, reactivandola si estaba dada
+ * de baja. Devuelve `true` si escribio (alta o reactivacion).
+ */
+async function asegurarAsignacionRol(
+  tx: TransactionExecutor,
+  idUsuario: string,
+  idRol: string,
+  idHospital: string | null,
+): Promise<boolean> {
+  const asignaciones = await tx
+    .select({ id: usuarioRol.id, fechaBaja: usuarioRol.fechaBaja })
+    .from(usuarioRol)
+    .where(
+      and(
+        eq(usuarioRol.idUsuario, idUsuario),
+        eq(usuarioRol.idRol, idRol),
+        idHospital === null
+          ? isNull(usuarioRol.idHospital)
+          : eq(usuarioRol.idHospital, idHospital),
+      ),
+    );
+
+  if (asignaciones.some((fila) => fila.fechaBaja === null)) {
+    return false;
+  }
+
+  const [dadaDeBaja] = asignaciones;
+  if (dadaDeBaja) {
+    await tx
+      .update(usuarioRol)
+      .set({ fechaBaja: null, fechaActualizacion: new Date() })
+      .where(eq(usuarioRol.id, dadaDeBaja.id));
+  } else {
+    await tx.insert(usuarioRol).values({ idUsuario, idRol, idHospital });
+  }
+  return true;
+}
+
+/**
  * Deja a un usuario de demostracion en el estado que el seed promete: la
  * persona existe, el `usuario` esta activo con la password compartida y sin
  * `must_change_password`, y el subtipo (profesional o paciente) y la asignacion
@@ -673,44 +761,13 @@ async function alinearUsuarioSemilla(
     );
   }
 
-  const [usuarioActual] = await tx
-    .select({
-      id: usuario.id,
-      passwordHash: usuario.passwordHash,
-      fechaBaja: usuario.fechaBaja,
-    })
-    .from(usuario)
-    .where(eq(usuario.idPersona, idPersona));
-
-  let idUsuario: string;
-
-  if (!usuarioActual) {
-    const [nuevo] = await tx
-      .insert(usuario)
-      .values({
-        idPersona,
-        passwordHash: datos.passwordHash,
-        mustChangePassword: false,
-      })
-      .returning({ id: usuario.id });
-    idUsuario = nuevo.id;
+  const { idUsuario, creado: usuarioCreado } = await asegurarUsuario(
+    tx,
+    idPersona,
+    datos.passwordHash,
+  );
+  if (usuarioCreado) {
     conteo.usuario = 1;
-  } else {
-    idUsuario = usuarioActual.id;
-    const alineado =
-      !usuarioActual.fechaBaja &&
-      (await passwordYaEsDelSeed(usuarioActual.passwordHash));
-    if (!alineado) {
-      await tx
-        .update(usuario)
-        .set({
-          passwordHash: datos.passwordHash,
-          mustChangePassword: false,
-          fechaBaja: null,
-        })
-        .where(eq(usuario.id, usuarioActual.id));
-      conteo.usuario = 1;
-    }
   }
 
   if (item.subtipoProfesional && item.numeroMatricula) {
@@ -759,33 +816,13 @@ async function alinearUsuarioSemilla(
     }
   }
 
-  const asignaciones = await tx
-    .select({ id: usuarioRol.id, fechaBaja: usuarioRol.fechaBaja })
-    .from(usuarioRol)
-    .where(
-      and(
-        eq(usuarioRol.idUsuario, idUsuario),
-        eq(usuarioRol.idRol, datos.idRol),
-        datos.idHospital === null
-          ? isNull(usuarioRol.idHospital)
-          : eq(usuarioRol.idHospital, datos.idHospital),
-      ),
-    );
-
-  if (!asignaciones.some((fila) => fila.fechaBaja === null)) {
-    const [dadaDeBaja] = asignaciones;
-    if (dadaDeBaja) {
-      await tx
-        .update(usuarioRol)
-        .set({ fechaBaja: null, fechaActualizacion: new Date() })
-        .where(eq(usuarioRol.id, dadaDeBaja.id));
-    } else {
-      await tx.insert(usuarioRol).values({
-        idUsuario,
-        idRol: datos.idRol,
-        idHospital: datos.idHospital,
-      });
-    }
+  const asignacionCreada = await asegurarAsignacionRol(
+    tx,
+    idUsuario,
+    datos.idRol,
+    datos.idHospital,
+  );
+  if (asignacionCreada) {
     conteo.usuarioRol = 1;
   }
 
@@ -803,20 +840,45 @@ async function alinearUsuarioSemilla(
  */
 
 /**
- * Pacientes de demostracion sin cuenta de usuario: solo persona + paciente.
- * Idempotente por `numero_documento` (UNIQUE de `persona`), con los mismos
- * supuestos que `alinearUsuarioSemilla`: la `persona` existente no se toca.
+ * Pacientes de demostracion: persona + paciente, y cuenta de portal (rol
+ * `PACIENTE`) para los que declaran `conUsuario`. Idempotente por
+ * `numero_documento` (UNIQUE de `persona`); la `persona` existente no se toca
+ * salvo para completar el email que la cuenta necesita como clave natural.
  */
 async function seedPacientes(): Promise<{
   insertados: number;
+  cuentas: number;
   enBase: number;
 }> {
+  const hayCuentas = PACIENTES_SEED.some((item) => item.conUsuario);
+
+  const idRolPaciente = hayCuentas
+    ? (
+        await db
+          .select({ id: rol.id })
+          .from(rol)
+          .where(and(eq(rol.nombre, ROLES.PACIENTE), isNull(rol.fechaBaja)))
+      )[0]?.id
+    : undefined;
+
+  if (hayCuentas && !idRolPaciente) {
+    console.warn(
+      `  · rol "${ROLES.PACIENTE}" no existe: los pacientes con cuenta quedan sin usuario`,
+    );
+  }
+
+  const passwordHash =
+    idRolPaciente === undefined
+      ? null
+      : await argon2PasswordHasher.hash(PASSWORD_SEED);
+
   let insertados = 0;
+  let cuentas = 0;
   let omitidos = 0;
 
   for (const item of PACIENTES_SEED) {
     try {
-      const conteo = await db.transaction(async (tx) => {
+      const resultado = await db.transaction(async (tx) => {
         const [creada] = await tx
           .insert(persona)
           .values({
@@ -834,14 +896,15 @@ async function seedPacientes(): Promise<{
 
         // `onConflictDoNothing` no distingue por que no se inserto; la clave
         // natural se resuelve contra la base por `numero_documento`.
-        const idPersona =
-          creada?.id ??
-          (
-            await tx
-              .select({ id: persona.id })
-              .from(persona)
-              .where(eq(persona.numeroDocumento, item.numeroDocumento))
-          )[0]?.id;
+        let existente: { id: string; email: string | null } | undefined;
+        if (!creada) {
+          [existente] = await tx
+            .select({ id: persona.id, email: persona.email })
+            .from(persona)
+            .where(eq(persona.numeroDocumento, item.numeroDocumento));
+        }
+
+        const idPersona = creada?.id ?? existente?.id;
 
         if (!idPersona) {
           throw new Error(
@@ -849,20 +912,29 @@ async function seedPacientes(): Promise<{
           );
         }
 
+        // La persona existente no se sobreescribe, pero si le falta el email
+        // (null) y el seed declara uno, se completa: es la clave natural de la
+        // cuenta de portal y de las altas por email.
+        if (item.email && existente && existente.email === null) {
+          await tx
+            .update(persona)
+            .set({ email: item.email, fechaActualizacion: new Date() })
+            .where(eq(persona.id, idPersona));
+        }
+
         const [pacienteActual] = await tx
           .select({ fechaBaja: paciente.fechaBaja })
           .from(paciente)
           .where(eq(paciente.idPersona, idPersona));
 
+        let pacienteInsertado = 0;
         if (!pacienteActual) {
           await tx.insert(paciente).values({
             idPersona,
             obraSocial: item.obraSocial ?? null,
           });
-          return 1;
-        }
-
-        if (pacienteActual.fechaBaja) {
+          pacienteInsertado = 1;
+        } else if (pacienteActual.fechaBaja) {
           await tx
             .update(paciente)
             .set({
@@ -871,13 +943,33 @@ async function seedPacientes(): Promise<{
               fechaActualizacion: new Date(),
             })
             .where(eq(paciente.idPersona, idPersona));
-          return 1;
+          pacienteInsertado = 1;
         }
 
-        return 0;
+        if (!(item.conUsuario && idRolPaciente && passwordHash)) {
+          return { paciente: pacienteInsertado, cuenta: 0 };
+        }
+
+        const { idUsuario, creado } = await asegurarUsuario(
+          tx,
+          idPersona,
+          passwordHash,
+        );
+        const asignada = await asegurarAsignacionRol(
+          tx,
+          idUsuario,
+          idRolPaciente,
+          null,
+        );
+
+        return {
+          paciente: pacienteInsertado,
+          cuenta: creado || asignada ? 1 : 0,
+        };
       });
 
-      insertados += conteo;
+      insertados += resultado.paciente;
+      cuentas += resultado.cuenta;
     } catch (error: unknown) {
       omitidos++;
       console.warn(
@@ -894,6 +986,7 @@ async function seedPacientes(): Promise<{
 
   return {
     insertados,
+    cuentas,
     enBase: await contar(paciente),
   };
 }
@@ -959,6 +1052,248 @@ async function seedUsuarios(): Promise<ResumenUsuarios> {
   }
 
   return total;
+}
+
+/**
+ * Lotes de ejemplo con stock por hospital, y el retiro sin receta que consume
+ * un lote `consumido`.
+ *
+ * `id` fijo + `onConflictDoNothing` es la clave de idempotencia: como el lote no
+ * tiene clave natural, su UUID es lo unico que lo identifica entre corridas. El
+ * lote se inserta con todo su stock y, si trae `retiroInicial`, se descuenta en
+ * la misma transaccion (el retiro se asienta con `id_receta` en NULL).
+ */
+async function seedLotes(): Promise<number> {
+  const [hospitalesDb, farmacosDb] = await Promise.all([
+    db.select({ id: hospital.id, nombre: hospital.nombre }).from(hospital),
+    db
+      .select({ id: farmaco.id, nombre: farmaco.nombreComercial })
+      .from(farmaco),
+  ]);
+
+  const idHospital = new Map(hospitalesDb.map((h) => [h.nombre, h.id]));
+  const idFarmaco = new Map(farmacosDb.map((f) => [f.nombre, f.id]));
+
+  let insertados = 0;
+
+  for (const item of LOTES_SEED) {
+    const hospitalId = idHospital.get(item.hospital);
+    const farmacoId = idFarmaco.get(item.farmaco);
+    if (!hospitalId || !farmacoId) {
+      console.warn(
+        `  · lote ${item.id} omitido: hospital o farmaco inexistente`,
+      );
+      continue;
+    }
+
+    const creado = await db.transaction(async (tx) => {
+      const [fila] = await tx
+        .insert(lote)
+        .values({
+          id: item.id,
+          idHospital: hospitalId,
+          idFarmaco: farmacoId,
+          fechaFabricacion: aFecha(item.fechaFabricacion),
+          fechaVencimiento: aFecha(item.fechaVencimiento),
+          cantidad: item.cantidad,
+          // Arranca con todo el stock; el retiro inicial, si hay, lo baja.
+          cantidadDisponible: item.cantidad,
+        })
+        .onConflictDoNothing({ target: lote.id })
+        .returning({ id: lote.id });
+
+      if (!fila) {
+        return false;
+      }
+
+      await tx.insert(estadoLote).values({
+        idLote: item.id,
+        idUsuario: null,
+        estado: item.estado,
+      });
+
+      if (item.retiroInicial) {
+        await tx
+          .update(lote)
+          .set({
+            cantidadDisponible: sql`${lote.cantidadDisponible} - ${item.retiroInicial.cantidad}`,
+          })
+          .where(eq(lote.id, item.id));
+
+        await tx.insert(retiro).values({
+          id: item.retiroInicial.id,
+          idLote: item.id,
+          idReceta: null,
+          numeroEstadoReceta: null,
+          cantidad: item.retiroInicial.cantidad,
+          fechaRetiro: item.retiroInicial.fechaRetiro,
+          observacion: item.retiroInicial.observacion,
+        });
+      }
+
+      return true;
+    });
+
+    if (creado) {
+      insertados++;
+    }
+  }
+
+  return insertados;
+}
+
+/**
+ * Recetas de ejemplo y sus retiros. El retiro descuenta el lote en la misma
+ * transaccion que crea la receta: si algo falla, ni la receta ni el stock quedan
+ * a medias.
+ *
+ * Idempotencia por `id` fijo: si la receta ya existia, se saltea entera, asi el
+ * lote no se vuelve a descontar.
+ */
+async function seedRecetas(): Promise<{
+  recetas: number;
+  retiros: number;
+  omitidos: number;
+}> {
+  const [hospitalesDb, farmacosDb, pacientesDb, medicosDb] = await Promise.all([
+    db.select({ id: hospital.id, nombre: hospital.nombre }).from(hospital),
+    db
+      .select({ id: farmaco.id, nombre: farmaco.nombreComercial })
+      .from(farmaco),
+    db
+      .select({
+        idPersona: paciente.idPersona,
+        numeroDocumento: persona.numeroDocumento,
+      })
+      .from(paciente)
+      .innerJoin(persona, eq(persona.id, paciente.idPersona)),
+    db
+      .select({ idPersona: medico.idPersona, email: persona.email })
+      .from(medico)
+      .innerJoin(persona, eq(persona.id, medico.idPersona)),
+  ]);
+
+  const idHospital = new Map(hospitalesDb.map((h) => [h.nombre, h.id]));
+  const idFarmaco = new Map(farmacosDb.map((f) => [f.nombre, f.id]));
+  const idPaciente = new Map(
+    pacientesDb.map((p) => [p.numeroDocumento, p.idPersona]),
+  );
+  const idMedico = new Map(
+    medicosDb
+      .filter(
+        (m): m is { idPersona: string; email: string } => m.email !== null,
+      )
+      .map((m) => [m.email.toLowerCase(), m.idPersona]),
+  );
+
+  let recetas = 0;
+  let retiros = 0;
+  let omitidos = 0;
+
+  for (const item of RECETAS_SEED) {
+    const hospitalId = idHospital.get(item.hospital);
+    const farmacoId = idFarmaco.get(item.farmaco);
+    const pacienteId = idPaciente.get(item.pacienteDocumento);
+    const medicoId = idMedico.get(item.medicoEmail.toLowerCase());
+
+    if (!hospitalId || !farmacoId || !pacienteId || !medicoId) {
+      omitidos++;
+      console.warn(
+        `  · receta ${item.id} omitida: falta hospital, farmaco, paciente o medico`,
+      );
+      continue;
+    }
+
+    try {
+      const conteo = await db.transaction(async (tx) => {
+        const [fila] = await tx
+          .insert(receta)
+          .values({
+            id: item.id,
+            idHospital: hospitalId,
+            idPaciente: pacienteId,
+            idPersona: medicoId,
+            idFarmaco: farmacoId,
+            unidades: item.unidades,
+            dosis: item.dosis,
+            descripcion: item.descripcion,
+            fechaVencimiento: item.fechaVencimiento,
+          })
+          .onConflictDoNothing({ target: receta.id })
+          .returning({ id: receta.id });
+
+        if (!fila) {
+          return { receta: 0, retiros: 0 };
+        }
+
+        const [estado] = await tx
+          .insert(estadoReceta)
+          .values({
+            idReceta: item.id,
+            idUsuario: null,
+            estado: item.estado,
+          })
+          .returning({ numero: estadoReceta.numero });
+
+        let creados = 0;
+        for (const retiroItem of item.retiros) {
+          // Mismo guard que el repositorio: el descuento y la verificacion de
+          // stock van en la misma sentencia.
+          const [descontado] = await tx
+            .update(lote)
+            .set({
+              cantidadDisponible: sql`${lote.cantidadDisponible} - ${retiroItem.cantidad}`,
+            })
+            .where(
+              and(
+                eq(lote.id, retiroItem.idLote),
+                isNull(lote.fechaBaja),
+                sql`${lote.cantidadDisponible} >= ${retiroItem.cantidad}`,
+              ),
+            )
+            .returning({ cantidadDisponible: lote.cantidadDisponible });
+
+          if (!descontado) {
+            throw new Error(
+              `el lote ${retiroItem.idLote} no tiene stock para el retiro de la receta ${item.id}`,
+            );
+          }
+
+          await tx.insert(retiro).values({
+            id: retiroItem.id,
+            idLote: retiroItem.idLote,
+            idReceta: item.id,
+            numeroEstadoReceta: estado.numero,
+            cantidad: retiroItem.cantidad,
+            fechaRetiro: retiroItem.fechaRetiro,
+            observacion: retiroItem.observacion,
+          });
+
+          creados++;
+        }
+
+        return { receta: 1, retiros: creados };
+      });
+
+      recetas += conteo.receta;
+      retiros += conteo.retiros;
+    } catch (error: unknown) {
+      omitidos++;
+      console.warn(
+        `  · receta ${item.id} NO se pudo sembrar: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  return { recetas, retiros, omitidos };
+}
+
+/**
+ * Convierte una fecha ISO (`YYYY-MM-DD`) al `Date` que espera un `timestamptz`,
+ * o `null`.
+ */
+function aFecha(iso: string | null): Date | null {
+  return iso === null ? null : new Date(`${iso}T00:00:00Z`);
 }
 
 async function main(): Promise<void> {
@@ -1040,6 +1375,25 @@ async function main(): Promise<void> {
   console.log(
     `paciente: ${pacientes.insertados} insertados/reactivados, ${pacientes.enBase} en base.`,
   );
+  if (pacientes.cuentas > 0) {
+    console.log(
+      `  · ${pacientes.cuentas} cuentas de portal (rol ${ROLES.PACIENTE}) con password ${PASSWORD_SEED}`,
+    );
+  }
+
+  // Lotes antes que recetas: la receta con retiro parcial descuenta el lote.
+  const lotes = await seedLotes();
+  console.log(`lote: ${lotes} insertados, ${await contar(lote)} en base.`);
+
+  const recetas = await seedRecetas();
+  console.log(
+    `receta: ${recetas.recetas} insertadas, ${recetas.retiros} retiros, ${await contar(receta)} en base.`,
+  );
+  if (recetas.omitidos > 0) {
+    console.warn(
+      `  · ${recetas.omitidos} de ${RECETAS_SEED.length} recetas no se pudieron sembrar`,
+    );
+  }
 }
 
 main()

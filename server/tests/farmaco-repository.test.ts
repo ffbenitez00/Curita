@@ -22,6 +22,7 @@ type Statement = {
   tabla: string;
   joins: string[];
   limit?: number;
+  offset?: number;
   valores?: unknown;
 };
 
@@ -78,6 +79,9 @@ function crearExecutor(responder: (sql: Statement) => unknown) {
         }
         if (etapa === 'limit') {
           siguiente.limit = args[0] as number;
+        }
+        if (etapa === 'offset') {
+          siguiente.offset = args[0] as number;
         }
         return crearBuilder(siguiente);
       };
@@ -242,23 +246,24 @@ describe('createFarmacoRepository.buscarPorTexto', () => {
       sql.limit === undefined ? [{ total: 1 }] : filas,
     );
 
-    const resultado = await repository.buscarPorTexto('para', 20);
+    const resultado = await repository.buscarPorTexto('para', 20, 0);
 
     expect(resultado.filas).toEqual(filas);
     expect(resultado.total).toBe(1);
   });
 
-  it('aplica el limite a las filas pero no al conteo', async () => {
+  it('aplica el limite y el offset a las filas pero no al conteo', async () => {
     // El conteo no lleva `limit`; por ahi se distinguen las dos consultas.
     const { repository, statements } = repoCon((sql) =>
       sql.limit === undefined ? [{ total: 0 }] : [],
     );
 
-    await repository.buscarPorTexto('x', 7);
+    await repository.buscarPorTexto('x', 7, 14);
 
     const conLimite = statements.filter((sql) => sql.limit !== undefined);
     expect(conLimite).toHaveLength(1);
     expect(conLimite[0].limit).toBe(7);
+    expect(conLimite[0].offset).toBe(14);
   });
 
   // A partir de aca el executor fake no alcanza: el `where` no es
@@ -276,7 +281,7 @@ describe('createFarmacoRepository.buscarPorTexto', () => {
         (fn) => fn(db as unknown as Executor),
       );
 
-      await repository.buscarPorTexto(termino, 20);
+      await repository.buscarPorTexto(termino, 20, 0);
       return sqls;
     }
 
@@ -309,6 +314,15 @@ describe('createFarmacoRepository.buscarPorTexto', () => {
       const sqls = await buscarCon('a_b%c');
 
       expect(sqls[0].params).toContain('%a\\_b\\%c%');
+    });
+
+    it('sin termino no filtra por texto y lista todo lo activo', async () => {
+      const sqls = await buscarCon('');
+
+      for (const { sql } of sqls) {
+        expect(sql).toContain('"farmaco"."fecha_baja" is null');
+        expect(sql).not.toContain('ilike');
+      }
     });
   });
 });

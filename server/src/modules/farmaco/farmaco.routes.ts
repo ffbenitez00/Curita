@@ -8,17 +8,26 @@ import {
 } from '../../middleware/validate.js';
 import { createFarmacoController } from './farmaco.controller.js';
 import {
+  actualizarExcipienteBodySchema,
+  actualizarFarmacoBodySchema,
+  actualizarPrincipioActivoBodySchema,
   buscarFarmacoQuerySchema,
+  crearExcipienteBodySchema,
   crearFarmacoBodySchema,
+  crearPrincipioActivoBodySchema,
+  excipienteIdParamsSchema,
   farmacoIdParamsSchema,
+  principioActivoIdParamsSchema,
 } from './farmaco.schemas.js';
 import type { FarmacoService } from './farmaco.service.js';
 
 export function createFarmacoRouter(
   service: FarmacoService,
   authenticate: RequestHandler,
-  /** Dar de alta farmacos es administracion del catalogo. */
+  /** Alta de farmacos y de su catalogo: administracion de farmacia. */
   requireAdmin: RequestHandler,
+  /** Edicion y baja del catalogo: solo SUPER_ADMIN global. */
+  requireAdminGlobal: RequestHandler,
   requirePermiso: RequirePermiso,
 ): Router {
   const controller = createFarmacoController(service);
@@ -59,8 +68,8 @@ export function createFarmacoRouter(
   // (montado antes). Montarlo tambien lo dejaria muerto, porque Express
   // resuelve contra el primer handler que coincide.
   //
-  // `validateBody` va antes que `requireAdmin`: un body invalido devuelve 400 y
-  // no 403, que es lo que pide el plan.
+  // `validateBody` va antes que el gate: un body invalido devuelve 400 y no
+  // 403, que es lo que pide el plan.
   router.post(
     '/farmacos',
     authenticate,
@@ -68,6 +77,78 @@ export function createFarmacoRouter(
     requireAdmin,
     requirePermiso(['farmacos.gestionar']),
     controller.crear,
+  );
+
+  // Editar y dar de baja: administracion global del catalogo.
+  router.patch(
+    '/farmacos/:id',
+    authenticate,
+    validateParams(farmacoIdParamsSchema),
+    validateBody(actualizarFarmacoBodySchema),
+    requireAdminGlobal,
+    requirePermiso(['farmacos.gestionar']),
+    controller.actualizar,
+  );
+  router.delete(
+    '/farmacos/:id',
+    authenticate,
+    validateParams(farmacoIdParamsSchema),
+    requireAdminGlobal,
+    requirePermiso(['farmacos.gestionar']),
+    controller.darDeBaja,
+  );
+
+  // Alta inline de principios activos y excipientes desde el modal de farmaco.
+  router.post(
+    '/principios-activos',
+    authenticate,
+    validateBody(crearPrincipioActivoBodySchema),
+    requireAdmin,
+    requirePermiso(['farmacos.gestionar']),
+    controller.crearPrincipioActivo,
+  );
+  router.patch(
+    '/principios-activos/:id',
+    authenticate,
+    validateParams(principioActivoIdParamsSchema),
+    validateBody(actualizarPrincipioActivoBodySchema),
+    requireAdminGlobal,
+    requirePermiso(['farmacos.gestionar']),
+    controller.actualizarPrincipioActivo,
+  );
+  router.delete(
+    '/principios-activos/:id',
+    authenticate,
+    validateParams(principioActivoIdParamsSchema),
+    requireAdminGlobal,
+    requirePermiso(['farmacos.gestionar']),
+    controller.darDeBajaPrincipioActivo,
+  );
+
+  router.post(
+    '/excipientes',
+    authenticate,
+    validateBody(crearExcipienteBodySchema),
+    requireAdmin,
+    requirePermiso(['farmacos.gestionar']),
+    controller.crearExcipiente,
+  );
+  router.patch(
+    '/excipientes/:id',
+    authenticate,
+    validateParams(excipienteIdParamsSchema),
+    validateBody(actualizarExcipienteBodySchema),
+    requireAdminGlobal,
+    requirePermiso(['farmacos.gestionar']),
+    controller.actualizarExcipiente,
+  );
+  router.delete(
+    '/excipientes/:id',
+    authenticate,
+    validateParams(excipienteIdParamsSchema),
+    requireAdminGlobal,
+    requirePermiso(['farmacos.gestionar']),
+    controller.darDeBajaExcipiente,
   );
 
   return router;

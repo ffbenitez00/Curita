@@ -31,6 +31,14 @@ function buildService(overrides: Partial<FarmacoService> = {}): FarmacoService {
     listarPrincipiosActivos: vi.fn().mockResolvedValue([]),
     listarExcipientes: vi.fn().mockResolvedValue([]),
     crear: vi.fn().mockResolvedValue({ id: FARMACO }),
+    actualizar: vi.fn().mockResolvedValue({ id: FARMACO }),
+    darDeBaja: vi.fn().mockResolvedValue(undefined),
+    crearPrincipioActivo: vi.fn().mockResolvedValue({ id: 'pa1' }),
+    actualizarPrincipioActivo: vi.fn().mockResolvedValue(undefined),
+    darDeBajaPrincipioActivo: vi.fn().mockResolvedValue(undefined),
+    crearExcipiente: vi.fn().mockResolvedValue({ id: 'ex1' }),
+    actualizarExcipiente: vi.fn().mockResolvedValue(undefined),
+    darDeBajaExcipiente: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   };
 }
@@ -87,10 +95,12 @@ function app(
   authenticate: express.RequestHandler = pass,
   condicion = buildCondicionService(),
   requirePermiso: RequirePermiso = () => pass,
+  requireAdminGlobal: express.RequestHandler = pass,
 ) {
   return createApp({
     farmacoService: service,
     farmacoRequireAdmin: requireAdmin,
+    farmacoRequireAdminGlobal: requireAdminGlobal,
     authenticate,
     requirePermiso,
     condicionService: condicion,
@@ -106,25 +116,60 @@ describe('GET /farmacos', () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ filas: [], total: 0 });
-    expect(service.buscar).toHaveBeenCalledWith({ search: 'para', limite: 20 });
+    expect(service.buscar).toHaveBeenCalledWith({
+      search: 'para',
+      pagina: 1,
+      porPagina: 20,
+    });
   });
 
-  it('responde 400 sin search', async () => {
+  it('sin search lista todo el catalogo activo', async () => {
     const service = buildService();
     const res = await request(app(service)).get('/farmacos');
 
-    expect(res.status).toBe(400);
-    expect(service.buscar).not.toHaveBeenCalled();
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ filas: [], total: 0 });
+    expect(service.buscar).toHaveBeenCalledWith({
+      search: '',
+      pagina: 1,
+      porPagina: 20,
+    });
   });
 
-  it('responde 400 con search vacio', async () => {
-    const res = await request(app()).get('/farmacos?search=');
+  it('con search vacio lista todo el catalogo activo', async () => {
+    const service = buildService();
+    const res = await request(app(service)).get('/farmacos?search=');
+
+    expect(res.status).toBe(200);
+    expect(service.buscar).toHaveBeenCalledWith({
+      search: '',
+      pagina: 1,
+      porPagina: 20,
+    });
+  });
+
+  it('pasa la pagina y el tamaño de pagina al service', async () => {
+    const service = buildService();
+    const res = await request(app(service)).get(
+      '/farmacos?search=&pagina=2&porPagina=10',
+    );
+
+    expect(res.status).toBe(200);
+    expect(service.buscar).toHaveBeenCalledWith({
+      search: '',
+      pagina: 2,
+      porPagina: 10,
+    });
+  });
+
+  it('responde 400 con porPagina fuera de rango', async () => {
+    const res = await request(app()).get('/farmacos?search=a&porPagina=999');
 
     expect(res.status).toBe(400);
   });
 
-  it('responde 400 con limite fuera de rango', async () => {
-    const res = await request(app()).get('/farmacos?search=a&limite=999');
+  it('responde 400 con pagina invalida', async () => {
+    const res = await request(app()).get('/farmacos?search=a&pagina=0');
 
     expect(res.status).toBe(400);
   });
@@ -313,5 +358,163 @@ describe('GET /principios-activos y GET /excipientes', () => {
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('PERMISO_INSUFICIENTE');
     expect(service.listarExcipientes).not.toHaveBeenCalled();
+  });
+});
+
+describe('PATCH /farmacos/:id', () => {
+  it('responde 200 con el id actualizado', async () => {
+    const service = buildService();
+    const res = await request(app(service))
+      .patch(`/farmacos/${FARMACO}`)
+      .send(CUERPO);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ id: FARMACO });
+    expect(service.actualizar).toHaveBeenCalledWith(
+      FARMACO,
+      expect.objectContaining({ nombreComercial: 'Paracetamol 500 mg' }),
+    );
+  });
+
+  it('responde 400 con id que no es uuid', async () => {
+    const service = buildService();
+    const res = await request(app(service))
+      .patch('/farmacos/no-es-uuid')
+      .send(CUERPO);
+
+    expect(res.status).toBe(400);
+    expect(service.actualizar).not.toHaveBeenCalled();
+  });
+
+  it('responde 400 con body invalido antes que el rol global', async () => {
+    const res = await request(
+      app(buildService(), pass, pass, undefined, undefined, forbidden),
+    )
+      .patch(`/farmacos/${FARMACO}`)
+      .send({});
+
+    expect(res.status).toBe(400);
+  });
+
+  it('responde 403 sin ser SUPER_ADMIN global', async () => {
+    const service = buildService();
+    const res = await request(
+      app(service, pass, pass, undefined, undefined, forbidden),
+    )
+      .patch(`/farmacos/${FARMACO}`)
+      .send(CUERPO);
+
+    expect(res.status).toBe(403);
+    expect(service.actualizar).not.toHaveBeenCalled();
+  });
+
+  it('responde 404 si el farmaco no existe', async () => {
+    const service = buildService({
+      actualizar: vi
+        .fn()
+        .mockRejectedValue(
+          new AppError(404, 'FARMACO_NO_ENCONTRADO', 'El fármaco no existe.'),
+        ),
+    });
+    const res = await request(app(service))
+      .patch(`/farmacos/${FARMACO}`)
+      .send(CUERPO);
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('FARMACO_NO_ENCONTRADO');
+  });
+});
+
+describe('DELETE /farmacos/:id', () => {
+  it('responde 204 y da de baja', async () => {
+    const service = buildService();
+    const res = await request(app(service)).delete(`/farmacos/${FARMACO}`);
+
+    expect(res.status).toBe(204);
+    expect(service.darDeBaja).toHaveBeenCalledWith(FARMACO);
+  });
+
+  it('responde 403 sin ser SUPER_ADMIN global', async () => {
+    const service = buildService();
+    const res = await request(
+      app(service, pass, pass, undefined, undefined, forbidden),
+    ).delete(`/farmacos/${FARMACO}`);
+
+    expect(res.status).toBe(403);
+    expect(service.darDeBaja).not.toHaveBeenCalled();
+  });
+});
+
+describe('catalogo de principios activos y excipientes (alta/edicion/baja)', () => {
+  it('POST /principios-activos responde 201 con el id', async () => {
+    const service = buildService({
+      crearPrincipioActivo: vi.fn().mockResolvedValue({ id: 'pa1' }),
+    });
+    const res = await request(app(service))
+      .post('/principios-activos')
+      .send({ nombre: 'Paracetamol' });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ id: 'pa1' });
+    expect(service.crearPrincipioActivo).toHaveBeenCalledWith({
+      nombre: 'Paracetamol',
+    });
+  });
+
+  it('POST /principios-activos responde 403 sin rol de administracion', async () => {
+    const service = buildService();
+    const res = await request(app(service, forbidden))
+      .post('/principios-activos')
+      .send({ nombre: 'Paracetamol' });
+
+    expect(res.status).toBe(403);
+    expect(service.crearPrincipioActivo).not.toHaveBeenCalled();
+  });
+
+  it('PATCH /principios-activos/:id responde 204', async () => {
+    const service = buildService();
+    const res = await request(app(service))
+      .patch('/principios-activos/44444444-4444-4444-8444-444444444444')
+      .send({ nombre: 'Paracetamol nuevo' });
+
+    expect(res.status).toBe(204);
+    expect(service.actualizarPrincipioActivo).toHaveBeenCalledWith(
+      '44444444-4444-4444-8444-444444444444',
+      { nombre: 'Paracetamol nuevo' },
+    );
+  });
+
+  it('PATCH /principios-activos/:id responde 403 sin ser SUPER_ADMIN global', async () => {
+    const service = buildService();
+    const res = await request(
+      app(service, pass, pass, undefined, undefined, forbidden),
+    )
+      .patch('/principios-activos/44444444-4444-4444-8444-444444444444')
+      .send({ nombre: 'Paracetamol nuevo' });
+
+    expect(res.status).toBe(403);
+    expect(service.actualizarPrincipioActivo).not.toHaveBeenCalled();
+  });
+
+  it('DELETE /principios-activos/:id responde 204', async () => {
+    const service = buildService();
+    const res = await request(app(service)).delete(
+      '/principios-activos/44444444-4444-4444-8444-444444444444',
+    );
+
+    expect(res.status).toBe(204);
+    expect(service.darDeBajaPrincipioActivo).toHaveBeenCalledWith(
+      '44444444-4444-4444-8444-444444444444',
+    );
+  });
+
+  it('DELETE /excipientes/:id responde 403 sin ser SUPER_ADMIN global', async () => {
+    const service = buildService();
+    const res = await request(
+      app(service, pass, pass, undefined, undefined, forbidden),
+    ).delete('/excipientes/55555555-5555-4555-8555-555555555555');
+
+    expect(res.status).toBe(403);
+    expect(service.darDeBajaExcipiente).not.toHaveBeenCalled();
   });
 });

@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { HOSPITALES_SEED } from '../src/db/seed-data.js';
 import { cuitValido } from '../src/lib/cuit.js';
-import { PACIENTES_SEED } from '../src/db/seeds/pacientes.js';
+import {
+  PACIENTES_SEED,
+  type PacienteConUsuarioSeed,
+} from '../src/db/seeds/pacientes.js';
 import {
   PASSWORD_SEED,
   SUBTIPOS_PROFESIONALES_SEED,
@@ -79,10 +82,18 @@ const SUBTIPO_POR_ROL: Record<string, string | undefined> = {
 };
 
 describe('USUARIOS_SEED', () => {
-  it('tiene exactamente un usuario por rol', () => {
-    const roles = USUARIOS_SEED.map((u) => u.rol);
+  it('cubre todos los roles y da un farmacéutico por hospital', () => {
+    const roles = new Set(USUARIOS_SEED.map((u) => u.rol));
 
     expect([...roles].sort()).toEqual([...Object.values(ROLES)].sort());
+
+    // El stock es de cada hospital, así que cada farmacia necesita quien lo
+    // dispense: un FARMACEUTA por cada hospital sembrado.
+    const farmaceutas = USUARIOS_SEED.filter((u) => u.rol === ROLES.FARMACEUTA);
+    expect(farmaceutas).toHaveLength(HOSPITALES_SEED.length);
+    expect(new Set(farmaceutas.map((u) => u.hospital)).size).toBe(
+      HOSPITALES_SEED.length,
+    );
   });
 
   it('usa emails únicos, en minúsculas y válidos como clave natural', () => {
@@ -139,7 +150,12 @@ describe('USUARIOS_SEED', () => {
     }
 
     expect(new Set(matriculas).size).toBe(matriculas.length);
-    expect(matriculas).toHaveLength(3);
+    // Una matrícula por cada usuario con subtipo profesional.
+    expect(matriculas).toHaveLength(
+      USUARIOS_SEED.filter(
+        (usuario) => usuario.subtipoProfesional !== undefined,
+      ).length,
+    );
   });
 
   it('ubica a los roles de hospital en un hospital sembrado y deja globales al resto', () => {
@@ -225,6 +241,36 @@ describe('PACIENTES_SEED', () => {
         // `paciente.obra_social` es varchar(100).
         expect(paciente.obraSocial.length).toBeLessThanOrEqual(100);
       }
+    }
+  });
+
+  it('exige email a los pacientes con cuenta de portal', () => {
+    for (const paciente of PACIENTES_SEED) {
+      if (paciente.conUsuario) {
+        expect(paciente.email).toBeTruthy();
+      }
+    }
+  });
+
+  it('da cuenta a algunos pacientes, no a todos, con emails únicos y sin choques', () => {
+    const conCuenta = PACIENTES_SEED.filter(
+      (p): p is PacienteConUsuarioSeed => p.conUsuario === true,
+    );
+    const emailsUsuarios = new Set(
+      USUARIOS_SEED.map((u) => u.email.toLowerCase()),
+    );
+
+    expect(conCuenta.length).toBeGreaterThan(0);
+    expect(conCuenta.length).toBeLessThan(PACIENTES_SEED.length);
+
+    const emails = conCuenta.map((p) => p.email.toLowerCase());
+    expect(new Set(emails).size).toBe(emails.length);
+    for (const email of emails) {
+      expect(email).toBe(email.toLowerCase());
+      expect(email).toMatch(/^[^@\s]+@[^@\s]+\.[^@\s]+$/);
+      expect(email.length).toBeLessThanOrEqual(255);
+      // `persona_email_lower_idx` es único para toda la tabla.
+      expect(emailsUsuarios.has(email)).toBe(false);
     }
   });
 });

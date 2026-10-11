@@ -13,6 +13,7 @@ import { createLoteController } from './lote.controller.js';
 import {
   crearLoteBodySchema,
   crearRecetaBodySchema,
+  dispensarRecetaBodySchema,
   estadoLoteQuerySchema,
   listarLotesQuerySchema,
   listarRecetasQuerySchema,
@@ -20,7 +21,7 @@ import {
   recetaIdParamsSchema,
   registrarEstadoLoteBodySchema,
   registrarEstadoRecetaBodySchema,
-  registrarRetiroBodySchema,
+  stockLotesQuerySchema,
 } from './lote.schemas.js';
 import type { LoteService } from './lote.service.js';
 
@@ -28,12 +29,10 @@ import type { LoteService } from './lote.service.js';
  * Permiso que exige cada estado destino del lote:
  *
  * - `disponible`: ingreso/reposicion al deposito (`lotes.recibir`).
- * - `consumido`: salida por dispensacion (`lotes.despachar`).
  * - `vencido`, `defectuoso`, `descartado`: baja (`lotes.dar_de_baja`).
  */
 const PERMISO_POR_ESTADO_LOTE: Record<string, string> = {
   disponible: 'lotes.recibir',
-  consumido: 'lotes.despachar',
   vencido: 'lotes.dar_de_baja',
   defectuoso: 'lotes.dar_de_baja',
   descartado: 'lotes.dar_de_baja',
@@ -48,8 +47,8 @@ export function createLoteRouter(
   requireAdmin: RequestHandler,
   /** Exige el rol de medico: solo un medico prescribe. */
   requireMedico: RequestHandler,
-  /** Exige un rol que puede despachar o cambiar estados de stock. */
-  requireDespacho: RequestHandler,
+  /** Exige un rol que puede realizar operaciones de farmacia (retiros, cambios de estado, dispensación). */
+  requireOperacionFarmacia: RequestHandler,
   requirePermiso: RequirePermiso,
   /**
    * Alcance de una receta puntual (`GET /recetas/:id`): sin `hospitalId` en
@@ -77,6 +76,17 @@ export function createLoteRouter(
     requireHospital,
     requirePermiso(['lotes.ver']),
     controller.listar,
+  );
+  // Stock dispensable de un fármaco: el front lo usa al dispensar contra una
+  // receta para elegir el lote. Va antes de las rutas `/lotes/:id/...` para que
+  // `stock` no compita con un `:id`.
+  router.get(
+    '/lotes/stock',
+    authenticate,
+    validateQuery(stockLotesQuerySchema),
+    requireHospital,
+    requirePermiso(['lotes.ver']),
+    controller.listarStock,
   );
   // La ruta exige el ambito propio (`recetas.ver`); quien solo tiene
   // `recetas.ver_todos` tambien lo trae: los roles de ambito amplio reciben
@@ -117,20 +127,11 @@ export function createLoteRouter(
     validateParams(loteIdParamsSchema),
     validateBody(registrarEstadoLoteBodySchema),
     requireHospital,
-    requireDespacho,
+    requireOperacionFarmacia,
     requirePermisoEstadoLote,
     controller.registrarEstadoLote,
   );
-  router.post(
-    '/lotes/:id/retiros',
-    authenticate,
-    validateParams(loteIdParamsSchema),
-    validateBody(registrarRetiroBodySchema),
-    requireHospital,
-    requireDespacho,
-    requirePermiso(['lotes.despachar']),
-    controller.registrarRetiro,
-  );
+  // Eliminado: la única salida de stock es la dispensación por receta.
 
   // `receta.id_persona` referencia `medico.id_persona`, asi que la prescripcion
   // solo puede salir de un medico. El alcance de hospital ya lo verifico
@@ -152,9 +153,21 @@ export function createLoteRouter(
     validateParams(recetaIdParamsSchema),
     validateBody(registrarEstadoRecetaBodySchema),
     requireHospital,
-    requireDespacho,
+    requireOperacionFarmacia,
     requirePermiso(['recetas.dispensar']),
     controller.registrarEstadoReceta,
+  );
+  // Dispensación por receta: exige el permiso de receta. La operación de
+  // farmacia (`requireOperacionFarmacia`) la realiza el farmacéutico.
+  router.post(
+    '/recetas/:id/dispensaciones',
+    authenticate,
+    validateParams(recetaIdParamsSchema),
+    validateBody(dispensarRecetaBodySchema),
+    requireHospital,
+    requireOperacionFarmacia,
+    requirePermiso(['recetas.dispensar']),
+    controller.dispensarReceta,
   );
 
   // Detalle para imprimir de una receta puntual. `requireHospital` no sirve

@@ -26,6 +26,7 @@ import { createCondicionRouter } from './modules/condicion/condicion.routes.js';
 import type { CondicionService } from './modules/condicion/condicion.service.js';
 import {
   farmacoRequireAdmin as defaultFarmacoRequireAdmin,
+  farmacoRequireAdminGlobal as defaultFarmacoRequireAdminGlobal,
   farmacoService as defaultFarmacoService,
 } from './modules/farmaco/farmaco.dependencies.js';
 import { createFarmacoRouter } from './modules/farmaco/farmaco.routes.js';
@@ -54,9 +55,9 @@ import { createUsuarioRouter } from './modules/usuario/usuario.routes.js';
 import type { UsuarioService } from './modules/usuario/usuario.service.js';
 import {
   loteRequireAdmin as defaultLoteRequireAdmin,
-  loteRequireDespacho as defaultLoteRequireDespacho,
   loteRequireHospital as defaultLoteRequireHospital,
   loteRequireMedico as defaultLoteRequireMedico,
+  loteRequireOperacionFarmacia as defaultLoteRequireOperacionFarmacia,
   loteRequireReceta as defaultLoteRequireReceta,
   loteService as defaultLoteService,
 } from './modules/lote/lote.dependencies.js';
@@ -112,10 +113,11 @@ export type AppDependencies = {
   turnoRequireVisita?: RequestHandler;
   farmacoService?: FarmacoService;
   farmacoRequireAdmin?: RequestHandler;
+  farmacoRequireAdminGlobal?: RequestHandler;
   loteService?: LoteService;
   loteRequireHospital?: RequestHandler;
   loteRequireAdmin?: RequestHandler;
-  loteRequireDespacho?: RequestHandler;
+  loteRequireOperacionFarmacia?: RequestHandler;
   loteRequireMedico?: RequestHandler;
   loteRequireReceta?: RequestHandler;
 };
@@ -147,10 +149,11 @@ export function createApp({
   turnoRequireVisita = defaultTurnoRequireVisita,
   farmacoService = defaultFarmacoService,
   farmacoRequireAdmin = defaultFarmacoRequireAdmin,
+  farmacoRequireAdminGlobal = defaultFarmacoRequireAdminGlobal,
   loteService = defaultLoteService,
   loteRequireHospital = defaultLoteRequireHospital,
   loteRequireAdmin = defaultLoteRequireAdmin,
-  loteRequireDespacho = defaultLoteRequireDespacho,
+  loteRequireOperacionFarmacia = defaultLoteRequireOperacionFarmacia,
   loteRequireMedico = defaultLoteRequireMedico,
   loteRequireReceta = defaultLoteRequireReceta,
 }: AppDependencies = {}): express.Express {
@@ -264,6 +267,7 @@ export function createApp({
       farmacoService,
       authenticate,
       farmacoRequireAdmin,
+      farmacoRequireAdminGlobal,
       requirePermiso,
     ),
   );
@@ -275,7 +279,7 @@ export function createApp({
       loteRequireHospital,
       loteRequireAdmin,
       loteRequireMedico,
-      loteRequireDespacho,
+      loteRequireOperacionFarmacia,
       requirePermiso,
       loteRequireReceta,
     ),

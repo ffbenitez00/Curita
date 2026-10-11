@@ -215,10 +215,7 @@ export const PERMISOS_SEED = [
     nombre: 'lotes.recibir',
     descripcion: 'Registrar el ingreso de lotes al deposito.',
   },
-  {
-    nombre: 'lotes.despachar',
-    descripcion: 'Registrar el despacho de lotes.',
-  },
+
   {
     nombre: 'lotes.dar_de_baja',
     descripcion: 'Dar de baja lotes por vencimiento o rechazo.',
@@ -260,7 +257,6 @@ export const ASIGNACIONES_ROL_SEED = {
     'farmacos.gestionar',
     'lotes.ver',
     'lotes.recibir',
-    'lotes.despachar',
     'lotes.dar_de_baja',
     'auditoria.ver',
   ],

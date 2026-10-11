@@ -56,11 +56,15 @@ function una(consultas: Consulta[], patron: RegExp): Consulta {
 /** `select "id", "id_hospital", ... from "lote"` en el orden de `columnasLote`. */
 const filaLote = [LOTE, HOSPITAL, FARMACO, null, null, 100, 90] as unknown[];
 
+/** `select "id", "fecha_vencimiento", "cantidad_disponible" from "lote"` (stock). */
+const filaStock = [LOTE, null, 40] as unknown[];
+
 /** `select "numero", "estado", "id_usuario", "fecha_alta"`. */
 const filaEstadoLote = [2, 'vencido', USUARIO, FECHA] as unknown[];
 
 /** `select "id", "id_hospital", "id_paciente", ... from "receta"`. Las ultimas
- * tres columnas (paciente y farmaco) llegan por joins en `listarRecetas`. */
+ * cuatro columnas (paciente y farmaco) llegan por joins en `listarRecetas`, y
+ * `unidadesPendientes` por la expresion contra los retiros. */
 const filaReceta = [
   RECETA,
   HOSPITAL,
@@ -77,6 +81,8 @@ const filaReceta = [
   'María',
   'González',
   'Amoxicilina',
+  // `unidadesPendientes`: 30 - 5 retirados.
+  25,
 ] as unknown[];
 
 const CREAR_LOTE = {
@@ -98,19 +104,10 @@ const CREAR_RECETA = {
   fechaVencimiento: '2026-12-31',
 };
 
-const RETIRO = {
-  idLote: LOTE,
-  idReceta: null,
-  idUsuario: USUARIO,
-  cantidad: 10,
-  fechaRetiro: '2026-03-15',
-  observacion: null,
-};
-
 describe('createLoteRepository.crear', () => {
   it('deja el lote disponible en su totalidad', async () => {
     // `cantidad_disponible` es NOT NULL y arranca en 0: si `crear` no la
-    // setea, el lote nace con stock cero y no se puede despachar.
+    // setea, el lote nace con stock cero y no se puede dispensar.
     const { consultas, repository } = capturando((c) =>
       c.sql.includes('returning') ? [[LOTE]] : [],
     );
@@ -167,75 +164,6 @@ describe('createLoteRepository.descontar', () => {
     await expect(
       repository.descontar({ idLote: LOTE, cantidad: 7 }),
     ).resolves.toEqual({ descontado: true, cantidadDisponible: 3 });
-  });
-});
-
-describe('createLoteRepository.registrarRetiro', () => {
-  it('descuenta y asienta el retiro en una sola transaccion', async () => {
-    const { consultas, repository } = capturando((c) => {
-      if (c.sql.includes('returning "cantidad_disponible"')) return [[90]];
-      if (c.sql.includes('returning "id"')) return [[RETIRO_ID]];
-      return [];
-    });
-
-    await expect(repository.registrarRetiro(RETIRO)).resolves.toEqual({
-      id: RETIRO_ID,
-      descontado: true,
-      cantidadDisponible: 90,
-    });
-
-    expect(consultas).toHaveLength(2);
-    expect(consultas[0].sql).toContain('update "lote"');
-    expect(consultas[1].sql).toContain('insert into "retiro"');
-  });
-
-  it('no asienta nada cuando el guard del UPDATE pierde la carrera', async () => {
-    // El estado de la receta y el retiro tienen que escribirse solo si el
-    // descuento fue efectivo: si no, quedaria un retiro sin stock descontado.
-    const { consultas, repository } = capturando();
-
-    await expect(
-      repository.registrarRetiro({ ...RETIRO, idReceta: RECETA }),
-    ).resolves.toEqual({
-      id: null,
-      descontado: false,
-      cantidadDisponible: null,
-    });
-
-    expect(consultas).toHaveLength(1);
-    expect(consultas[0].sql).toContain('update "lote"');
-  });
-
-  it('escribe id_receta y numero_estado_receta juntos', async () => {
-    // La FK compuesta (id_receta, numero_estado_receta) y el check de paridad
-    // exigen que las dos columnas vayan juntas o esten en NULL a la vez.
-    const { consultas, repository } = capturando((c) => {
-      if (c.sql.includes('returning "numero"')) return [[12]];
-      if (c.sql.includes('returning')) return [[RETIRO_ID]];
-      return [];
-    });
-
-    await repository.registrarRetiro({ ...RETIRO, idReceta: RECETA });
-
-    const estado = una(consultas, /insert into "estado_receta"/);
-    expect(estado.params).toEqual([RECETA, USUARIO, 'consumida']);
-
-    const retiro = una(consultas, /insert into "retiro"/);
-    expect(retiro.params).toEqual([LOTE, RECETA, 12, 10, '2026-03-15', null]);
-  });
-
-  it('deja las dos columnas de la FK en null sin receta', async () => {
-    const { consultas, repository } = capturando((c) => {
-      if (c.sql.includes('returning "cantidad_disponible"')) return [[90]];
-      if (c.sql.includes('returning "id"')) return [[RETIRO_ID]];
-      return [];
-    });
-
-    await repository.registrarRetiro(RETIRO);
-
-    expect(del(consultas, /insert into "estado_receta"/)).toHaveLength(0);
-    const retiro = una(consultas, /insert into "retiro"/);
-    expect(retiro.params).toEqual([LOTE, null, null, 10, '2026-03-15', null]);
   });
 });
 
@@ -345,6 +273,48 @@ describe('createLoteRepository.listar', () => {
   });
 });
 
+describe('createLoteRepository.listarStock', () => {
+  it('acota por hospital y farmaco, y pide saldo mayor a cero', async () => {
+    const { consultas, repository } = capturando((c) => {
+      if (c.sql.includes('from "lote"')) return [filaStock];
+      if (c.sql.includes('from "estado_lote"'))
+        return [[LOTE, 1, 'disponible', null, FECHA]];
+      return [];
+    });
+
+    const resultado = await repository.listarStock({
+      idHospital: HOSPITAL,
+      idFarmaco: FARMACO,
+    });
+
+    const consulta = una(consultas, /from "lote".*order by/);
+    expect(consulta.sql).toContain('"lote"."fecha_baja" is null');
+    expect(consulta.sql).toContain('"lote"."cantidad_disponible" > $');
+    expect(consulta.params).toEqual([HOSPITAL, FARMACO, 0]);
+    expect(resultado.lotes).toEqual([
+      { id: LOTE, fechaVencimiento: null, cantidadDisponible: 40 },
+    ]);
+    expect(resultado.totalDisponible).toBe(40);
+  });
+
+  it('descarta los lotes cuyo estado vigente no es disponible', async () => {
+    const { repository } = capturando((c) => {
+      if (c.sql.includes('from "lote"')) return [filaStock];
+      if (c.sql.includes('from "estado_lote"'))
+        return [[LOTE, 2, 'vencido', USUARIO, FECHA]];
+      return [];
+    });
+
+    const resultado = await repository.listarStock({
+      idHospital: HOSPITAL,
+      idFarmaco: FARMACO,
+    });
+
+    expect(resultado.lotes).toEqual([]);
+    expect(resultado.totalDisponible).toBe(0);
+  });
+});
+
 describe('createLoteRepository.listarRecetas', () => {
   it('acota por hospital y por paciente cuando vienen', async () => {
     const { consultas, repository } = capturando((c) =>
@@ -383,7 +353,26 @@ describe('createLoteRepository.listarRecetas', () => {
     expect(resultado.filas[0]).toMatchObject({
       id: RECETA,
       estado: 'consumida',
+      unidadesPendientes: 25,
     });
+  });
+
+  it('filtra por estado vigente con un subquery escalar', async () => {
+    // El estado no vive en `receta`: hay que leer el vigente de `estado_receta`.
+    const { consultas, repository } = capturando((c) =>
+      c.sql.includes('select count(*)') ? [[0]] : [],
+    );
+
+    await repository.listarRecetas({
+      idHospital: HOSPITAL,
+      estado: 'disponible',
+      limit: 20,
+      offset: 0,
+    });
+
+    const consulta = una(consultas, /from "receta"[\s\S]*order by/);
+    expect(consulta.sql).toContain('from "estado_receta"');
+    expect(consulta.params).toContain('disponible');
   });
 });
 
@@ -486,5 +475,131 @@ describe('createLoteRepository.registrarEstadoReceta', () => {
       USUARIO,
       'vencida',
     ]);
+  });
+});
+
+describe('createLoteRepository.dispensarReceta', () => {
+  const DISPENSACION = {
+    idLote: LOTE,
+    idReceta: RECETA,
+    idUsuario: USUARIO,
+    cantidad: 10,
+    fechaRetiro: '2026-03-15',
+    observacion: null,
+  };
+
+  /**
+   * Respuestas para una receta con `unidades` (o sin tope en `null`) y
+   * `retirado` unidades ya retiradas. El orden de los `if` refleja el orden de
+   * las sentencias: lock, suma de retiros, descuento, estado y retiro.
+   */
+  function respuestas(unidades: number | null, retirado: number) {
+    return (c: Consulta) => {
+      if (c.sql.includes('for update')) return [[unidades]];
+      if (c.sql.includes('sum(')) return [[retirado]];
+      if (c.sql.includes('returning "cantidad_disponible"')) return [[90]];
+      if (c.sql.includes('returning "numero"')) return [[12]];
+      if (c.sql.includes('returning "id"')) return [[RETIRO_ID]];
+      if (c.sql.includes('order by')) return [[12]];
+      return [];
+    };
+  }
+
+  it('toma el lock de la receta antes de leer los retiros', async () => {
+    // El lock serializa dos dispensaciones concurrentes de la misma
+    // receta: sin el, los dos leen el mismo saldo y se pasa el tope
+    // de unidades.
+    const { consultas, repository } = capturando(respuestas(30, 5));
+
+    await repository.dispensarReceta(DISPENSACION);
+
+    expect(consultas[0].sql).toContain('for update');
+    expect(consultas[0].sql).toContain('"receta"');
+  });
+
+  it('descuenta el lote y liga el retiro al estado vigente', async () => {
+    const { consultas, repository } = capturando(respuestas(30, 5));
+
+    await expect(repository.dispensarReceta(DISPENSACION)).resolves.toEqual({
+      dispensado: true,
+      id: RETIRO_ID,
+      cantidadDisponible: 90,
+      unidadesPendientes: 15,
+      consumida: false,
+    });
+
+    // Retiro parcial: no se crea un estado `consumida`, se referencia el
+    // vigente.
+    expect(del(consultas, /insert into "estado_receta"/)).toHaveLength(0);
+    expect(una(consultas, /insert into "retiro"/).params).toEqual([
+      LOTE,
+      RECETA,
+      12,
+      10,
+      '2026-03-15',
+      null,
+    ]);
+  });
+
+  it('consume la receta cuando el retiro agota las unidades', async () => {
+    const { consultas, repository } = capturando(respuestas(30, 20));
+
+    await expect(repository.dispensarReceta(DISPENSACION)).resolves.toEqual({
+      dispensado: true,
+      id: RETIRO_ID,
+      cantidadDisponible: 90,
+      unidadesPendientes: 0,
+      consumida: true,
+    });
+
+    const estado = una(consultas, /insert into "estado_receta"/);
+    expect(estado.params).toEqual([RECETA, USUARIO, 'consumida']);
+    expect(una(consultas, /insert into "retiro"/).params).toEqual([
+      LOTE,
+      RECETA,
+      12,
+      10,
+      '2026-03-15',
+      null,
+    ]);
+  });
+
+  it('no descuenta si la cantidad supera las unidades pendientes', async () => {
+    const { consultas, repository } = capturando(respuestas(30, 25));
+
+    await expect(repository.dispensarReceta(DISPENSACION)).resolves.toEqual({
+      dispensado: false,
+      motivo: 'excede',
+    });
+
+    // Solo el lock y la suma: no se toco el stock ni se asento el retiro.
+    expect(consultas).toHaveLength(2);
+    expect(del(consultas, /update "lote"/)).toHaveLength(0);
+  });
+
+  it('informa stock cuando el guard del UPDATE pierde la carrera', async () => {
+    // Sin tope (`unidades null`) y sin filas descontadas: el motivo es stock.
+    const { repository } = capturando((c) => {
+      if (c.sql.includes('for update')) return [[null]];
+      if (c.sql.includes('sum(')) return [[0]];
+      return [];
+    });
+
+    await expect(repository.dispensarReceta(DISPENSACION)).resolves.toEqual({
+      dispensado: false,
+      motivo: 'stock',
+    });
+  });
+
+  it('si la receta desapareció entre medio no descuenta', async () => {
+    const { consultas, repository } = capturando(() => []);
+
+    await expect(repository.dispensarReceta(DISPENSACION)).resolves.toEqual({
+      dispensado: false,
+      motivo: 'excede',
+    });
+
+    expect(consultas).toHaveLength(1);
+    expect(del(consultas, /update "lote"/)).toHaveLength(0);
   });
 });

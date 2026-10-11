@@ -1,4 +1,14 @@
-import { and, asc, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  sql,
+} from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
@@ -58,6 +68,16 @@ export type LoteListado = {
   estado: EstadoLote | null;
 };
 
+/**
+ * Fila del stock dispensable de un fármaco: solo los datos que necesita el
+ * selector de lote al dispensar (id, vencimiento y saldo).
+ */
+export type StockLote = {
+  id: string;
+  fechaVencimiento: Date | null;
+  cantidadDisponible: number;
+};
+
 export type RecetaListado = {
   id: string;
   idHospital: string;
@@ -70,6 +90,11 @@ export type RecetaListado = {
   pacienteApellido: string;
   farmacoNombre: string;
   unidades: number | null;
+  /**
+   * Unidades que todavia se pueden retirar: `unidades` menos la suma de los
+   * retiros vigentes. Es `null` cuando la receta no fija `unidades` (sin tope).
+   */
+  unidadesPendientes: number | null;
   dosis: string | null;
   descripcion: string | null;
   fechaVencimiento: string | null;
@@ -135,6 +160,8 @@ export type ListarRecetaInput = {
   idHospital: string;
   idFarmaco?: string;
   idPaciente?: string;
+  /** Estado vigente de la receta (`disponible`, `consumida`, `vencida`). */
+  estado?: EstadoReceta;
   limit: number;
   offset: number;
 };
@@ -166,18 +193,31 @@ export type DescontarResultado =
   | { descontado: true; cantidadDisponible: number }
   | { descontado: false; cantidadDisponible: null };
 
-export type RegistrarRetiroInput = {
+export type DispensarRecetaInput = {
   idLote: string;
-  idReceta: string | null;
+  idReceta: string;
   idUsuario: string;
   cantidad: number;
   fechaRetiro: string;
   observacion: string | null;
 };
 
-export type RegistrarRetiroResultado =
-  | { id: string; descontado: true; cantidadDisponible: number }
-  | { id: null; descontado: false; cantidadDisponible: null };
+/**
+ * La dispensación valida y descuenta dentro de la misma transaccion, asi que puede
+ * fallar por stock o por pedir mas unidades de las pendientes. El service traduce
+ * cada `motivo` a un 409.
+ */
+export type DispensarRecetaResultado =
+  | { dispensado: false; motivo: 'stock' | 'excede' }
+  | {
+      dispensado: true;
+      id: string;
+      cantidadDisponible: number;
+      /** Unidades que quedan por retirar; `null` si la receta no fija tope. */
+      unidadesPendientes: number | null;
+      /** `true` si la dispensación agotó las unidades y la receta quedó consumida. */
+      consumida: boolean;
+    };
 
 /**
  * Lo inyecta `lote.dependencies.ts` para que el repositorio no abra conexiones
@@ -192,6 +232,10 @@ export interface LoteRepository {
   listar(
     input: ListarLoteInput,
   ): Promise<{ filas: LoteListado[]; total: number }>;
+  listarStock(input: {
+    idHospital: string;
+    idFarmaco: string;
+  }): Promise<{ lotes: StockLote[]; totalDisponible: number }>;
   listarRecetas(
     input: ListarRecetaInput,
   ): Promise<{ filas: RecetaListado[]; total: number }>;
@@ -217,9 +261,9 @@ export interface LoteRepository {
     idUsuario: string;
     estado: EstadoReceta;
   }): Promise<EstadoRecetaActual>;
-  registrarRetiro(
-    input: RegistrarRetiroInput,
-  ): Promise<RegistrarRetiroResultado>;
+  dispensarReceta(
+    input: DispensarRecetaInput,
+  ): Promise<DispensarRecetaResultado>;
 }
 
 function condicionesLote(filtro: ListarLoteInput): SQL {
@@ -246,6 +290,21 @@ function condicionesReceta(filtro: ListarRecetaInput): SQL {
   }
   if (filtro.idPaciente) {
     condiciones.push(eq(receta.idPaciente, filtro.idPaciente));
+  }
+  // El estado no es una columna de `receta`: vive en `estado_receta` y solo vale
+  // el vigente (el de mayor `numero` sin fecha de baja). Se filtra con un
+  // subquery escalar para que el `count` de la paginacion cuente lo mismo.
+  if (filtro.estado) {
+    condiciones.push(
+      sql`(
+        select ${estadoReceta.estado}
+        from ${estadoReceta}
+        where ${estadoReceta.idReceta} = ${receta.id}
+          and ${estadoReceta.fechaBaja} is null
+        order by ${estadoReceta.numero} desc
+        limit 1
+      ) = ${filtro.estado}`,
+    );
   }
 
   return and(...condiciones)!;
@@ -328,6 +387,38 @@ function columnasReceta() {
   };
 }
 
+/**
+ * Unidades retiradas por receta (solo retiros vigentes), agrupadas en un
+ * subquery que se une con LEFT JOIN. La receta sin retiros no aparece: el
+ * `coalesce` de `unidadesPendientesExpr` la cuenta como cero.
+ */
+function retirosPorReceta(executor: Executor) {
+  return executor
+    .select({
+      idReceta: retiro.idReceta,
+      cantidadRetirada:
+        sql<number>`coalesce(sum(${retiro.cantidad}), 0)::int`.as(
+          'cantidad_retirada',
+        ),
+    })
+    .from(retiro)
+    .where(isNull(retiro.fechaBaja))
+    .groupBy(retiro.idReceta)
+    .as('retiros_receta');
+}
+
+/**
+ * `unidades - retiradas`; `null` cuando la receta no fija `unidades` (los
+ * retiros no tienen tope). El cast a `int` evita que Postgres devuelva el
+ * `bigint` de `sum` como string.
+ */
+function unidadesPendientesExpr(retiros: ReturnType<typeof retirosPorReceta>) {
+  return sql<number | null>`case
+    when ${receta.unidades} is null then null
+    else (${receta.unidades} - coalesce(${retiros.cantidadRetirada}, 0))::int
+  end`;
+}
+
 export function createLoteRepository(
   executor: Executor,
   transaction: TransactionRunner,
@@ -353,8 +444,50 @@ export function createLoteRepository(
       };
     },
 
+    async listarStock(input) {
+      // `cantidadDisponible > 0` acota en SQL; el estado vigente se resuelve
+      // despues (misma segunda consulta que el listado) porque un lote con
+      // saldo puede estar vencido o descartado y no debe dispensarse.
+      const filas = await executor
+        .select({
+          id: lote.id,
+          fechaVencimiento: lote.fechaVencimiento,
+          cantidadDisponible: lote.cantidadDisponible,
+        })
+        .from(lote)
+        .where(
+          and(
+            eq(lote.idHospital, input.idHospital),
+            eq(lote.idFarmaco, input.idFarmaco),
+            isNull(lote.fechaBaja),
+            gt(lote.cantidadDisponible, 0),
+          ),
+        )
+        // Vencimiento mas cercano primero (los sin fecha van al final).
+        .orderBy(asc(lote.fechaVencimiento), asc(lote.id));
+
+      const disponibles = (await conEstadoLote(executor, filas)).filter(
+        (fila) => fila.estado === 'disponible',
+      );
+
+      return {
+        lotes: disponibles.map(
+          ({ id, fechaVencimiento, cantidadDisponible }) => ({
+            id,
+            fechaVencimiento,
+            cantidadDisponible,
+          }),
+        ),
+        totalDisponible: disponibles.reduce(
+          (total, fila) => total + fila.cantidadDisponible,
+          0,
+        ),
+      };
+    },
+
     async listarRecetas(filtro) {
       const condiciones = condicionesReceta(filtro);
+      const retiros = retirosPorReceta(executor);
 
       const [filas, [{ total }]] = await Promise.all([
         executor
@@ -363,8 +496,10 @@ export function createLoteRepository(
             pacienteNombre: personaPaciente.nombre,
             pacienteApellido: personaPaciente.apellido,
             farmacoNombre: farmaco.nombreComercial,
+            unidadesPendientes: unidadesPendientesExpr(retiros),
           })
           .from(receta)
+          .leftJoin(retiros, eq(retiros.idReceta, receta.id))
           .innerJoin(paciente, eq(receta.idPaciente, paciente.idPersona))
           .innerJoin(
             personaPaciente,
@@ -407,7 +542,7 @@ export function createLoteRepository(
 
     async crear(input) {
       // El lote y su estado inicial van juntos: un lote sin estado no se puede
-      // despachar ni listar, y el `check` de stock corre en el mismo INSERT.
+      // dispensar ni listar, y el `check` de stock corre en el mismo INSERT.
       return transaction(async (tx) => {
         const [creado] = await tx
           .insert(lote)
@@ -492,14 +627,17 @@ export function createLoteRepository(
       // Mismo shape que `listarRecetas` (`RecetaListado`): los nombres de
       // paciente y farmaco se resuelven con los mismos joins, asi el tipo es
       // unico aun para la transicion de estados.
+      const retiros = retirosPorReceta(executor);
       const [base] = await executor
         .select({
           ...columnasReceta(),
           pacienteNombre: personaPaciente.nombre,
           pacienteApellido: personaPaciente.apellido,
           farmacoNombre: farmaco.nombreComercial,
+          unidadesPendientes: unidadesPendientesExpr(retiros),
         })
         .from(receta)
+        .leftJoin(retiros, eq(retiros.idReceta, receta.id))
         .innerJoin(paciente, eq(receta.idPaciente, paciente.idPersona))
         .innerJoin(personaPaciente, eq(paciente.idPersona, personaPaciente.id))
         .innerJoin(farmaco, eq(receta.idFarmaco, farmaco.id))
@@ -607,22 +745,60 @@ export function createLoteRepository(
       return insertado;
     },
 
-    async registrarRetiro(input) {
-      // Descontar, marcar la receta como consumida y asentar el retiro tienen
-      // que ser una sola operacion: si el retiro falla, el stock tiene que
-      // volver a su valor anterior.
+    async dispensarReceta(input) {
+      // Descontar el lote, validar el tope de unidades y consumir la receta
+      // tienen que ser una sola operacion: si algo falla, ni el stock ni el
+      // estado de la receta deben quedar a medias.
       return transaction(async (tx) => {
-        const descuento = await descontarEn(tx, input);
+        // Lock de la receta: serializa dos dispensaciones concurrentes de la
+        // misma receta, asi el tope de unidades no se evalua dos veces con el
+        // mismo saldo. El `UPDATE` del lote ya trae su propio guard para el stock.
+        const [recetaActual] = await tx
+          .select({ unidades: receta.unidades })
+          .from(receta)
+          .where(and(eq(receta.id, input.idReceta), isNull(receta.fechaBaja)))
+          .for('update');
 
-        if (!descuento.descontado) {
-          return { id: null, descontado: false, cantidadDisponible: null };
+        if (!recetaActual) {
+          // El service ya valido que existe y es utilizable; si desaparecio
+          // entre medio no hay nada que descontar.
+          return { dispensado: false, motivo: 'excede' };
         }
 
-        // La FK compuesta (id_receta, numero_estado_receta) obliga a que ambas
-        // columnas vayan juntas o esten en NULL a la vez: sin receta no se
-        // escribe ninguna de las dos.
-        let numeroEstadoReceta: number | null = null;
-        if (input.idReceta) {
+        const [retirado] = await tx
+          .select({
+            total: sql<number>`coalesce(sum(${retiro.cantidad}), 0)::int`,
+          })
+          .from(retiro)
+          .where(
+            and(eq(retiro.idReceta, input.idReceta), isNull(retiro.fechaBaja)),
+          );
+
+        const pendientesAntes =
+          recetaActual.unidades === null
+            ? null
+            : recetaActual.unidades - (retirado?.total ?? 0);
+
+        if (pendientesAntes !== null && input.cantidad > pendientesAntes) {
+          return { dispensado: false, motivo: 'excede' };
+        }
+
+        const descuento = await descontarEn(tx, {
+          idLote: input.idLote,
+          cantidad: input.cantidad,
+        });
+        if (!descuento.descontado) {
+          return { dispensado: false, motivo: 'stock' };
+        }
+
+        const unidadesPendientes =
+          pendientesAntes === null ? null : pendientesAntes - input.cantidad;
+
+        // El retiro referencia el estado vigente de la receta. Solo se crea un
+        // estado `consumida` cuando este retiro agota las unidades: los retiros
+        // parciales no cambian el estado de disponibilidad.
+        let numeroEstadoReceta: number;
+        if (unidadesPendientes === 0) {
           const [estado] = await tx
             .insert(estadoReceta)
             .values({
@@ -631,8 +807,20 @@ export function createLoteRepository(
               estado: 'consumida',
             })
             .returning({ numero: estadoReceta.numero });
-
           numeroEstadoReceta = estado.numero;
+        } else {
+          const [vigente] = await tx
+            .select({ numero: estadoReceta.numero })
+            .from(estadoReceta)
+            .where(
+              and(
+                eq(estadoReceta.idReceta, input.idReceta),
+                isNull(estadoReceta.fechaBaja),
+              ),
+            )
+            .orderBy(desc(estadoReceta.numero))
+            .limit(1);
+          numeroEstadoReceta = vigente.numero;
         }
 
         const [creado] = await tx
@@ -648,9 +836,11 @@ export function createLoteRepository(
           .returning({ id: retiro.id });
 
         return {
+          dispensado: true,
           id: creado.id,
-          descontado: true,
           cantidadDisponible: descuento.cantidadDisponible,
+          unidadesPendientes,
+          consumida: unidadesPendientes === 0,
         };
       });
     },

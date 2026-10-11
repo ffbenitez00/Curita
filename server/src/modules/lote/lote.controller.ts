@@ -4,11 +4,12 @@ import type { Actor } from '../../middleware/authorize.js';
 import type {
   CrearLoteBody,
   CrearRecetaBody,
+  DispensarRecetaBody,
   ListarLotesQuery,
   ListarRecetasQuery,
   RegistrarEstadoLoteBody,
   RegistrarEstadoRecetaBody,
-  RegistrarRetiroBody,
+  StockLotesQuery,
 } from './lote.schemas.js';
 import type { LoteService } from './lote.service.js';
 
@@ -17,6 +18,15 @@ export function createLoteController(service: LoteService) {
     async listar(_req: Request, res: Response): Promise<void> {
       const query = res.locals.query as ListarLotesQuery;
       const resultado = await service.listar(res.locals.actor as Actor, query);
+      res.json(resultado);
+    },
+
+    async listarStock(_req: Request, res: Response): Promise<void> {
+      const query = res.locals.query as StockLotesQuery;
+      const resultado = await service.listarStock(
+        res.locals.actor as Actor,
+        query,
+      );
       res.json(resultado);
     },
 
@@ -86,11 +96,11 @@ export function createLoteController(service: LoteService) {
       res.status(201).json(resultado);
     },
 
-    async registrarRetiro(req: Request, res: Response): Promise<void> {
-      const body = res.locals.body as RegistrarRetiroBody;
-      const resultado = await service.registrarRetiro(
+    async dispensarReceta(req: Request, res: Response): Promise<void> {
+      const body = res.locals.body as DispensarRecetaBody;
+      const resultado = await service.dispensarReceta(
         res.locals.actor as Actor,
-        { idLote: req.params.id as string, ...body },
+        { idReceta: req.params.id as string, ...body },
       );
       res.status(201).json(resultado);
     },

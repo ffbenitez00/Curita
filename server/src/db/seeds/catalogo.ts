@@ -65,4 +65,29 @@ export const CONDICIONES_SEED = [
     tipo: 'Alergia',
     descripcion: 'Reaccion inmunitaria a la penicilina.',
   },
+  {
+    nombre: 'Ulcera peptica',
+    tipo: 'Digestiva',
+    descripcion: 'Lesion de la mucosa gastrica o duodenal.',
+  },
+  {
+    nombre: 'Insuficiencia renal',
+    tipo: 'Cronica',
+    descripcion: 'Disminucion de la capacidad de filtrar la sangre.',
+  },
+  {
+    nombre: 'Embarazo',
+    tipo: 'Fisiologica',
+    descripcion: 'Periodo de gestacion.',
+  },
+  {
+    nombre: 'Hipotension arterial',
+    tipo: 'Cardiovascular',
+    descripcion: 'Presion arterial baja de manera sostenida.',
+  },
+  {
+    nombre: 'Hemorragia gastrointestinal',
+    tipo: 'Aguda',
+    descripcion: 'Sangrado en el tracto digestivo.',
+  },
 ] satisfies CondicionSeed[];
