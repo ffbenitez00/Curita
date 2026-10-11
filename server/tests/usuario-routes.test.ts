@@ -63,11 +63,14 @@ const CUERPO_CREAR = {
 };
 
 describe('permisos de usuarios (createRequirePermiso)', () => {
+  // Vista activa del actor fake de `requirePermisoCon` (MEDICO en h1).
+  const VISTA_ACTIVA = 'rol-r1:h1';
+
   it('GET /usuarios responde 200 con usuarios.ver', async () => {
     const service = buildService();
-    const res = await request(app(['usuarios.ver'], service)).get(
-      `/usuarios?hospitalId=${HOSPITAL}`,
-    );
+    const res = await request(app(['usuarios.ver'], service))
+      .get(`/usuarios?hospitalId=${HOSPITAL}`)
+      .set('X-Rol-Activo', VISTA_ACTIVA);
 
     expect(res.status).toBe(200);
     expect(service.listar).toHaveBeenCalled();
@@ -75,9 +78,9 @@ describe('permisos de usuarios (createRequirePermiso)', () => {
 
   it('GET /usuarios responde 403 sin usuarios.ver (rol pasa, permiso falta)', async () => {
     const service = buildService();
-    const res = await request(app([], service)).get(
-      `/usuarios?hospitalId=${HOSPITAL}`,
-    );
+    const res = await request(app([], service))
+      .get(`/usuarios?hospitalId=${HOSPITAL}`)
+      .set('X-Rol-Activo', VISTA_ACTIVA);
 
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('PERMISO_INSUFICIENTE');
@@ -88,6 +91,7 @@ describe('permisos de usuarios (createRequirePermiso)', () => {
     const conLectura = buildService();
     const sinCrear = await request(app(['usuarios.ver'], conLectura))
       .post('/usuarios')
+      .set('X-Rol-Activo', VISTA_ACTIVA)
       .send(CUERPO_CREAR);
 
     expect(sinCrear.status).toBe(403);
@@ -97,6 +101,7 @@ describe('permisos de usuarios (createRequirePermiso)', () => {
     const conCrear = buildService();
     const ok = await request(app(['usuarios.crear'], conCrear))
       .post('/usuarios')
+      .set('X-Rol-Activo', VISTA_ACTIVA)
       .send(CUERPO_CREAR);
 
     expect(ok.status).toBe(201);
@@ -107,15 +112,17 @@ describe('permisos de usuarios (createRequirePermiso)', () => {
     const service = buildService();
     const sinPermiso = await request(
       app(['usuarios.ver', 'usuarios.editar'], service),
-    ).post(`/usuarios/${USUARIO}/baja`);
+    )
+      .post(`/usuarios/${USUARIO}/baja`)
+      .set('X-Rol-Activo', VISTA_ACTIVA);
 
     expect(sinPermiso.status).toBe(403);
     expect(sinPermiso.body.error.code).toBe('PERMISO_INSUFICIENTE');
     expect(service.darDeBaja).not.toHaveBeenCalled();
 
-    const ok = await request(app(['usuarios.dar_de_baja'], service)).post(
-      `/usuarios/${USUARIO}/baja`,
-    );
+    const ok = await request(app(['usuarios.dar_de_baja'], service))
+      .post(`/usuarios/${USUARIO}/baja`)
+      .set('X-Rol-Activo', VISTA_ACTIVA);
 
     expect(ok.status).toBe(204);
     expect(service.darDeBaja).toHaveBeenCalled();
@@ -125,6 +132,7 @@ describe('permisos de usuarios (createRequirePermiso)', () => {
     const service = buildService();
     const res = await request(app(['usuarios.ver'], service))
       .post(`/usuarios/${USUARIO}/roles`)
+      .set('X-Rol-Activo', VISTA_ACTIVA)
       .send({ rol: 'RECEPCIONISTA' });
 
     expect(res.status).toBe(403);

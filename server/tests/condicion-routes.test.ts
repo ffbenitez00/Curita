@@ -105,9 +105,9 @@ describe('GET /condiciones', () => {
 
   it('403 sin condiciones.ver aunque el rol pase', async () => {
     const service = buildService();
-    const res = await request(app(service, requirePermisoCon([]))).get(
-      '/condiciones',
-    );
+    const res = await request(app(service, requirePermisoCon([])))
+      .get('/condiciones')
+      .set('X-Rol-Activo', 'rol-r1:h1');
 
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('PERMISO_INSUFICIENTE');
@@ -118,7 +118,9 @@ describe('GET /condiciones', () => {
     const service = buildService();
     const res = await request(
       app(service, requirePermisoCon(['condiciones.ver'])),
-    ).get('/condiciones');
+    )
+      .get('/condiciones')
+      .set('X-Rol-Activo', 'rol-r1:h1');
 
     expect(res.status).toBe(200);
     expect(service.listar).toHaveBeenCalled();
@@ -132,6 +134,7 @@ describe('escritura de condiciones', () => {
       app(service, requirePermisoCon(['condiciones.gestionar'])),
     )
       .post('/condiciones')
+      .set('X-Rol-Activo', 'rol-r1:h1')
       .send({ nombre: 'Diabetes', tipo: 'crónica' });
 
     expect(res.status).toBe(201);
@@ -148,6 +151,7 @@ describe('escritura de condiciones', () => {
       app(service, requirePermisoCon(['condiciones.ver'])),
     )
       .post('/condiciones')
+      .set('X-Rol-Activo', 'rol-r1:h1')
       .send({ nombre: 'Diabetes' });
 
     expect(res.status).toBe(403);

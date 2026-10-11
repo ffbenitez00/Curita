@@ -425,9 +425,9 @@ describe('permisos de turnos (createRequirePermiso)', () => {
 
   it('GET /turnos responde 200 con turnos.ver', async () => {
     const service = buildService();
-    const res = await request(appConPermisos(['turnos.ver'], service)).get(
-      `/turnos?hospitalId=${HOSPITAL}&fecha=2026-03-10`,
-    );
+    const res = await request(appConPermisos(['turnos.ver'], service))
+      .get(`/turnos?hospitalId=${HOSPITAL}&fecha=2026-03-10`)
+      .set('X-Rol-Activo', 'rol-r1:h1');
 
     expect(res.status).toBe(200);
     // El permiso resuelto por `createRequirePermiso` llega al service: sin
@@ -441,9 +441,9 @@ describe('permisos de turnos (createRequirePermiso)', () => {
 
   it('GET /turnos responde 403 sin turnos.ver (rol pasa, permiso falta)', async () => {
     const service = buildService();
-    const res = await request(appConPermisos([], service)).get(
-      `/turnos?hospitalId=${HOSPITAL}&fecha=2026-03-10`,
-    );
+    const res = await request(appConPermisos([], service))
+      .get(`/turnos?hospitalId=${HOSPITAL}&fecha=2026-03-10`)
+      .set('X-Rol-Activo', 'rol-r1:h1');
 
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('PERMISO_INSUFICIENTE');
@@ -453,11 +453,13 @@ describe('permisos de turnos (createRequirePermiso)', () => {
   it('POST /estados a en_espera exige turnos.recepcionar', async () => {
     const ok = await request(appConPermisos(['turnos.recepcionar']))
       .post(`/turnos/${UUID}/estados`)
+      .set('X-Rol-Activo', 'rol-r1:h1')
       .send({ hospitalId: HOSPITAL, estado: 'en_espera' });
     expect(ok.status).toBe(201);
 
     const sinPermiso = await request(appConPermisos(['turnos.atender']))
       .post(`/turnos/${UUID}/estados`)
+      .set('X-Rol-Activo', 'rol-r1:h1')
       .send({ hospitalId: HOSPITAL, estado: 'en_espera' });
     expect(sinPermiso.status).toBe(403);
     expect(sinPermiso.body.error.code).toBe('PERMISO_INSUFICIENTE');
@@ -466,6 +468,7 @@ describe('permisos de turnos (createRequirePermiso)', () => {
   it('POST /estados a cancelado exige turnos.cancelar', async () => {
     const res = await request(appConPermisos(['turnos.atender']))
       .post(`/turnos/${UUID}/estados`)
+      .set('X-Rol-Activo', 'rol-r1:h1')
       .send({ hospitalId: HOSPITAL, estado: 'cancelado' });
 
     expect(res.status).toBe(403);

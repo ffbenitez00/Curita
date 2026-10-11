@@ -123,7 +123,7 @@ describe('requireRole', () => {
     };
     const app = buildAuthApp(createRequireRole(repo)(['MEDICO']));
 
-    const response = await request(app).get('/x');
+    const response = await request(app).get('/x').set('X-Rol-Activo', 'r:h');
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ ok: true });
@@ -139,7 +139,9 @@ describe('requireRole', () => {
     };
     const app = buildAuthApp(createRequireRole(repo)(['SUPER_ADMIN']));
 
-    const response = await request(app).get('/x');
+    const response = await request(app)
+      .get('/x')
+      .set('X-Rol-Activo', 'r:global');
 
     expect(response.status).toBe(403);
     expect(response.body.error.code).toBe('FORBIDDEN');
@@ -157,7 +159,9 @@ describe('requireHospitalAccess', () => {
     };
     const app = buildAuthApp(createRequireHospitalAccess(repo)());
 
-    const response = await request(app).get('/x/hospital-9');
+    const response = await request(app)
+      .get('/x/hospital-9')
+      .set('X-Rol-Activo', 'r:hospital-1');
 
     expect(response.status).toBe(403);
     expect(response.body.error.code).toBe('FORBIDDEN');
@@ -184,7 +188,9 @@ describe('requireHospitalAccess', () => {
     );
     app.use(errorHandler);
 
-    const response = await request(app).get('/x/hospital-1');
+    const response = await request(app)
+      .get('/x/hospital-1')
+      .set('X-Rol-Activo', 'r:hospital-1');
 
     expect(response.status).toBe(200);
     expect(response.body).toBe('hospital-1');

@@ -281,8 +281,9 @@ describe('GET /auth/me', () => {
         apellido: 'Pérez',
         email: 'ana@example.com',
       },
-      roles: [{ id: 'rol-1', nombre: 'PACIENTE', idHospital: null }],
-      permisos: [],
+      roles: [
+        { id: 'rol-1', nombre: 'PACIENTE', idHospital: null, permisos: [] },
+      ],
       hospitales: [],
     };
     const getSession = vi.fn().mockResolvedValue(session);

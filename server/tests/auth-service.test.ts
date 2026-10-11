@@ -13,7 +13,6 @@ import type {
   PersonaRepository,
 } from '../src/modules/persona/persona.repository.js';
 import type { RolRepository } from '../src/modules/rol/rol.repository.js';
-import type { UsuarioPermisoRepository } from '../src/modules/usuario/usuarioPermiso.repository.js';
 import type { UsuarioRolRepository } from '../src/modules/usuario/usuarioRol.repository.js';
 import type { UsuarioRepository } from '../src/modules/usuario/usuario.repository.js';
 import type { PasswordHasher } from '../src/lib/password.js';
@@ -38,7 +37,6 @@ function buildDeps(overrides?: {
   rol?: Partial<RolRepository>;
   usuarioRol?: Partial<UsuarioRolRepository>;
   paciente?: Partial<PacienteRepository>;
-  usuarioPermiso?: Partial<UsuarioPermisoRepository>;
   permiso?: Partial<PermisoRepository>;
   hospital?: Partial<HospitalRepository>;
   tokenService?: Partial<TokenService>;
@@ -103,12 +101,8 @@ function buildDeps(overrides?: {
       .mockResolvedValue({ idPersona: 'persona-1' }),
     ...overrides?.paciente,
   };
-  const usuarioPermiso: UsuarioPermisoRepository = {
-    listarPermisosDirectosActivos: vi.fn().mockResolvedValue([]),
-    ...overrides?.usuarioPermiso,
-  };
   const permiso: PermisoRepository = {
-    listarNombresPorRoles: vi.fn().mockResolvedValue([]),
+    listarNombresAgrupadosPorRol: vi.fn().mockResolvedValue(new Map()),
     listarActivos: vi.fn().mockResolvedValue([]),
     listarActivosPorIds: vi.fn().mockResolvedValue([]),
     ...overrides?.permiso,
@@ -153,7 +147,6 @@ function buildDeps(overrides?: {
     personaRepository: persona,
     usuarioRepository: usuario,
     usuarioRolRepository: usuarioRol,
-    usuarioPermisoRepository: usuarioPermiso,
     permisoRepository: permiso,
     hospitalRepository: hospital,
     tokenService,
@@ -167,7 +160,6 @@ function buildDeps(overrides?: {
     rol,
     usuarioRol,
     paciente,
-    usuarioPermiso,
     permiso,
     hospital,
     tokenService,
@@ -409,7 +401,7 @@ describe('authService.signIn', () => {
 });
 
 describe('authService.getSession', () => {
-  it('compone persona, roles, permisos únicos y hospitales', async () => {
+  it('compone persona, roles con sus permisos y hospitales', async () => {
     const { service } = buildDeps({
       usuario: {
         buscarActivoPorId: vi.fn().mockResolvedValue({
@@ -433,14 +425,12 @@ describe('authService.getSession', () => {
         ]),
       },
       permiso: {
-        listarNombresPorRoles: vi
-          .fn()
-          .mockResolvedValue(['ver_turnos', 'ver_turnos']),
-      },
-      usuarioPermiso: {
-        listarPermisosDirectosActivos: vi
-          .fn()
-          .mockResolvedValue(['ver_turnos', 'editar_perfil']),
+        listarNombresAgrupadosPorRol: vi.fn().mockResolvedValue(
+          new Map([
+            ['rol-paciente', []],
+            ['rol-medico', ['ver_turnos', 'editar_perfil']],
+          ]),
+        ),
       },
       hospital: {
         listarPorIds: vi.fn().mockResolvedValue([
@@ -465,10 +455,19 @@ describe('authService.getSession', () => {
         email: 'ana@example.com',
       },
       roles: [
-        { id: 'rol-paciente', nombre: 'PACIENTE', idHospital: null },
-        { id: 'rol-medico', nombre: 'MEDICO', idHospital: 'hospital-1' },
+        {
+          id: 'rol-paciente',
+          nombre: 'PACIENTE',
+          idHospital: null,
+          permisos: [],
+        },
+        {
+          id: 'rol-medico',
+          nombre: 'MEDICO',
+          idHospital: 'hospital-1',
+          permisos: ['ver_turnos', 'editar_perfil'],
+        },
       ],
-      permisos: ['ver_turnos', 'editar_perfil'],
       hospitales: [
         {
           id: 'hospital-1',

@@ -29,7 +29,7 @@ function build(overrides: Overrides = {}): {
   rol: RolRepository;
 } {
   const permiso: PermisoRepository = {
-    listarNombresPorRoles: vi.fn().mockResolvedValue([]),
+    listarNombresAgrupadosPorRol: vi.fn().mockResolvedValue(new Map()),
     listarActivos: vi.fn().mockResolvedValue(CATALOGO),
     listarActivosPorIds: vi.fn(async (ids: string[]) =>
       CATALOGO.filter((p) => ids.includes(p.id)),

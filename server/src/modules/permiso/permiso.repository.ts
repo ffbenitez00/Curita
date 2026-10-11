@@ -10,7 +10,15 @@ export type PermisoActivo = {
 };
 
 export interface PermisoRepository {
-  listarNombresPorRoles(idsRol: string[]): Promise<string[]>;
+  /**
+   * Nombres de permisos activos agrupados por rol, en una sola consulta.
+   * Devuelve un `Map<idRol, string[]>`; un rol sin asignaciones no aparece.
+   * Es la unica fuente de autorizacion por permiso: la sesion, el middleware y
+   * el alcance de fila consumen el mismo agrupado.
+   */
+  listarNombresAgrupadosPorRol(
+    idsRol: string[],
+  ): Promise<Map<string, string[]>>;
   listarActivos(): Promise<PermisoActivo[]>;
   listarActivosPorIds(ids: string[]): Promise<PermisoActivo[]>;
 }
@@ -23,12 +31,12 @@ const columnas = {
 
 export function createPermisoRepository(executor: Executor): PermisoRepository {
   return {
-    async listarNombresPorRoles(idsRol) {
+    async listarNombresAgrupadosPorRol(idsRol) {
       if (idsRol.length === 0) {
-        return [];
+        return new Map();
       }
       const rows = await executor
-        .select({ nombre: permiso.nombre })
+        .select({ idRol: permisoRol.idRol, nombre: permiso.nombre })
         .from(permisoRol)
         .innerJoin(permiso, eq(permisoRol.idPermiso, permiso.id))
         .innerJoin(rol, eq(permisoRol.idRol, rol.id))
@@ -40,7 +48,13 @@ export function createPermisoRepository(executor: Executor): PermisoRepository {
             isNull(rol.fechaBaja),
           ),
         );
-      return rows.map((row) => row.nombre);
+      const porRol = new Map<string, string[]>();
+      for (const row of rows) {
+        const lista = porRol.get(row.idRol) ?? [];
+        lista.push(row.nombre);
+        porRol.set(row.idRol, lista);
+      }
+      return porRol;
     },
 
     async listarActivos() {

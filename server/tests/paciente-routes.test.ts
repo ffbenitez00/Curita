@@ -68,7 +68,7 @@ function app(
     farmacoRequireAdmin: pass,
     loteRequireHospital: pass,
     loteRequireAdmin: pass,
-    loteRequireDespacho: pass,
+    loteRequireOperacionFarmacia: pass,
     loteRequireMedico: pass,
   });
 }

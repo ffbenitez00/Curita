@@ -16,6 +16,7 @@ const FARMACO = '44444444-4444-4444-8444-444444444444';
 function buildService(overrides: Partial<LoteService> = {}): LoteService {
   return {
     listar: vi.fn().mockResolvedValue({ filas: [], total: 0 }),
+    listarStock: vi.fn().mockResolvedValue({ lotes: [], totalDisponible: 0 }),
     listarRecetas: vi.fn().mockResolvedValue({ filas: [], total: 0 }),
     crear: vi.fn().mockResolvedValue({ id: LOTE }),
     registrarEstadoLote: vi.fn().mockResolvedValue({
@@ -38,9 +39,12 @@ function buildService(overrides: Partial<LoteService> = {}): LoteService {
       idUsuario: '88888888-8888-4888-8888-888888888888',
       fecha: '2026-03-01T00:00:00.000Z',
     }),
-    registrarRetiro: vi.fn().mockResolvedValue({
+
+    dispensarReceta: vi.fn().mockResolvedValue({
       id: '99999999-9999-4999-8999-999999999999',
       cantidadDisponible: 60,
+      unidadesPendientes: 20,
+      consumida: false,
     }),
     ...overrides,
   };
@@ -80,9 +84,9 @@ function enHospital(idHospital: string | null = HOSPITAL): Middleware {
 }
 
 /**
- * `requireDespacho`, `requireMedico` y `requireAdmin` se pasan por separado para
- * que cada test ejercite el suyo; por defecto los tres dejan pasar, porque el
- * actor ya quedo puesto por `requireHospital`.
+ * `requireOperacionFarmacia`, `requireMedico` y `requireAdmin` se pasan por
+ * separado para que cada test ejercite el suyo; por defecto los tres dejan
+ * pasar, porque el actor ya quedo puesto por `requireHospital`.
  */
 function app(
   service = buildService(),
@@ -90,7 +94,7 @@ function app(
     requireHospital?: Middleware;
     requireAdmin?: Middleware;
     requireMedico?: Middleware;
-    requireDespacho?: Middleware;
+    requireOperacionFarmacia?: Middleware;
     /** Alcance de `GET /recetas/:id` (sin `hospitalId` en URL). */
     requireReceta?: Middleware;
     authenticate?: Middleware;
@@ -102,7 +106,7 @@ function app(
     loteRequireHospital: opciones.requireHospital ?? enHospital(),
     loteRequireAdmin: opciones.requireAdmin ?? pass,
     loteRequireMedico: opciones.requireMedico ?? pass,
-    loteRequireDespacho: opciones.requireDespacho ?? pass,
+    loteRequireOperacionFarmacia: opciones.requireOperacionFarmacia ?? pass,
     loteRequireReceta: opciones.requireReceta ?? enHospital(),
     authenticate: opciones.authenticate ?? pass,
     requirePermiso: opciones.requirePermiso ?? (() => pass),
@@ -113,12 +117,6 @@ const CUERPO_LOTE = {
   hospitalId: HOSPITAL,
   idFarmaco: FARMACO,
   cantidad: 100,
-};
-
-const CUERPO_RETIRO = {
-  hospitalId: HOSPITAL,
-  cantidad: 40,
-  fechaRetiro: '2026-03-15',
 };
 
 describe('GET /lotes', () => {
@@ -173,6 +171,63 @@ describe('GET /lotes', () => {
 
     expect(res.status).toBe(403);
     expect(service.listar).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /lotes/stock', () => {
+  it('responde 200 con los lotes disponibles y el total', async () => {
+    const service = buildService({
+      listarStock: vi.fn().mockResolvedValue({
+        lotes: [
+          {
+            id: LOTE,
+            fechaVencimiento: '2027-01-01T00:00:00.000Z',
+            cantidadDisponible: 40,
+          },
+        ],
+        totalDisponible: 40,
+      }),
+    });
+    const res = await request(app(service)).get(
+      `/lotes/stock?hospitalId=${HOSPITAL}&idFarmaco=${FARMACO}`,
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.body.totalDisponible).toBe(40);
+    expect(service.listarStock).toHaveBeenCalledWith(
+      expect.objectContaining({ roles: ['HOSPITAL_ADMIN'] }),
+      expect.objectContaining({ hospitalId: HOSPITAL, idFarmaco: FARMACO }),
+    );
+  });
+
+  it('400 sin idFarmaco', async () => {
+    const service = buildService();
+    const res = await request(app(service)).get(
+      `/lotes/stock?hospitalId=${HOSPITAL}`,
+    );
+
+    expect(res.status).toBe(400);
+    expect(service.listarStock).not.toHaveBeenCalled();
+  });
+
+  it('400 sin hospitalId', async () => {
+    const service = buildService();
+    const res = await request(app(service)).get(
+      `/lotes/stock?idFarmaco=${FARMACO}`,
+    );
+
+    expect(res.status).toBe(400);
+    expect(service.listarStock).not.toHaveBeenCalled();
+  });
+
+  it('403 si el actor no tiene ese hospital', async () => {
+    const service = buildService();
+    const res = await request(app(service, { requireHospital: forbidden })).get(
+      `/lotes/stock?hospitalId=${HOSPITAL}&idFarmaco=${FARMACO}`,
+    );
+
+    expect(res.status).toBe(403);
+    expect(service.listarStock).not.toHaveBeenCalled();
   });
 });
 
@@ -272,7 +327,7 @@ describe('POST /lotes', () => {
 
   it('403 sin HOSPITAL_ADMIN al crear lote', async () => {
     // El alta de stock es administracion de la farmacia del hospital: un
-    // MEDICO o un ENFERMERO reciben 403 aunque puedan despachar.
+    // MEDICO o un ENFERMERO reciben 403 aunque puedan dispensar.
     const service = buildService();
     const res = await request(app(service, { requireAdmin: forbidden }))
       .post('/lotes')
@@ -343,9 +398,11 @@ describe('POST /lotes/:id/estados', () => {
     expect(res.status).toBe(400);
   });
 
-  it('403 sin rol de despacho', async () => {
+  it('403 sin rol de operación de farmacia', async () => {
     const service = buildService();
-    const res = await request(app(service, { requireDespacho: forbidden }))
+    const res = await request(
+      app(service, { requireOperacionFarmacia: forbidden }),
+    )
       .post(`/lotes/${LOTE}/estados`)
       .send({ hospitalId: HOSPITAL, estado: 'vencido' });
 
@@ -414,106 +471,6 @@ describe('GET /lotes/:id/estado', () => {
   });
 });
 
-describe('POST /lotes/:id/retiros', () => {
-  it('responde 201 con el id y el stock restante', async () => {
-    const service = buildService();
-    const res = await request(app(service))
-      .post(`/lotes/${LOTE}/retiros`)
-      .send(CUERPO_RETIRO);
-
-    expect(res.status).toBe(201);
-    expect(res.body).toEqual({
-      id: '99999999-9999-4999-8999-999999999999',
-      cantidadDisponible: 60,
-    });
-    expect(service.registrarRetiro).toHaveBeenCalledWith(
-      expect.objectContaining({ roles: ['HOSPITAL_ADMIN'] }),
-      expect.objectContaining({ idLote: LOTE, cantidad: 40 }),
-    );
-  });
-
-  it('400 por fechaRetiro con formato invalido', async () => {
-    const service = buildService();
-    const res = await request(app(service))
-      .post(`/lotes/${LOTE}/retiros`)
-      .send({ ...CUERPO_RETIRO, fechaRetiro: '15/03/2026' });
-
-    expect(res.status).toBe(400);
-    expect(service.registrarRetiro).not.toHaveBeenCalled();
-  });
-
-  it('400 por cantidad = 0', async () => {
-    const res = await request(app())
-      .post(`/lotes/${LOTE}/retiros`)
-      .send({ ...CUERPO_RETIRO, cantidad: 0 });
-
-    expect(res.status).toBe(400);
-  });
-
-  it('400 sin fechaRetiro', async () => {
-    const service = buildService();
-    const res = await request(app(service))
-      .post(`/lotes/${LOTE}/retiros`)
-      .send({ hospitalId: HOSPITAL, cantidad: 5 });
-
-    expect(res.status).toBe(400);
-    expect(service.registrarRetiro).not.toHaveBeenCalled();
-  });
-
-  it('acepta idReceta opcional', async () => {
-    const service = buildService();
-    const res = await request(app(service))
-      .post(`/lotes/${LOTE}/retiros`)
-      .send({ ...CUERPO_RETIRO, idReceta: RECETA });
-
-    expect(res.status).toBe(201);
-    expect(service.registrarRetiro).toHaveBeenCalledWith(
-      expect.objectContaining({ roles: ['HOSPITAL_ADMIN'] }),
-      expect.objectContaining({ idReceta: RECETA }),
-    );
-  });
-
-  it('401 sin token', async () => {
-    const res = await request(
-      app(buildService(), { authenticate: unauthorized }),
-    )
-      .post(`/lotes/${LOTE}/retiros`)
-      .send(CUERPO_RETIRO);
-
-    expect(res.status).toBe(401);
-  });
-
-  it('409 por stock insuficiente', async () => {
-    const service = buildService({
-      registrarRetiro: vi
-        .fn()
-        .mockRejectedValue(
-          new AppError(
-            409,
-            'STOCK_INSUFICIENTE',
-            'La cantidad solicitada supera el stock disponible.',
-          ),
-        ),
-    });
-    const res = await request(app(service))
-      .post(`/lotes/${LOTE}/retiros`)
-      .send(CUERPO_RETIRO);
-
-    expect(res.status).toBe(409);
-    expect(res.body.error.code).toBe('STOCK_INSUFICIENTE');
-  });
-
-  it('403 sin rol de despacho', async () => {
-    const service = buildService();
-    const res = await request(app(service, { requireDespacho: forbidden }))
-      .post(`/lotes/${LOTE}/retiros`)
-      .send(CUERPO_RETIRO);
-
-    expect(res.status).toBe(403);
-    expect(service.registrarRetiro).not.toHaveBeenCalled();
-  });
-});
-
 describe('POST /recetas', () => {
   const CUERPO = {
     hospitalId: HOSPITAL,
@@ -552,7 +509,7 @@ describe('POST /recetas', () => {
 
   it('403 sin rol de medico', async () => {
     // `receta.id_persona` referencia `medico.id_persona`: solo un medico
-    // prescribe, aunque pueda despachar.
+    // prescribe, aunque pueda dispensar.
     const service = buildService();
     const res = await request(app(service, { requireMedico: forbidden }))
       .post('/recetas')
@@ -597,13 +554,98 @@ describe('POST /recetas/:id/estados', () => {
     expect(service.registrarEstadoReceta).not.toHaveBeenCalled();
   });
 
-  it('403 sin rol de despacho', async () => {
+  it('403 sin rol de operación de farmacia', async () => {
     const service = buildService();
-    const res = await request(app(service, { requireDespacho: forbidden }))
+    const res = await request(
+      app(service, { requireOperacionFarmacia: forbidden }),
+    )
       .post(`/recetas/${RECETA}/estados`)
       .send({ hospitalId: HOSPITAL, estado: 'vencida' });
 
     expect(res.status).toBe(403);
+  });
+});
+
+describe('POST /recetas/:id/dispensaciones', () => {
+  const CUERPO_DISPENSACION = {
+    hospitalId: HOSPITAL,
+    idLote: LOTE,
+    cantidad: 10,
+  };
+
+  it('responde 201 con la dispensación', async () => {
+    const service = buildService();
+    const res = await request(app(service))
+      .post(`/recetas/${RECETA}/dispensaciones`)
+      .send(CUERPO_DISPENSACION);
+
+    expect(res.status).toBe(201);
+    expect(service.dispensarReceta).toHaveBeenCalledWith(
+      expect.objectContaining({ roles: ['HOSPITAL_ADMIN'] }),
+      expect.objectContaining({ idReceta: RECETA, idLote: LOTE, cantidad: 10 }),
+    );
+  });
+
+  it('400 sin idLote', async () => {
+    const service = buildService();
+    const res = await request(app(service))
+      .post(`/recetas/${RECETA}/dispensaciones`)
+      .send({ hospitalId: HOSPITAL, cantidad: 10 });
+
+    expect(res.status).toBe(400);
+    expect(service.dispensarReceta).not.toHaveBeenCalled();
+  });
+
+  it('400 por cantidad = 0', async () => {
+    const service = buildService();
+    const res = await request(app(service))
+      .post(`/recetas/${RECETA}/dispensaciones`)
+      .send({ ...CUERPO_DISPENSACION, cantidad: 0 });
+
+    expect(res.status).toBe(400);
+    expect(service.dispensarReceta).not.toHaveBeenCalled();
+  });
+
+  it('409 por cantidad que excede la receta', async () => {
+    const service = buildService({
+      dispensarReceta: vi
+        .fn()
+        .mockRejectedValue(
+          new AppError(
+            409,
+            'CANTIDAD_EXCEDE_RECETA',
+            'La receta solo tiene 5 unidades pendientes.',
+          ),
+        ),
+    });
+    const res = await request(app(service))
+      .post(`/recetas/${RECETA}/dispensaciones`)
+      .send(CUERPO_DISPENSACION);
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('CANTIDAD_EXCEDE_RECETA');
+  });
+
+  it('403 sin rol de operación de farmacia', async () => {
+    const service = buildService();
+    const res = await request(
+      app(service, { requireOperacionFarmacia: forbidden }),
+    )
+      .post(`/recetas/${RECETA}/dispensaciones`)
+      .send(CUERPO_DISPENSACION);
+
+    expect(res.status).toBe(403);
+    expect(service.dispensarReceta).not.toHaveBeenCalled();
+  });
+
+  it('401 sin token', async () => {
+    const res = await request(
+      app(buildService(), { authenticate: unauthorized }),
+    )
+      .post(`/recetas/${RECETA}/dispensaciones`)
+      .send(CUERPO_DISPENSACION);
+
+    expect(res.status).toBe(401);
   });
 });
 
@@ -735,9 +777,9 @@ describe('permisos de lotes (createRequirePermiso)', () => {
 
   it('GET /lotes responde 200 con lotes.ver', async () => {
     const service = buildService();
-    const res = await request(conPermisos(['lotes.ver'], service)).get(
-      `/lotes?hospitalId=${HOSPITAL}`,
-    );
+    const res = await request(conPermisos(['lotes.ver'], service))
+      .get(`/lotes?hospitalId=${HOSPITAL}`)
+      .set('X-Rol-Activo', 'rol-r1:h1');
 
     expect(res.status).toBe(200);
     expect(service.listar).toHaveBeenCalled();
@@ -745,9 +787,9 @@ describe('permisos de lotes (createRequirePermiso)', () => {
 
   it('GET /lotes responde 403 sin lotes.ver (rol pasa, permiso falta)', async () => {
     const service = buildService();
-    const res = await request(conPermisos([], service)).get(
-      `/lotes?hospitalId=${HOSPITAL}`,
-    );
+    const res = await request(conPermisos([], service))
+      .get(`/lotes?hospitalId=${HOSPITAL}`)
+      .set('X-Rol-Activo', 'rol-r1:h1');
 
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('PERMISO_INSUFICIENTE');
@@ -757,19 +799,22 @@ describe('permisos de lotes (createRequirePermiso)', () => {
   it('POST /lotes exige lotes.recibir', async () => {
     const ok = await request(conPermisos(['lotes.recibir']))
       .post('/lotes')
+      .set('X-Rol-Activo', 'rol-r1:h1')
       .send(CUERPO_LOTE);
     expect(ok.status).toBe(201);
 
     const sinPermiso = await request(conPermisos(['lotes.ver']))
       .post('/lotes')
+      .set('X-Rol-Activo', 'rol-r1:h1')
       .send(CUERPO_LOTE);
     expect(sinPermiso.status).toBe(403);
     expect(sinPermiso.body.error.code).toBe('PERMISO_INSUFICIENTE');
   });
 
-  it('POST /estados a vencido exige lotes.dar_de_baja, no lotes.despachar', async () => {
-    const res = await request(conPermisos(['lotes.despachar']))
+  it('POST /estados a vencido exige lotes.dar_de_baja', async () => {
+    const res = await request(conPermisos([]))
       .post(`/lotes/${LOTE}/estados`)
+      .set('X-Rol-Activo', 'rol-r1:h1')
       .send({ hospitalId: HOSPITAL, estado: 'vencido' });
 
     expect(res.status).toBe(403);

@@ -7,7 +7,6 @@ import type { PermisoRepository } from '../permiso/permiso.repository.js';
 import type { PersonaRepository } from '../persona/persona.repository.js';
 import { ROLES } from '../rol/rol.constants.js';
 import type { RolRepository } from '../rol/rol.repository.js';
-import type { UsuarioPermisoRepository } from '../usuario/usuarioPermiso.repository.js';
 import type { UsuarioRolRepository } from '../usuario/usuarioRol.repository.js';
 import type { UsuarioRepository } from '../usuario/usuario.repository.js';
 import type {
@@ -35,7 +34,6 @@ export type AuthDependencies = {
   personaRepository: PersonaRepository;
   usuarioRepository: UsuarioRepository;
   usuarioRolRepository: UsuarioRolRepository;
-  usuarioPermisoRepository: UsuarioPermisoRepository;
   permisoRepository: PermisoRepository;
   hospitalRepository: HospitalRepository;
   tokenService: TokenService;
@@ -66,6 +64,8 @@ export type SessionRol = {
   id: string;
   nombre: string;
   idHospital: string | null;
+  /** Permisos de `permiso_rol` para este rol (los directos no cuentan). */
+  permisos: string[];
 };
 
 export type SessionHospital = {
@@ -87,7 +87,6 @@ export type Session = {
     email: string | null;
   };
   roles: SessionRol[];
-  permisos: string[];
   hospitales: SessionHospital[];
 };
 
@@ -116,7 +115,6 @@ export function createAuthService({
   personaRepository,
   usuarioRepository,
   usuarioRolRepository,
-  usuarioPermisoRepository,
   permisoRepository,
   hospitalRepository,
   tokenService,
@@ -247,18 +245,18 @@ export function createAuthService({
       const asignaciones =
         await usuarioRolRepository.listarAsignacionesActivas(usuarioId);
 
+      const idsRol = [...new Set(asignaciones.map((a) => a.idRol))];
+      const permisosPorRol =
+        await permisoRepository.listarNombresAgrupadosPorRol(idsRol);
+
       const roles: SessionRol[] = asignaciones.map((asignacion) => ({
         id: asignacion.idRol,
         nombre: asignacion.rolNombre,
         idHospital: asignacion.idHospital,
+        // Solo cuentan los permisos de `permiso_rol` de este rol: los directos
+        // (`usuario_permiso`) se ignoran en toda la cadena de autorizacion.
+        permisos: permisosPorRol.get(asignacion.idRol) ?? [],
       }));
-
-      const idsRol = [...new Set(asignaciones.map((a) => a.idRol))];
-      const [permisosDeRoles, permisosDirectos] = await Promise.all([
-        permisoRepository.listarNombresPorRoles(idsRol),
-        usuarioPermisoRepository.listarPermisosDirectosActivos(usuarioId),
-      ]);
-      const permisos = [...new Set([...permisosDeRoles, ...permisosDirectos])];
 
       const idsHospital = [
         ...new Set(
@@ -289,7 +287,6 @@ export function createAuthService({
           email: usuarioActivo.email,
         },
         roles,
-        permisos,
         hospitales,
       };
     },
