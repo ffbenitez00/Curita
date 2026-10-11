@@ -13,10 +13,9 @@ export function Footer() {
   return (
     <footer className="border-t border-border bg-pure-white">
       <Container className="grid gap-10 py-12 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="sm:col-span-2 lg:col-span-2">
+        <div className="gap-2 sm:col-span-2 lg:col-span-2">
           <div className="flex items-center gap-2 font-semibold text-darkest-primary">
-            <Logo className="size-8" />
-            <span className="text-lg tracking-tight">Curita</span>
+            <Logo className="" withName={true} />
           </div>
           <p className="mt-4 max-w-sm text-sm text-primary-dark/70">
             La plataforma que conecta pacientes, profesionales e instituciones

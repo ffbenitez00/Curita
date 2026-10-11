@@ -2,6 +2,7 @@ import { Button, Card } from '@heroui/react';
 import { Building2, Check, Stethoscope, User } from 'lucide-react';
 import { useNavigate } from 'react-router';
 
+import { HeroBackground } from '@/components/landing/HeroBackground';
 import { Container } from '@/components/layout/Container';
 
 const AUDIENCES = [
@@ -44,7 +45,11 @@ export function Audiences() {
   const navigate = useNavigate();
 
   return (
-    <section id="para-quien" className="scroll-mt-20 py-16 sm:py-20 lg:py-24">
+    <section
+      id="para-quien"
+      className="relative isolate scroll-mt-20 overflow-hidden py-16 sm:py-20 lg:py-24"
+    >
+      <HeroBackground />
       <Container>
         <div className="mx-auto max-w-2xl text-center">
           <p className="text-sm font-semibold tracking-wide text-primary-dark uppercase">

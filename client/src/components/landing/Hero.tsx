@@ -1,7 +1,8 @@
-import { Button, Card, Chip } from '@heroui/react';
+import { Button, Card } from '@heroui/react';
 import { CalendarClock, ShieldCheck, Stethoscope } from 'lucide-react';
 import { useNavigate } from 'react-router';
 
+import { HeroBackground } from '@/components/landing/HeroBackground';
 import { Container } from '@/components/layout/Container';
 
 const HIGHLIGHTS = [
@@ -14,13 +15,17 @@ export function Hero() {
   const navigate = useNavigate();
 
   return (
-    <section id="inicio" className="scroll-mt-20 py-16 sm:py-20 lg:py-28">
+    <section
+      id="inicio"
+      className="relative isolate scroll-mt-20 overflow-hidden py-16 sm:py-20 lg:py-28"
+    >
+      <HeroBackground />
       <Container>
         <div className="grid items-center gap-12 lg:grid-cols-2">
           <div className="text-center lg:text-left">
-            <Chip variant="soft" color="accent" size="sm">
-              Plataforma integral de salud
-            </Chip>
+            {/* <Chip variant="soft" color="accent" size="sm">
+              Sistema de Gestión Hospitalaria
+            </Chip> */}
 
             <h1 className="mt-5 text-4xl font-bold tracking-tight text-darkest-primary sm:text-5xl lg:text-6xl">
               La gestión de tu salud, simple y conectada

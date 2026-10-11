@@ -1,5 +1,5 @@
 import { Button } from '@heroui/react';
-import { Menu, X } from 'lucide-react';
+import { Menu, X, LayoutDashboard } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
@@ -24,8 +24,7 @@ function Brand() {
       to="/"
       className="flex items-center gap-2 rounded-lg font-semibold text-darkest-primary focus-visible:ring-2 focus-visible:ring-primary-dark focus-visible:outline-none"
     >
-      <Logo className="size-12" />
-      <span className="text-lg tracking-tight">Curita</span>
+      <Logo className="" withName={true} />
     </Link>
   );
 }
@@ -57,7 +56,7 @@ export function Header() {
   return (
     <header className="sticky top-0 z-50 border-b border-border bg-pure-white/85 backdrop-blur">
       <Container>
-        <div className="flex h-16 items-center justify-between gap-4">
+        <div className="flex h-24 items-center justify-between gap-4">
           <Brand />
 
           <nav
@@ -78,9 +77,16 @@ export function Header() {
           <div className="hidden items-center gap-2 md:flex">
             {isAuthenticated ? (
               <>
-                <span className="text-sm text-primary-dark/80">
-                  {session?.persona?.nombre} {session?.persona?.apellido}
-                </span>
+                <Link
+                  to={{ pathname: '/dashboard' }}
+                  className="flex items-center gap-1 rounded-3xl px-2.5 py-2 text-sm font-medium text-primary-dark/80 transition-colors hover:bg-primary-lighter hover:text-darkest-primary focus-visible:ring-2 focus-visible:ring-primary-dark focus-visible:outline-none"
+                >
+                  <LayoutDashboard className="size-4" />
+                  <span className="text-sm text-primary-dark/80">
+                    {/* {session?.persona?.nombre} {session?.persona?.apellido} */}
+                    Ir a panel
+                  </span>
+                </Link>
                 <Button variant="ghost" size="sm" onPress={handleSignOut}>
                   Cerrar sesión
                 </Button>

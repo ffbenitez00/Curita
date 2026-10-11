@@ -1,3 +1,4 @@
+import { HeroBackground } from '@/components/landing/HeroBackground';
 import { Container } from '@/components/layout/Container';
 
 const STEPS = [
@@ -21,8 +22,9 @@ export function HowItWorks() {
   return (
     <section
       id="como-funciona"
-      className="scroll-mt-20 bg-primary-dark py-16 text-pure-white sm:py-20 lg:py-24"
+      className="relative isolate scroll-mt-20 overflow-hidden bg-primary-dark py-16 text-pure-white sm:py-20 lg:py-24"
     >
+      <HeroBackground variant="dark" />
       <Container>
         <div className="mx-auto max-w-2xl text-center">
           <p className="text-sm font-semibold tracking-wide text-primary-light uppercase">
