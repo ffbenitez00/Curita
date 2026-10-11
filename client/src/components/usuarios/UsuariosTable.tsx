@@ -1,5 +1,11 @@
 import { Button, Chip } from '@heroui/react';
-import { Pencil, ShieldCheck, UserMinus, UserPlus } from 'lucide-react';
+import {
+  GraduationCap,
+  Pencil,
+  ShieldCheck,
+  UserMinus,
+  UserPlus,
+} from 'lucide-react';
 
 import { DataTable } from '@/components/ui/DataTable';
 import {
@@ -15,6 +21,9 @@ type Props = {
   onRetry?: () => void;
   onEditar: (usuario: Usuario) => void;
   onGestionarRoles: (usuario: Usuario) => void;
+  /** Con `profesionales.gestionar` se muestra la accion de especialidades. */
+  puedeGestionarProfesionales?: boolean;
+  onGestionarEspecialidades?: (usuario: Usuario) => void;
   onBaja: (usuario: Usuario) => void;
   onReactivar: (usuario: Usuario) => void;
   className?: string;
@@ -31,6 +40,8 @@ export function UsuariosTable({
   onRetry,
   onEditar,
   onGestionarRoles,
+  puedeGestionarProfesionales = false,
+  onGestionarEspecialidades,
   onBaja,
   onReactivar,
   className,
@@ -47,6 +58,13 @@ export function UsuariosTable({
           <p className="text-xs text-primary-dark/60">
             {usuario.email ?? 'Sin email'}
           </p>
+          {usuario.tipo === 'medico' && usuario.especialidadIds ? (
+            <p className="text-xs text-primary-dark/50">
+              {usuario.especialidadIds.length === 0
+                ? 'Sin especialidades'
+                : `${usuario.especialidadIds.length} especialidad${usuario.especialidadIds.length === 1 ? '' : 'es'}`}
+            </p>
+          ) : null}
         </div>
       ),
     },
@@ -93,15 +111,15 @@ export function UsuariosTable({
   return (
     <DataTable<Usuario>
       className={className}
-      ariaLabel="Usuarios del hospital"
+      ariaLabel="Profesionales del hospital"
       columns={columnas}
       items={usuarios}
       rowKey={(usuario) => usuario.id}
       isLoading={isLoading}
       isError={isError}
       isEmpty={usuarios.length === 0}
-      emptyMessage="No hay usuarios en este hospital con los filtros aplicados."
-      errorMessage="No se pudo cargar la lista de usuarios."
+      emptyMessage="No hay profesionales en este hospital con los filtros aplicados."
+      errorMessage="No se pudo cargar la lista de profesionales."
       onRetry={onRetry}
       actions={{
         header: 'Acciones',
@@ -129,6 +147,20 @@ export function UsuariosTable({
                 <ShieldCheck className="size-4" aria-hidden="true" />
                 Roles
               </Button>
+              {puedeGestionarProfesionales &&
+              usuario.tipo === 'medico' &&
+              onGestionarEspecialidades ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  isDisabled={dadoDeBaja}
+                  onPress={() => onGestionarEspecialidades(usuario)}
+                  aria-label={`Gestionar especialidades de ${usuario.nombre} ${usuario.apellido}`}
+                >
+                  <GraduationCap className="size-4" aria-hidden="true" />
+                  Especialidades
+                </Button>
+              ) : null}
               {dadoDeBaja ? (
                 <Button
                   variant="ghost"

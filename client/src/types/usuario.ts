@@ -1,4 +1,5 @@
 import type { Sexo } from './auth';
+import type { SubtipoProfesional } from './profesional';
 
 /**
  * Catalogo de roles que el endpoint de usuarios acepta. SUPER_ADMIN y PACIENTE
@@ -53,6 +54,10 @@ export type Usuario = {
   numeroDocumento?: number | string | null;
   fechaBaja: string | null;
   roles: string[];
+  /** Subtipo profesional de la persona (presente en el listado del server). */
+  tipo?: SubtipoProfesional | null;
+  /** Especialidades activas del profesional (solo medicos pueden tenerlas). */
+  especialidadIds?: string[];
 };
 
 export type UsuarioRol = {

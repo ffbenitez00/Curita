@@ -34,6 +34,8 @@ const USUARIOS: Usuario[] = [
     email: 'lucia.fernandez@curita.com',
     fechaBaja: null,
     roles: ['MEDICO', 'AUDITOR'],
+    tipo: 'medico',
+    especialidadIds: ['e1', 'e2'],
   },
   {
     id: 'u2',
@@ -43,6 +45,8 @@ const USUARIOS: Usuario[] = [
     email: 'martin.gomez@curita.com',
     fechaBaja: null,
     roles: ['HOSPITAL_ADMIN'],
+    tipo: null,
+    especialidadIds: [],
   },
   {
     id: 'u3',
@@ -52,6 +56,8 @@ const USUARIOS: Usuario[] = [
     email: 'sofia.diaz@curita.com',
     fechaBaja: '2026-01-15T10:00:00.000Z',
     roles: ['RECEPCIONISTA'],
+    tipo: null,
+    especialidadIds: [],
   },
   {
     id: 'u4',
@@ -61,6 +67,8 @@ const USUARIOS: Usuario[] = [
     email: null,
     fechaBaja: null,
     roles: [],
+    tipo: null,
+    especialidadIds: [],
   },
 ];
 
@@ -119,4 +127,15 @@ function ConAcciones() {
 export const Acciones: Story = {
   name: 'Acciones',
   render: () => <ConAcciones />,
+};
+
+/** Con `profesionales.gestionar`, los médicos ganan la acción de asignar
+ *  especialidades (la misma modal que usaba /dashboard/profesionales). */
+export const ConEspecialidades: Story = {
+  name: 'Con especialidades',
+  args: {
+    usuarios: USUARIOS,
+    puedeGestionarProfesionales: true,
+    onGestionarEspecialidades: () => {},
+  },
 };

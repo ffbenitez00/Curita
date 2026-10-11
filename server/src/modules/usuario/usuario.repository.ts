@@ -1,7 +1,17 @@
-import { and, eq, isNull, sql, or } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 
 import type { Executor } from '../../db.js';
-import { persona, usuario, usuarioRol, rol } from '../../db/schema/index.js';
+import {
+  enfermero,
+  farmaceuta,
+  medico,
+  medicoEspecialidad,
+  persona,
+  rol,
+  usuario,
+  usuarioRol,
+} from '../../db/schema/index.js';
+import type { SubtipoProfesional } from '../profesional/profesional.repository.js';
 
 export type CreateUsuarioInput = {
   personaId: string;
@@ -43,6 +53,10 @@ export type UsuarioListado = {
   numeroDocumento: number | null;
   fechaBaja: Date | null;
   roles: string[];
+  /** Subtipo profesional registrado de la persona, o `null` si no es profesional. */
+  tipo: SubtipoProfesional | null;
+  /** Especialidades activas del profesional (solo medicos pueden tenerlas). */
+  especialidadIds: string[];
 };
 
 export interface UsuarioRepository {
@@ -224,7 +238,83 @@ export function createUsuarioRepository(executor: Executor): UsuarioRepository {
           numeroDocumento: fila.numeroDocumento,
           fechaBaja: fila.fechaBaja,
           roles: [fila.rolNombre],
+          tipo: null,
+          especialidadIds: [],
         });
+      }
+
+      // Datos de profesional de la pagina: subtipo y especialidades. Se resuelve
+      // por persona (no por usuario) porque `profesional` y sus subtipos cuelgan
+      // de `persona`. El tipo gana por orden: medico sobre enfermero sobre
+      // farmaceuta (una persona puede tener mas de un rol profesional).
+      if (items.length > 0) {
+        const personaIds = items.map((item) => item.personaId);
+        const [medicos, enfermeros, farmaceutas, especialidades] =
+          await Promise.all([
+            executor
+              .select({ idPersona: medico.idPersona })
+              .from(medico)
+              .where(
+                and(
+                  inArray(medico.idPersona, personaIds),
+                  isNull(medico.fechaBaja),
+                ),
+              ),
+            executor
+              .select({ idPersona: enfermero.idPersona })
+              .from(enfermero)
+              .where(
+                and(
+                  inArray(enfermero.idPersona, personaIds),
+                  isNull(enfermero.fechaBaja),
+                ),
+              ),
+            executor
+              .select({ idPersona: farmaceuta.idPersona })
+              .from(farmaceuta)
+              .where(
+                and(
+                  inArray(farmaceuta.idPersona, personaIds),
+                  isNull(farmaceuta.fechaBaja),
+                ),
+              ),
+            executor
+              .select({
+                idPersona: medicoEspecialidad.idPersona,
+                idEspecialidad: medicoEspecialidad.idEspecialidad,
+              })
+              .from(medicoEspecialidad)
+              .where(
+                and(
+                  inArray(medicoEspecialidad.idPersona, personaIds),
+                  isNull(medicoEspecialidad.fechaBaja),
+                ),
+              ),
+          ]);
+
+        const tipoPorPersona = new Map<string, SubtipoProfesional>();
+        for (const fila of farmaceutas) {
+          tipoPorPersona.set(fila.idPersona, 'farmaceuta');
+        }
+        for (const fila of enfermeros) {
+          tipoPorPersona.set(fila.idPersona, 'enfermero');
+        }
+        for (const fila of medicos) {
+          tipoPorPersona.set(fila.idPersona, 'medico');
+        }
+
+        const especialidadesPorPersona = new Map<string, string[]>();
+        for (const fila of especialidades) {
+          const actual = especialidadesPorPersona.get(fila.idPersona) ?? [];
+          actual.push(fila.idEspecialidad);
+          especialidadesPorPersona.set(fila.idPersona, actual);
+        }
+
+        for (const item of items) {
+          item.tipo = tipoPorPersona.get(item.personaId) ?? null;
+          item.especialidadIds =
+            especialidadesPorPersona.get(item.personaId) ?? [];
+        }
       }
 
       return {

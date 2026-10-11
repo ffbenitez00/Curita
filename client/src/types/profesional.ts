@@ -21,17 +21,6 @@ export type Profesional = {
   especialidadIds: string[];
 };
 
-export type ListarProfesionalesResponse = {
-  filas: Profesional[];
-  total: number;
-};
-
-export type ListarProfesionalesQuery = {
-  idEspecialidad?: string;
-  pagina: number;
-  porPagina: number;
-};
-
 /** Catálogo `GET /especialidades`. */
 export type Especialidad = { id: string; nombre: string };
 
