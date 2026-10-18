@@ -11,7 +11,7 @@ export type HospitalSeed = {
 export const HOSPITALES_SEED = [
   {
     nombre: 'Hospital Provincial Neuquén Dr. Eduardo Castro Rendón',
-    cuit: '30-64123789-4',
+    cuit: '30641237899',
     telefono: '+54 299 449-0100',
     email: 'contacto@hospitalcastrorendon.gob.ar',
     direccion: 'Av. Neuquén 1025',
@@ -20,7 +20,7 @@ export const HOSPITALES_SEED = [
   },
   {
     nombre: 'Hospital Bouquet Roldán',
-    cuit: '30-68541296-7',
+    cuit: '30685412965',
     telefono: '+54 299 442-5555',
     email: 'contacto@hospitalbouquetroldan.gob.ar',
     direccion: 'Av. Olascoaga 1259',
@@ -29,7 +29,7 @@ export const HOSPITALES_SEED = [
   },
   {
     nombre: 'Hospital Horacio Heller',
-    cuit: '30-70331547-2',
+    cuit: '30703315476',
     telefono: '+54 299 443-2121',
     email: 'contacto@hospitalheller.gob.ar',
     direccion: 'Av. del Trabajador 1050',
@@ -38,7 +38,7 @@ export const HOSPITALES_SEED = [
   },
   {
     nombre: 'Policlínico Neuquén',
-    cuit: '30-65987412-3',
+    cuit: '30659874128',
     telefono: '+54 299 448-9090',
     email: 'info@policliniconeuquen.com.ar',
     direccion: 'Av. Argentina 700',
@@ -47,7 +47,7 @@ export const HOSPITALES_SEED = [
   },
   {
     nombre: 'Sanatorio Colegio Médico de Neuquén',
-    cuit: '30-67412895-8',
+    cuit: '30674128955',
     telefono: '+54 299 447-3300',
     email: 'contacto@sanatoriocolegiomedico.com.ar',
     direccion: 'Rivadavia 265',

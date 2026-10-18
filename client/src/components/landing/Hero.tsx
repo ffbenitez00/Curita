@@ -1,12 +1,8 @@
-import { Button, Card, Chip } from '@heroui/react';
-import {
-  CalendarClock,
-  HeartPulse,
-  ShieldCheck,
-  Stethoscope,
-} from 'lucide-react';
+import { Button, Card } from '@heroui/react';
+import { CalendarClock, ShieldCheck, Stethoscope } from 'lucide-react';
 import { useNavigate } from 'react-router';
 
+import { HeroBackground } from '@/components/landing/HeroBackground';
 import { Container } from '@/components/layout/Container';
 
 const HIGHLIGHTS = [
@@ -19,13 +15,17 @@ export function Hero() {
   const navigate = useNavigate();
 
   return (
-    <section id="inicio" className="scroll-mt-20 py-16 sm:py-20 lg:py-28">
+    <section
+      id="inicio"
+      className="relative isolate scroll-mt-20 overflow-hidden py-16 sm:py-20 lg:py-28"
+    >
+      <HeroBackground />
       <Container>
         <div className="grid items-center gap-12 lg:grid-cols-2">
           <div className="text-center lg:text-left">
-            <Chip variant="soft" color="accent" size="sm">
-              Plataforma integral de salud
-            </Chip>
+            {/* <Chip variant="soft" color="accent" size="sm">
+              Sistema de Gestión Hospitalaria
+            </Chip> */}
 
             <h1 className="mt-5 text-4xl font-bold tracking-tight text-darkest-primary sm:text-5xl lg:text-6xl">
               La gestión de tu salud, simple y conectada
@@ -62,14 +62,9 @@ export function Hero() {
             <div className="absolute -inset-6 -z-10 rounded-[2rem] bg-primary-lighter blur-2xl" />
             <Card className="w-full">
               <Card.Header className="flex-row items-center gap-3">
-                <span className="flex size-11 items-center justify-center rounded-xl bg-primary-light text-primary-dark">
-                  <HeartPulse className="size-6" aria-hidden="true" />
-                </span>
                 <div>
                   <Card.Title>Tu panel de salud</Card.Title>
-                  <Card.Description>
-                    Todo en un mismo lugar, según tu rol.
-                  </Card.Description>
+                  <Card.Description>Todo en un mismo lugar.</Card.Description>
                 </div>
               </Card.Header>
               <Card.Content className="space-y-3 pt-2">

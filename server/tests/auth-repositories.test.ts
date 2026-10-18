@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Executor } from '../src/db.js';
 import { createHospitalRepository } from '../src/modules/hospital/hospital.repository.js';
 import { createPermisoRepository } from '../src/modules/permiso/permiso.repository.js';
-import { createUsuarioPermisoRepository } from '../src/modules/usuario/usuarioPermiso.repository.js';
 import { createUsuarioRolRepository } from '../src/modules/usuario/usuarioRol.repository.js';
 import { createUsuarioRepository } from '../src/modules/usuario/usuario.repository.js';
 
@@ -77,25 +76,26 @@ describe('usuarioRol repository', () => {
 });
 
 describe('permiso repositories', () => {
-  it('usuarioPermiso lista nombres directos', async () => {
+  it('permiso agrupa los nombres por rol y corta si no hay roles', async () => {
     const fake = buildFakeExecutor();
-    fake.setRows([{ nombre: 'ver_pacientes' }]);
-    const repo = createUsuarioPermisoRepository(fake.executor);
-
-    await expect(
-      repo.listarPermisosDirectosActivos('usuario-1'),
-    ).resolves.toEqual(['ver_pacientes']);
-  });
-
-  it('permiso lista nombres por roles y corta si no hay roles', async () => {
-    const fake = buildFakeExecutor();
-    fake.setRows([{ nombre: 'editar_turnos' }]);
+    fake.setRows([
+      { idRol: 'rol-1', nombre: 'editar_turnos' },
+      { idRol: 'rol-2', nombre: 'ver_pacientes' },
+      { idRol: 'rol-2', nombre: 'editar_pacientes' },
+    ]);
     const repo = createPermisoRepository(fake.executor);
 
-    await expect(repo.listarNombresPorRoles(['rol-1'])).resolves.toEqual([
-      'editar_turnos',
-    ]);
-    await expect(repo.listarNombresPorRoles([])).resolves.toEqual([]);
+    await expect(
+      repo.listarNombresAgrupadosPorRol(['rol-1', 'rol-2']),
+    ).resolves.toEqual(
+      new Map([
+        ['rol-1', ['editar_turnos']],
+        ['rol-2', ['ver_pacientes', 'editar_pacientes']],
+      ]),
+    );
+    await expect(repo.listarNombresAgrupadosPorRol([])).resolves.toEqual(
+      new Map(),
+    );
     expect(fake.select).toHaveBeenCalledOnce();
   });
 });
@@ -103,11 +103,19 @@ describe('permiso repositories', () => {
 describe('hospital repository', () => {
   it('listarPorIds devuelve hospitales y corta si no hay ids', async () => {
     const fake = buildFakeExecutor();
-    fake.setRows([{ id: 'hospital-1', nombre: 'Hospital Neuquén' }]);
+    fake.setRows([
+      {
+        id: 'hospital-1',
+        nombre: 'Hospital Neuquén',
+      },
+    ]);
     const repo = createHospitalRepository(fake.executor);
 
     await expect(repo.listarPorIds(['hospital-1'])).resolves.toEqual([
-      { id: 'hospital-1', nombre: 'Hospital Neuquén' },
+      {
+        id: 'hospital-1',
+        nombre: 'Hospital Neuquén',
+      },
     ]);
     await expect(repo.listarPorIds([])).resolves.toEqual([]);
     expect(fake.select).toHaveBeenCalledOnce();

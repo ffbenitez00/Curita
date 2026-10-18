@@ -1,11 +1,17 @@
 import type { Request, Response } from 'express';
 
 import type {
+  ActualizarPerfilInput,
   AvailabilityInput,
+  CambiarPasswordInput,
   SignInInput,
   SignUpInput,
 } from './auth.schemas.js';
 import type { AuthService, AvailabilityResponse } from './auth.service.js';
+
+function usuarioIdDe(res: Response): string {
+  return (res.locals.auth as { usuarioId: string }).usuarioId;
+}
 
 export function createAuthController(service: AuthService) {
   return {
@@ -41,9 +47,26 @@ export function createAuthController(service: AuthService) {
     },
 
     async me(_req: Request, res: Response): Promise<void> {
-      const auth = res.locals.auth as { usuarioId: string };
-      const session = await service.getSession(auth.usuarioId);
+      const session = await service.getSession(usuarioIdDe(res));
       res.json(session);
+    },
+
+    async cambiarPassword(_req: Request, res: Response): Promise<void> {
+      await service.cambiarPassword(
+        usuarioIdDe(res),
+        res.locals.body as CambiarPasswordInput,
+      );
+      // 204: el cliente invalida ['auth','me'] y lee de ahi el
+      // `must_change_password` ya actualizado.
+      res.status(204).send();
+    },
+
+    async actualizarPerfil(_req: Request, res: Response): Promise<void> {
+      await service.actualizarPerfil(
+        usuarioIdDe(res),
+        res.locals.body as ActualizarPerfilInput,
+      );
+      res.status(204).send();
     },
   };
 }

@@ -14,7 +14,12 @@ export function createTurnoController(service: TurnoService) {
   return {
     async listar(_req: Request, res: Response): Promise<void> {
       const query = res.locals.query as ListarTurnosQuery;
-      const resultado = await service.listar(res.locals.actor as Actor, query);
+      const permisos = (res.locals.permisos as string[] | undefined) ?? [];
+      const resultado = await service.listar(
+        res.locals.actor as Actor,
+        query,
+        permisos,
+      );
       res.json(resultado);
     },
 

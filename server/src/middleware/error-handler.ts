@@ -60,5 +60,8 @@ export function mapError(error: unknown): { status: number; body: ErrorBody } {
 export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   void _next;
   const { status, body } = mapError(error);
+  if (status >= 500) {
+    console.error('[error-handler]', error);
+  }
   res.status(status).json(body);
 };

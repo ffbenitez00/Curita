@@ -15,16 +15,17 @@ import { ApiError } from '@/lib/http';
 import { getMe, signIn as signInRequest } from '@/services/auth.service';
 import type { Session, SignInRequest } from '@/types/auth';
 
-type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
+export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
 
-type AuthContextValue = {
+export type AuthContextValue = {
   status: AuthStatus;
   session: Session | null;
   signIn: (input: SignInRequest) => Promise<Session>;
   signOut: () => void;
 };
 
-const AuthContext = createContext<AuthContextValue | null>(null);
+// eslint-disable-next-line react-refresh/only-export-components
+export const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();

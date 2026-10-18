@@ -123,3 +123,38 @@ export const signInSchema = z.object({
 });
 
 export type SignInInput = z.infer<typeof signInSchema>;
+
+export const cambiarPasswordSchema = z
+  .object({
+    passwordActual: z
+      .string({ message: 'Ingresá tu contraseña actual.' })
+      .min(1, { message: 'Ingresá tu contraseña actual.' })
+      .max(128),
+    passwordNuevo: z
+      .string({ message: 'Ingresá la nueva contraseña.' })
+      .min(8, { message: 'La contraseña debe tener al menos 8 caracteres.' })
+      .max(128, {
+        message: 'La contraseña no puede superar los 128 caracteres.',
+      }),
+    passwordConfirmacion: z
+      .string({ message: 'Confirmá la nueva contraseña.' })
+      .min(1, { message: 'Confirmá la nueva contraseña.' }),
+  })
+  .refine((data) => data.passwordNuevo === data.passwordConfirmacion, {
+    message: 'Las contraseñas no coinciden.',
+    path: ['passwordConfirmacion'],
+  });
+
+export const actualizarPerfilSchema = z.object({
+  passwordActual: z
+    .string({ message: 'Ingresá tu contraseña actual.' })
+    .min(1, { message: 'Ingresá tu contraseña actual.' })
+    .max(128),
+  // Reusa `emailSchema` para que el perfil acepte el mismo input que el alta y
+  // el inicio de sesion: con espacios alrededor y en cualquier caja.
+  email: emailSchema.optional().or(z.literal('')),
+  telefono: z.string().trim().max(20).optional().or(z.literal('')),
+});
+
+export type CambiarPasswordInput = z.infer<typeof cambiarPasswordSchema>;
+export type ActualizarPerfilInput = z.infer<typeof actualizarPerfilSchema>;

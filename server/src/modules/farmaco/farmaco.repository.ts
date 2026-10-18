@@ -65,6 +65,10 @@ export type CondicionListada = {
   descripcion: string | null;
 };
 
+/** Fila de los catalogos globales usados al dar de alta un farmaco. */
+export type PrincipioActivoListado = { id: string; nombre: string };
+export type ExcipienteListado = { id: string; nombre: string };
+
 export type ComponenteFarmaco = {
   idPrincipioActivo: string;
   cantidad: number | null;
@@ -110,11 +114,23 @@ export interface FarmacoRepository {
   buscarPorId(idFarmaco: string): Promise<FarmacoDetalle | undefined>;
   buscarPorTexto(
     search: string,
-    limite: number,
+    limit: number,
+    offset: number,
   ): Promise<{ filas: FarmacoListado[]; total: number }>;
   listarCondiciones(): Promise<CondicionListada[]>;
+  listarPrincipiosActivos(): Promise<PrincipioActivoListado[]>;
+  listarExcipientes(): Promise<ExcipienteListado[]>;
   listarContraindicaciones(idFarmaco: string): Promise<Contraindicaciones>;
   crear(input: CrearFarmacoInput): Promise<{ id: string }>;
+  /** Reemplaza la fila base y la composicion/contraindicaciones activas. */
+  actualizar(idFarmaco: string, input: CrearFarmacoInput): Promise<boolean>;
+  darDeBaja(idFarmaco: string): Promise<boolean>;
+  crearPrincipioActivo(nombre: string): Promise<{ id: string }>;
+  actualizarPrincipioActivo(id: string, nombre: string): Promise<boolean>;
+  darDeBajaPrincipioActivo(id: string): Promise<boolean>;
+  crearExcipiente(nombre: string): Promise<{ id: string }>;
+  actualizarExcipiente(id: string, nombre: string): Promise<boolean>;
+  darDeBajaExcipiente(id: string): Promise<boolean>;
 }
 
 /**
@@ -169,16 +185,20 @@ export function createFarmacoRepository(
       };
     },
 
-    async buscarPorTexto(search, limite) {
-      const patron = `%${escaparLike(search)}%`;
-      const condiciones = and(
-        isNull(farmaco.fechaBaja),
-        or(
-          ilike(farmaco.nombreComercial, patron),
-          ilike(farmaco.descripcion, patron),
-          ilike(farmaco.laboratorio, patron),
-        ),
-      )!;
+    async buscarPorTexto(search, limit, offset) {
+      const termino = search.trim();
+      // Sin termino se lista todo el catalogo activo: el `ilike` sobre un patron
+      // vacio igual filtraria por cadenas con texto, no es un comodin.
+      const filtro = termino
+        ? or(
+            ilike(farmaco.nombreComercial, `%${escaparLike(termino)}%`),
+            ilike(farmaco.descripcion, `%${escaparLike(termino)}%`),
+            ilike(farmaco.laboratorio, `%${escaparLike(termino)}%`),
+          )!
+        : undefined;
+      const condiciones = filtro
+        ? and(isNull(farmaco.fechaBaja), filtro)!
+        : isNull(farmaco.fechaBaja);
 
       const [filas, [{ total }]] = await Promise.all([
         executor
@@ -188,7 +208,8 @@ export function createFarmacoRepository(
           // El nombre comercial ordena por igual que la relevancia y es estable:
           // la busqueda es por texto y no hay indice full-text todavia.
           .orderBy(asc(farmaco.nombreComercial))
-          .limit(limite),
+          .limit(limit)
+          .offset(offset),
         executor.select({ total: count() }).from(farmaco).where(condiciones),
       ]);
 
@@ -206,6 +227,25 @@ export function createFarmacoRepository(
         .from(condicion)
         .where(isNull(condicion.fechaBaja))
         .orderBy(asc(condicion.nombre));
+    },
+
+    listarPrincipiosActivos() {
+      return executor
+        .select({
+          id: principioActivo.id,
+          nombre: principioActivo.nombreGenerico,
+        })
+        .from(principioActivo)
+        .where(isNull(principioActivo.fechaBaja))
+        .orderBy(asc(principioActivo.nombreGenerico));
+    },
+
+    listarExcipientes() {
+      return executor
+        .select({ id: excipiente.id, nombre: excipiente.nombreGenerico })
+        .from(excipiente)
+        .where(isNull(excipiente.fechaBaja))
+        .orderBy(asc(excipiente.nombreGenerico));
     },
 
     listarContraindicaciones(idFarmaco) {
@@ -229,58 +269,204 @@ export function createFarmacoRepository(
           })
           .returning({ id: farmaco.id });
 
-        // `values([])` no es un insert valido, asi que cada tabla se escribe
-        // solo si tiene algo. Un unico insert multi-fila por tabla en vez de uno
-        // por elemento.
-        if (input.principiosActivos.length > 0) {
-          await tx.insert(farmacoPA).values(
-            input.principiosActivos.map((componente) => ({
-              idFarmaco: creado.id,
-              idPrincipioActivo: componente.idPrincipioActivo,
-              cantidad: componente.cantidad,
-              unidad: componente.unidad,
-            })),
-          );
-        }
-
-        if (input.excipientes.length > 0) {
-          await tx.insert(farmacoEX).values(
-            input.excipientes.map((componente) => ({
-              idFarmaco: creado.id,
-              idExcipiente: componente.idExcipiente,
-              cantidad: componente.cantidad,
-              unidad: componente.unidad,
-              funcion: componente.funcion,
-            })),
-          );
-        }
-
-        if (input.contraindicadoEn.length > 0) {
-          await tx.insert(contraindicadoEn).values(
-            input.contraindicadoEn.map((idCondicion) => ({
-              idFarmaco: creado.id,
-              idCondicion,
-            })),
-          );
-        }
-
-        if (input.contraindicadoCon.length > 0) {
-          // La direccion siempre es "farmaco nuevo -> farmaco relacionado": el
-          // `contraindicado_con` guarda la pareja en ese sentido, asi que
-          // mandarlo al reves haria que `GET /farmacos/:id` no muestre la
-          // relacion que el cliente declaro.
-          await tx.insert(contraindicadoCon).values(
-            input.contraindicadoCon.map((idFarmacoRelacionado) => ({
-              idFarmaco: creado.id,
-              idFarmacoRelacionado,
-            })),
-          );
-        }
+        await escribirComposicion(tx, creado.id, input);
 
         return { id: creado.id };
       });
     },
+
+    async actualizar(idFarmaco, input) {
+      return transaction(async (tx) => {
+        const [base] = await tx
+          .update(farmaco)
+          .set({
+            nombreComercial: input.nombreComercial,
+            descripcion: input.descripcion,
+            presentacion: input.presentacion,
+            cantidad: input.cantidad,
+            unidad: input.unidad,
+            laboratorio: input.laboratorio,
+            fechaActualizacion: new Date(),
+          })
+          .where(and(eq(farmaco.id, idFarmaco), isNull(farmaco.fechaBaja)))
+          .returning({ id: farmaco.id });
+
+        if (!base) {
+          return false;
+        }
+
+        // La composicion y las contraindicaciones del request reemplazan a las
+        // activas: se dan de baja (soft delete) y se reinsertan, que es lo que
+        // deja libres los indices unicos parciales de asignacion activa.
+        const ahora = new Date();
+        await darDeBajaAsignaciones(tx, idFarmaco, ahora);
+        await escribirComposicion(tx, idFarmaco, input);
+
+        return true;
+      });
+    },
+
+    async darDeBaja(idFarmaco) {
+      const ahora = new Date();
+      const filas = await executor
+        .update(farmaco)
+        .set({ fechaBaja: ahora, fechaActualizacion: ahora })
+        .where(and(eq(farmaco.id, idFarmaco), isNull(farmaco.fechaBaja)))
+        .returning({ id: farmaco.id });
+      return filas.length > 0;
+    },
+
+    async crearPrincipioActivo(nombre) {
+      const filas = await executor
+        .insert(principioActivo)
+        .values({ nombreGenerico: nombre })
+        .returning({ id: principioActivo.id });
+      return filas[0];
+    },
+
+    async actualizarPrincipioActivo(id, nombre) {
+      const filas = await executor
+        .update(principioActivo)
+        .set({ nombreGenerico: nombre, fechaActualizacion: new Date() })
+        .where(
+          and(eq(principioActivo.id, id), isNull(principioActivo.fechaBaja)),
+        )
+        .returning({ id: principioActivo.id });
+      return filas.length > 0;
+    },
+
+    async darDeBajaPrincipioActivo(id) {
+      const ahora = new Date();
+      const filas = await executor
+        .update(principioActivo)
+        .set({ fechaBaja: ahora, fechaActualizacion: ahora })
+        .where(
+          and(eq(principioActivo.id, id), isNull(principioActivo.fechaBaja)),
+        )
+        .returning({ id: principioActivo.id });
+      return filas.length > 0;
+    },
+
+    async crearExcipiente(nombre) {
+      const filas = await executor
+        .insert(excipiente)
+        .values({ nombreGenerico: nombre })
+        .returning({ id: excipiente.id });
+      return filas[0];
+    },
+
+    async actualizarExcipiente(id, nombre) {
+      const filas = await executor
+        .update(excipiente)
+        .set({ nombreGenerico: nombre, fechaActualizacion: new Date() })
+        .where(and(eq(excipiente.id, id), isNull(excipiente.fechaBaja)))
+        .returning({ id: excipiente.id });
+      return filas.length > 0;
+    },
+
+    async darDeBajaExcipiente(id) {
+      const ahora = new Date();
+      const filas = await executor
+        .update(excipiente)
+        .set({ fechaBaja: ahora, fechaActualizacion: ahora })
+        .where(and(eq(excipiente.id, id), isNull(excipiente.fechaBaja)))
+        .returning({ id: excipiente.id });
+      return filas.length > 0;
+    },
   };
+}
+
+/**
+ * Escribe la composicion y las contraindicaciones del farmaco. `values([])` no
+ * es un insert valido, asi que cada tabla se escribe solo si tiene algo: un
+ * unico insert multi-fila por tabla en vez de uno por elemento.
+ */
+async function escribirComposicion(
+  executor: Executor,
+  idFarmaco: string,
+  input: CrearFarmacoInput,
+): Promise<void> {
+  if (input.principiosActivos.length > 0) {
+    await executor.insert(farmacoPA).values(
+      input.principiosActivos.map((componente) => ({
+        idFarmaco,
+        idPrincipioActivo: componente.idPrincipioActivo,
+        cantidad: componente.cantidad,
+        unidad: componente.unidad,
+      })),
+    );
+  }
+
+  if (input.excipientes.length > 0) {
+    await executor.insert(farmacoEX).values(
+      input.excipientes.map((componente) => ({
+        idFarmaco,
+        idExcipiente: componente.idExcipiente,
+        cantidad: componente.cantidad,
+        unidad: componente.unidad,
+        funcion: componente.funcion,
+      })),
+    );
+  }
+
+  if (input.contraindicadoEn.length > 0) {
+    await executor.insert(contraindicadoEn).values(
+      input.contraindicadoEn.map((idCondicion) => ({
+        idFarmaco,
+        idCondicion,
+      })),
+    );
+  }
+
+  if (input.contraindicadoCon.length > 0) {
+    // La direccion siempre es "farmaco -> farmaco relacionado": el
+    // `contraindicado_con` guarda la pareja en ese sentido, asi que mandarlo al
+    // reves haria que `GET /farmacos/:id` no muestre la relacion declarada.
+    await executor.insert(contraindicadoCon).values(
+      input.contraindicadoCon.map((idFarmacoRelacionado) => ({
+        idFarmaco,
+        idFarmacoRelacionado,
+      })),
+    );
+  }
+}
+
+/** Da de baja las asignaciones activas del farmaco (soft delete). */
+async function darDeBajaAsignaciones(
+  executor: Executor,
+  idFarmaco: string,
+  ahora: Date,
+): Promise<void> {
+  await executor
+    .update(farmacoPA)
+    .set({ fechaBaja: ahora, fechaActualizacion: ahora })
+    .where(
+      and(eq(farmacoPA.idFarmaco, idFarmaco), isNull(farmacoPA.fechaBaja)),
+    );
+  await executor
+    .update(farmacoEX)
+    .set({ fechaBaja: ahora, fechaActualizacion: ahora })
+    .where(
+      and(eq(farmacoEX.idFarmaco, idFarmaco), isNull(farmacoEX.fechaBaja)),
+    );
+  await executor
+    .update(contraindicadoEn)
+    .set({ fechaBaja: ahora, fechaActualizacion: ahora })
+    .where(
+      and(
+        eq(contraindicadoEn.idFarmaco, idFarmaco),
+        isNull(contraindicadoEn.fechaBaja),
+      ),
+    );
+  await executor
+    .update(contraindicadoCon)
+    .set({ fechaBaja: ahora, fechaActualizacion: ahora })
+    .where(
+      and(
+        eq(contraindicadoCon.idFarmaco, idFarmaco),
+        isNull(contraindicadoCon.fechaBaja),
+      ),
+    );
 }
 
 /** Principios activos y excipientes del farmaco, en dos consultas. */

@@ -23,6 +23,9 @@ export function SignInForm({
   return (
     <form
       className="space-y-4"
+      // `noValidate`: la validacion la hace `validateSignIn` en la pagina; sin
+      // esto el navegador bloquea el submit y esos mensajes nunca aparecen.
+      noValidate
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();

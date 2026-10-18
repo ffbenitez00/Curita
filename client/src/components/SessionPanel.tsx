@@ -37,9 +37,21 @@ export function SessionPanel({ title, description, children }: Props) {
                 Roles:{' '}
                 {session.roles.map((rol) => rol.nombre).join(', ') || '—'}
               </p>
+              {session.usuario.mustChangePassword ? (
+                <p className="text-amber-700">
+                  Tenés que cambiar tu contraseña inicial.
+                </p>
+              ) : null}
             </div>
           ) : null}
           {children}
+          <Button
+            variant="secondary"
+            className="w-full"
+            onPress={() => navigate('/cuenta')}
+          >
+            Configurar mi cuenta
+          </Button>
           <Button variant="ghost" className="w-full" onPress={handleSignOut}>
             Cerrar sesión
           </Button>

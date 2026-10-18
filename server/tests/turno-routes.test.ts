@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createApp } from '../src/app.js';
 import { AppError } from '../src/lib/http-error.js';
+import type { RequirePermiso } from '../src/middleware/authorize.js';
 import {
   ROLES_TURNO_ADMIN,
   ROLES_TURNO_ESTADO,
@@ -11,6 +12,7 @@ import {
   ROLES_TURNO_VISITA,
 } from '../src/modules/turno/turno.dependencies.js';
 import type { TurnoService } from '../src/modules/turno/turno.service.js';
+import { requirePermisoCon } from './helpers/requirePermiso.js';
 
 const HOSPITAL = '11111111-1111-4111-8111-111111111111';
 const UUID = '22222222-2222-4222-8222-222222222222';
@@ -77,10 +79,12 @@ function app(
   authenticate: express.RequestHandler = pass,
   requireEstado: express.RequestHandler = enHospital(HOSPITAL),
   requireVisita: express.RequestHandler = enHospital(HOSPITAL),
+  requirePermiso: RequirePermiso = () => pass,
 ) {
   return createApp({
     turnoService: service,
     authenticate,
+    requirePermiso,
     turnoRequireHospital: requireHospital,
     turnoRequireAdmin: requireAdmin,
     turnoRequireEstado: requireEstado,
@@ -113,6 +117,8 @@ describe('GET /turnos', () => {
         pagina: 1,
         porPagina: 50,
       }),
+      // `requirePermiso` de la base no escribe permisos: el controller pasa [].
+      [],
     );
   });
 
@@ -395,5 +401,77 @@ describe('/consultorios', () => {
       .send({ hospitalId: HOSPITAL, numero: 0 });
 
     expect(res.status).toBe(400);
+  });
+});
+
+describe('permisos de turnos (createRequirePermiso)', () => {
+  /**
+   * `requirePermisoCon` monta el middleware real con repos fakes: quitar un
+   * permiso de la lista simula el rol del actor sin esa fila en `permiso_rol`.
+   * El gate de rol (`enHospital`) pasa en todos los casos: si igual hay 403,
+   * mando el permiso y no el rol.
+   */
+  function appConPermisos(permisos: string[], service = buildService()) {
+    return createApp({
+      turnoService: service,
+      authenticate: pass,
+      requirePermiso: requirePermisoCon(permisos),
+      turnoRequireHospital: enHospital(HOSPITAL),
+      turnoRequireAdmin: pass,
+      turnoRequireEstado: enHospital(HOSPITAL),
+      turnoRequireVisita: enHospital(HOSPITAL),
+    });
+  }
+
+  it('GET /turnos responde 200 con turnos.ver', async () => {
+    const service = buildService();
+    const res = await request(appConPermisos(['turnos.ver'], service))
+      .get(`/turnos?hospitalId=${HOSPITAL}&fecha=2026-03-10`)
+      .set('X-Rol-Activo', 'rol-r1:h1');
+
+    expect(res.status).toBe(200);
+    // El permiso resuelto por `createRequirePermiso` llega al service: sin
+    // `turnos.ver_todos` ahi es donde se acota el listado a filas propias.
+    expect(service.listar).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      ['turnos.ver'],
+    );
+  });
+
+  it('GET /turnos responde 403 sin turnos.ver (rol pasa, permiso falta)', async () => {
+    const service = buildService();
+    const res = await request(appConPermisos([], service))
+      .get(`/turnos?hospitalId=${HOSPITAL}&fecha=2026-03-10`)
+      .set('X-Rol-Activo', 'rol-r1:h1');
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('PERMISO_INSUFICIENTE');
+    expect(service.listar).not.toHaveBeenCalled();
+  });
+
+  it('POST /estados a en_espera exige turnos.recepcionar', async () => {
+    const ok = await request(appConPermisos(['turnos.recepcionar']))
+      .post(`/turnos/${UUID}/estados`)
+      .set('X-Rol-Activo', 'rol-r1:h1')
+      .send({ hospitalId: HOSPITAL, estado: 'en_espera' });
+    expect(ok.status).toBe(201);
+
+    const sinPermiso = await request(appConPermisos(['turnos.atender']))
+      .post(`/turnos/${UUID}/estados`)
+      .set('X-Rol-Activo', 'rol-r1:h1')
+      .send({ hospitalId: HOSPITAL, estado: 'en_espera' });
+    expect(sinPermiso.status).toBe(403);
+    expect(sinPermiso.body.error.code).toBe('PERMISO_INSUFICIENTE');
+  });
+
+  it('POST /estados a cancelado exige turnos.cancelar', async () => {
+    const res = await request(appConPermisos(['turnos.atender']))
+      .post(`/turnos/${UUID}/estados`)
+      .set('X-Rol-Activo', 'rol-r1:h1')
+      .send({ hospitalId: HOSPITAL, estado: 'cancelado' });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('PERMISO_INSUFICIENTE');
   });
 });

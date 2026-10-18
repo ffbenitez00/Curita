@@ -47,10 +47,5 @@ export function createEstudioController(service: EstudioService) {
       );
       res.json(resultado);
     },
-
-    async listarCondiciones(_req: Request, res: Response): Promise<void> {
-      const condiciones = await service.listarCondiciones();
-      res.json(condiciones);
-    },
   };
 }

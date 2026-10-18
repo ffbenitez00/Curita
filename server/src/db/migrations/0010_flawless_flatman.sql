@@ -1,0 +1,1 @@
+ALTER TABLE "hospital" ADD COLUMN "minutos_tolerancia" integer;

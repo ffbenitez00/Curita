@@ -13,7 +13,6 @@ import type {
   PersonaRepository,
 } from '../src/modules/persona/persona.repository.js';
 import type { RolRepository } from '../src/modules/rol/rol.repository.js';
-import type { UsuarioPermisoRepository } from '../src/modules/usuario/usuarioPermiso.repository.js';
 import type { UsuarioRolRepository } from '../src/modules/usuario/usuarioRol.repository.js';
 import type { UsuarioRepository } from '../src/modules/usuario/usuario.repository.js';
 import type { PasswordHasher } from '../src/lib/password.js';
@@ -38,7 +37,6 @@ function buildDeps(overrides?: {
   rol?: Partial<RolRepository>;
   usuarioRol?: Partial<UsuarioRolRepository>;
   paciente?: Partial<PacienteRepository>;
-  usuarioPermiso?: Partial<UsuarioPermisoRepository>;
   permiso?: Partial<PermisoRepository>;
   hospital?: Partial<HospitalRepository>;
   tokenService?: Partial<TokenService>;
@@ -58,7 +56,9 @@ function buildDeps(overrides?: {
   const persona: PersonaRepository = {
     buscarPorNumeroDocumento: vi.fn().mockResolvedValue(undefined),
     buscarPorEmail: vi.fn().mockResolvedValue(undefined),
+    buscarPorEmailExcluyendo: vi.fn().mockResolvedValue(undefined),
     crear: vi.fn().mockResolvedValue(personaCreada),
+    actualizar: vi.fn().mockResolvedValue(personaCreada),
     ...overrides?.persona,
   };
   const usuario: UsuarioRepository = {
@@ -67,32 +67,58 @@ function buildDeps(overrides?: {
       .mockResolvedValue({ id: 'usuario-1', personaId: 'persona-1' }),
     buscarPorEmailConCredenciales: vi.fn().mockResolvedValue(undefined),
     buscarActivoPorId: vi.fn().mockResolvedValue(undefined),
+    buscarPasswordHashPorId: vi.fn().mockResolvedValue('hash'),
+    listarPorHospital: vi.fn().mockResolvedValue({ items: [], total: 0 }),
+    actualizarPasswordHash: vi.fn().mockResolvedValue(undefined),
+    darDeBaja: vi.fn().mockResolvedValue(undefined),
+    reactivar: vi.fn().mockResolvedValue(undefined),
     ...overrides?.usuario,
   };
   const rol: RolRepository = {
     buscarPorNombre: vi.fn().mockResolvedValue({ id: 'rol-paciente' }),
+    listarActivos: vi.fn().mockResolvedValue([]),
+    listarConPermisosActivos: vi.fn().mockResolvedValue([]),
+    buscarActivoPorId: vi.fn().mockResolvedValue(undefined),
+    reemplazarPermisos: vi.fn().mockResolvedValue(undefined),
     ...overrides?.rol,
   };
   const usuarioRol: UsuarioRolRepository = {
     asignar: vi.fn().mockResolvedValue(undefined),
     listarAsignacionesActivas: vi.fn().mockResolvedValue([]),
+    listarPorUsuario: vi.fn().mockResolvedValue([]),
+    listarPorHospital: vi.fn().mockResolvedValue([]),
+    darDeBajaAsignacion: vi.fn().mockResolvedValue(undefined),
+    listarAsignacionesPorIds: vi.fn().mockResolvedValue([]),
     ...overrides?.usuarioRol,
   };
   const paciente: PacienteRepository = {
     crear: vi.fn().mockResolvedValue({ personaId: 'persona-1' }),
     buscarPorUsuario: vi.fn().mockResolvedValue(undefined),
+    listar: vi.fn().mockResolvedValue({ filas: [], total: 0 }),
+    obtenerPorId: vi.fn().mockResolvedValue(undefined),
+    crearPersonaYPaciente: vi
+      .fn()
+      .mockResolvedValue({ idPersona: 'persona-1' }),
     ...overrides?.paciente,
   };
-  const usuarioPermiso: UsuarioPermisoRepository = {
-    listarPermisosDirectosActivos: vi.fn().mockResolvedValue([]),
-    ...overrides?.usuarioPermiso,
-  };
   const permiso: PermisoRepository = {
-    listarNombresPorRoles: vi.fn().mockResolvedValue([]),
+    listarNombresAgrupadosPorRol: vi.fn().mockResolvedValue(new Map()),
+    listarActivos: vi.fn().mockResolvedValue([]),
+    listarActivosPorIds: vi.fn().mockResolvedValue([]),
     ...overrides?.permiso,
   };
   const hospital: HospitalRepository = {
     listarPorIds: vi.fn().mockResolvedValue([]),
+    listar: vi.fn().mockResolvedValue([]),
+    crear: vi.fn().mockResolvedValue({ id: 'hospital-1' }),
+    actualizar: vi.fn().mockResolvedValue(true),
+    obtenerConfiguracion: vi
+      .fn()
+      .mockResolvedValue({ id: 'hospital-1', minutosTolerancia: 0 }),
+    actualizarConfiguracion: vi.fn().mockResolvedValue(true),
+    marcarBaja: vi.fn().mockResolvedValue(true),
+    reactivar: vi.fn().mockResolvedValue(false),
+    existeActivo: vi.fn().mockResolvedValue(true),
     ...overrides?.hospital,
   };
   const tokenService: TokenService = {
@@ -121,7 +147,6 @@ function buildDeps(overrides?: {
     personaRepository: persona,
     usuarioRepository: usuario,
     usuarioRolRepository: usuarioRol,
-    usuarioPermisoRepository: usuarioPermiso,
     permisoRepository: permiso,
     hospitalRepository: hospital,
     tokenService,
@@ -135,7 +160,6 @@ function buildDeps(overrides?: {
     rol,
     usuarioRol,
     paciente,
-    usuarioPermiso,
     permiso,
     hospital,
     tokenService,
@@ -377,7 +401,7 @@ describe('authService.signIn', () => {
 });
 
 describe('authService.getSession', () => {
-  it('compone persona, roles, permisos únicos y hospitales', async () => {
+  it('compone persona, roles con sus permisos y hospitales', async () => {
     const { service } = buildDeps({
       usuario: {
         buscarActivoPorId: vi.fn().mockResolvedValue({
@@ -386,6 +410,7 @@ describe('authService.getSession', () => {
           nombre: 'Ana',
           apellido: 'Pérez',
           email: 'ana@example.com',
+          mustChangePassword: true,
         }),
       },
       usuarioRol: {
@@ -400,26 +425,29 @@ describe('authService.getSession', () => {
         ]),
       },
       permiso: {
-        listarNombresPorRoles: vi
-          .fn()
-          .mockResolvedValue(['ver_turnos', 'ver_turnos']),
-      },
-      usuarioPermiso: {
-        listarPermisosDirectosActivos: vi
-          .fn()
-          .mockResolvedValue(['ver_turnos', 'editar_perfil']),
+        listarNombresAgrupadosPorRol: vi.fn().mockResolvedValue(
+          new Map([
+            ['rol-paciente', []],
+            ['rol-medico', ['ver_turnos', 'editar_perfil']],
+          ]),
+        ),
       },
       hospital: {
-        listarPorIds: vi
-          .fn()
-          .mockResolvedValue([
-            { id: 'hospital-1', nombre: 'Hospital Neuquén' },
-          ]),
+        listarPorIds: vi.fn().mockResolvedValue([
+          {
+            id: 'hospital-1',
+            nombre: 'Hospital Neuquén',
+          },
+        ]),
       },
     });
 
     await expect(service.getSession('usuario-1')).resolves.toEqual({
-      usuario: { id: 'usuario-1', personaId: 'persona-1' },
+      usuario: {
+        id: 'usuario-1',
+        personaId: 'persona-1',
+        mustChangePassword: true,
+      },
       persona: {
         id: 'persona-1',
         nombre: 'Ana',
@@ -427,12 +455,25 @@ describe('authService.getSession', () => {
         email: 'ana@example.com',
       },
       roles: [
-        { id: 'rol-paciente', nombre: 'PACIENTE', idHospital: null },
-        { id: 'rol-medico', nombre: 'MEDICO', idHospital: 'hospital-1' },
+        {
+          id: 'rol-paciente',
+          nombre: 'PACIENTE',
+          idHospital: null,
+          permisos: [],
+        },
+        {
+          id: 'rol-medico',
+          nombre: 'MEDICO',
+          idHospital: 'hospital-1',
+          permisos: ['ver_turnos', 'editar_perfil'],
+        },
       ],
-      permisos: ['ver_turnos', 'editar_perfil'],
       hospitales: [
-        { id: 'hospital-1', nombre: 'Hospital Neuquén', roles: ['MEDICO'] },
+        {
+          id: 'hospital-1',
+          nombre: 'Hospital Neuquén',
+          roles: ['MEDICO'],
+        },
       ],
     });
   });
@@ -457,6 +498,7 @@ describe('authService.getSession', () => {
           nombre: 'Ana',
           apellido: 'Pérez',
           email: 'ana@example.com',
+          mustChangePassword: false,
         }),
       },
     });
@@ -465,5 +507,149 @@ describe('authService.getSession', () => {
 
     expect(JSON.stringify(session)).not.toContain('password');
     expect(JSON.stringify(session)).not.toContain('hash');
+  });
+});
+
+const USUARIO_ACTIVO = {
+  id: 'usuario-1',
+  personaId: 'persona-1',
+  nombre: 'Ana',
+  apellido: 'Pérez',
+  email: 'ana@example.com',
+  mustChangePassword: true,
+};
+
+describe('authService.cambiarPassword', () => {
+  const input = {
+    passwordActual: 'secreto123',
+    passwordNuevo: 'otroSecreto456',
+    passwordConfirmacion: 'otroSecreto456',
+  };
+
+  it('verifica la clave actual y guarda el hash nuevo', async () => {
+    const { service, usuario, hasher } = buildDeps({
+      usuario: {
+        buscarActivoPorId: vi.fn().mockResolvedValue(USUARIO_ACTIVO),
+        buscarPasswordHashPorId: vi.fn().mockResolvedValue('hash-actual'),
+      },
+    });
+
+    await service.cambiarPassword('usuario-1', input);
+
+    expect(hasher.verify).toHaveBeenCalledWith('secreto123', 'hash-actual');
+    expect(hasher.hash).toHaveBeenCalledWith('otroSecreto456');
+    expect(usuario.actualizarPasswordHash).toHaveBeenCalledWith(
+      'usuario-1',
+      'hash-seguro',
+    );
+  });
+
+  it('rechaza con 401 PASSWORD_INCORRECTA sin tocar el repositorio', async () => {
+    const { service, usuario, hasher } = buildDeps({
+      usuario: {
+        buscarActivoPorId: vi.fn().mockResolvedValue(USUARIO_ACTIVO),
+        buscarPasswordHashPorId: vi.fn().mockResolvedValue('hash-actual'),
+      },
+      hasher: { verify: vi.fn().mockResolvedValue(false) },
+    });
+
+    await expect(
+      service.cambiarPassword('usuario-1', input),
+    ).rejects.toMatchObject({ status: 401, code: 'PASSWORD_INCORRECTA' });
+    expect(hasher.hash).not.toHaveBeenCalled();
+    expect(usuario.actualizarPasswordHash).not.toHaveBeenCalled();
+  });
+
+  it('falla con 404 si el usuario está dado de baja', async () => {
+    const { service, usuario } = buildDeps({
+      usuario: { buscarActivoPorId: vi.fn().mockResolvedValue(undefined) },
+    });
+
+    await expect(
+      service.cambiarPassword('usuario-1', input),
+    ).rejects.toMatchObject({ status: 404, code: 'USUARIO_NO_ENCONTRADO' });
+    expect(usuario.actualizarPasswordHash).not.toHaveBeenCalled();
+  });
+});
+
+describe('authService.actualizarPerfil', () => {
+  it('normaliza el email y actualiza la persona', async () => {
+    const { service, persona } = buildDeps({
+      usuario: {
+        buscarActivoPorId: vi.fn().mockResolvedValue(USUARIO_ACTIVO),
+        buscarPasswordHashPorId: vi.fn().mockResolvedValue('hash-actual'),
+      },
+      persona: {
+        buscarPorEmailExcluyendo: vi.fn().mockResolvedValue(undefined),
+      },
+    });
+
+    await service.actualizarPerfil('usuario-1', {
+      passwordActual: 'secreto123',
+      email: '  Nuevo@Correo.COM ',
+      telefono: '  299 123 4567 ',
+    });
+
+    expect(persona.buscarPorEmailExcluyendo).toHaveBeenCalledWith(
+      'nuevo@correo.com',
+      'persona-1',
+    );
+    expect(persona.actualizar).toHaveBeenCalledWith('persona-1', {
+      email: 'nuevo@correo.com',
+      telefono: '299 123 4567',
+    });
+  });
+
+  it('rechaza con 409 si el email ya lo usa otra persona (Review Focus)', async () => {
+    const { service, persona } = buildDeps({
+      usuario: {
+        buscarActivoPorId: vi.fn().mockResolvedValue(USUARIO_ACTIVO),
+        buscarPasswordHashPorId: vi.fn().mockResolvedValue('hash-actual'),
+      },
+      persona: {
+        buscarPorEmailExcluyendo: vi
+          .fn()
+          .mockResolvedValue({ id: 'persona-2' }),
+      },
+    });
+
+    await expect(
+      service.actualizarPerfil('usuario-1', {
+        passwordActual: 'secreto123',
+        email: 'ocupado@correo.com',
+      }),
+    ).rejects.toMatchObject({ status: 409, code: 'EMAIL_DUPLICADO' });
+    expect(persona.actualizar).not.toHaveBeenCalled();
+  });
+
+  it('no toca la contraseña: must_change_password sigue igual (Review Focus)', async () => {
+    const { service, usuario } = buildDeps({
+      usuario: {
+        buscarActivoPorId: vi.fn().mockResolvedValue(USUARIO_ACTIVO),
+        buscarPasswordHashPorId: vi.fn().mockResolvedValue('hash-actual'),
+      },
+    });
+
+    await service.actualizarPerfil('usuario-1', {
+      passwordActual: 'secreto123',
+      telefono: '299 123 4567',
+    });
+
+    expect(usuario.actualizarPasswordHash).not.toHaveBeenCalled();
+  });
+
+  it('no escribe la persona si no llega ningún campo a actualizar', async () => {
+    const { service, persona } = buildDeps({
+      usuario: {
+        buscarActivoPorId: vi.fn().mockResolvedValue(USUARIO_ACTIVO),
+        buscarPasswordHashPorId: vi.fn().mockResolvedValue('hash-actual'),
+      },
+    });
+
+    await service.actualizarPerfil('usuario-1', {
+      passwordActual: 'secreto123',
+    });
+
+    expect(persona.actualizar).not.toHaveBeenCalled();
   });
 });

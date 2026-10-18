@@ -1,30 +1,7 @@
 import type { Session } from '@/types/auth';
 
-const SUPER_ADMIN = 'SUPER_ADMIN';
-const PACIENTE = 'PACIENTE';
-
-function tieneRolGlobal(session: Session, nombre: string): boolean {
-  return session.roles.some(
-    (rol) => rol.idHospital === null && rol.nombre === nombre,
-  );
-}
-
-export function resolveLanding(session: Session): string {
-  if (tieneRolGlobal(session, SUPER_ADMIN)) {
-    return '/dashboard';
-  }
-
-  if (session.hospitales.length === 1) {
-    return `/portal/${session.hospitales[0].id}`;
-  }
-
-  if (session.hospitales.length > 1) {
-    return '/portal/select';
-  }
-
-  if (tieneRolGlobal(session, PACIENTE)) {
-    return '/portal';
-  }
-
-  return '/sin-acceso';
+// Plan 012: unica redireccion para todo usuario autenticado. El dashboard se
+// adapta al rol activo y las rutas que requieren permiso redirigen a este home.
+export function resolveLanding(_session: Session): string {
+  return '/dashboard';
 }

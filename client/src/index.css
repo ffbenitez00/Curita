@@ -9,6 +9,48 @@
   --color-primary-lighter: #dcf2ed;
   --color-pure-white: #ffffff;
   --color-border-hover: color-mix(in srgb, #20484f 20%, transparent);
+
+  /* Animaciones del fondo decorativo (HeroBackground). La duración se puede
+     ajustar por icono con la custom property `--dur` (p. ej. `[--dur:5s]`). */
+  --animate-hero-float: hero-float var(--dur, 7.5s) ease-in-out infinite;
+  --animate-hero-float-alt: hero-float-alt var(--dur, 9s) ease-in-out infinite;
+  --animate-hero-pulse: hero-pulse var(--dur, 6.5s) ease-in-out infinite;
+
+  @keyframes hero-float {
+    0%,
+    100% {
+      transform: translate(0, 0) rotate(0deg);
+    }
+
+    50% {
+      transform: translate(var(--dx, 14px), var(--dy, -16px)) rotate(3deg);
+    }
+  }
+
+  @keyframes hero-float-alt {
+    0%,
+    100% {
+      transform: translate(0, 0) rotate(0deg) scale(1);
+    }
+
+    50% {
+      transform: translate(var(--dx, -14px), var(--dy, 12px)) rotate(-3deg)
+        scale(1.04);
+    }
+  }
+
+  @keyframes hero-pulse {
+    0%,
+    100% {
+      transform: translate(0, 0);
+      opacity: 0.05;
+    }
+
+    50% {
+      transform: translate(var(--dx, 10px), var(--dy, -8px));
+      opacity: 0.13;
+    }
+  }
 }
 
 :root {
@@ -38,6 +80,7 @@
     opacity: 0;
     transform: translateX(1rem);
   }
+
   to {
     opacity: 1;
     transform: translateX(0);
@@ -49,6 +92,7 @@
     opacity: 0;
     transform: translateX(-1rem);
   }
+
   to {
     opacity: 1;
     transform: translateX(0);
@@ -65,7 +109,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .signup-step-forward,
-  .signup-step-back {
+  .signup-step-back,
+  .animate-hero-float,
+  .animate-hero-float-alt,
+  .animate-hero-pulse {
     animation: none;
   }
 }

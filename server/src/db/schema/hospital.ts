@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  integer,
   pgTable,
   timestamp,
   uniqueIndex,
@@ -25,6 +26,9 @@ export const hospital = pgTable(
     fechaActualizacion: timestamp('fecha_actualizacion', { withTimezone: true })
       .notNull()
       .defaultNow(),
+    // Tolerancia para llegar a un turno, en minutos. NULL = sin configurar
+    // (el negocio usa su default). Se escribe con `hospitales.configurar`.
+    minutosTolerancia: integer('minutos_tolerancia'),
   },
   (table) => [
     uniqueIndex('hospital_email_lower_idx').on(sql`lower(${table.email})`),

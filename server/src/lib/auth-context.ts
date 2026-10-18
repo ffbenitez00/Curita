@@ -19,6 +19,11 @@ export type ActorHospital = {
    */
   roles: string[];
   /**
+   * Roles globales del actor (con id_hospital = null). Permite a los services
+   * saber si el actor tiene un rol global sin tener que consultar de nuevo.
+   */
+  rolesGlobal: string[];
+  /**
    * Hospital sobre el que el actor opera en este request. Es el del `path` si
    * se exigio `hospitalIdParam`; si no, el primero asignado.
    */

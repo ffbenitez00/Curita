@@ -3,7 +3,6 @@ import { AppError } from '../../lib/http-error.js';
 import { isForeignKeyViolation } from '../../lib/pg-error.js';
 import { ROLES } from '../rol/rol.constants.js';
 import type {
-  CondicionListada,
   CrearEstudioInput,
   EstadoEstudio,
   EstadoEstudioActual,
@@ -49,7 +48,6 @@ export interface EstudioService {
     idUsuario: string;
   }): Promise<EstadoEstudioActual>;
   obtenerEstadoActual(idEstudio: string): Promise<EstadoEstudioActual>;
-  listarCondiciones(): Promise<CondicionListada[]>;
 }
 
 export function createEstudioService({
@@ -171,10 +169,6 @@ export function createEstudioService({
       }
 
       return actual;
-    },
-
-    listarCondiciones() {
-      return repository.listarCondiciones();
     },
   };
 }

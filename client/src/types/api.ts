@@ -10,3 +10,11 @@ export type ApiErrorBody = {
     details?: ApiErrorDetail[];
   };
 };
+
+export type Paginado<T> = {
+  items: T[];
+  total: number;
+  pagina: number;
+  porPagina: number;
+  totalPaginas: number;
+};

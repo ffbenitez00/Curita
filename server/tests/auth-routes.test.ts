@@ -14,6 +14,8 @@ function buildService(overrides: Partial<AuthService> = {}): AuthService {
     checkEmail: vi.fn(),
     signIn: vi.fn(),
     getSession: vi.fn(),
+    cambiarPassword: vi.fn(),
+    actualizarPerfil: vi.fn(),
     ...overrides,
   };
 }
@@ -268,15 +270,20 @@ describe('POST /auth/sign-in', () => {
 describe('GET /auth/me', () => {
   it('responde 200 con la sesión y sin credenciales (Review Focus)', async () => {
     const session = {
-      usuario: { id: 'usuario-1', personaId: 'persona-1' },
+      usuario: {
+        id: 'usuario-1',
+        personaId: 'persona-1',
+        mustChangePassword: true,
+      },
       persona: {
         id: 'persona-1',
         nombre: 'Ana',
         apellido: 'Pérez',
         email: 'ana@example.com',
       },
-      roles: [{ id: 'rol-1', nombre: 'PACIENTE', idHospital: null }],
-      permisos: [],
+      roles: [
+        { id: 'rol-1', nombre: 'PACIENTE', idHospital: null, permisos: [] },
+      ],
       hospitales: [],
     };
     const getSession = vi.fn().mockResolvedValue(session);
@@ -301,5 +308,164 @@ describe('GET /auth/me', () => {
     expect(response.body).toEqual(session);
     expect(JSON.stringify(response.body)).not.toContain('password');
     expect(getSession).toHaveBeenCalledWith('usuario-1');
+  });
+});
+
+function appConAuth(service: Partial<AuthService>) {
+  const authenticate = (
+    _req: express.Request,
+    res: express.Response,
+    next: express.NextFunction,
+  ) => {
+    res.locals.auth = { usuarioId: 'usuario-1' };
+    next();
+  };
+  return createApp({ authService: buildService(service), authenticate });
+}
+
+describe('PATCH /auth/password', () => {
+  const body = {
+    passwordActual: 'secreto123',
+    passwordNuevo: 'otroSecreto456',
+    passwordConfirmacion: 'otroSecreto456',
+  };
+
+  it('responde 204 y pasa el body saneado al service', async () => {
+    const cambiarPassword = vi.fn().mockResolvedValue(undefined);
+    const app = appConAuth({ cambiarPassword });
+
+    const response = await request(app)
+      .patch('/auth/password')
+      .set('Authorization', 'Bearer valido')
+      .send(body);
+
+    expect(response.status).toBe(204);
+    expect(response.text).toBe('');
+    expect(cambiarPassword).toHaveBeenCalledWith('usuario-1', body);
+  });
+
+  it('responde 400 si la confirmación no coincide', async () => {
+    const cambiarPassword = vi.fn();
+    const app = appConAuth({ cambiarPassword });
+
+    const response = await request(app)
+      .patch('/auth/password')
+      .set('Authorization', 'Bearer valido')
+      .send({ ...body, passwordConfirmacion: 'otra' });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    expect(cambiarPassword).not.toHaveBeenCalled();
+  });
+
+  it('propaga el 401 cuando la clave actual no es la correcta', async () => {
+    const cambiarPassword = vi
+      .fn()
+      .mockRejectedValue(
+        new AppError(
+          401,
+          'PASSWORD_INCORRECTA',
+          'La contraseña actual no es correcta.',
+        ),
+      );
+    const app = appConAuth({ cambiarPassword });
+
+    const response = await request(app)
+      .patch('/auth/password')
+      .set('Authorization', 'Bearer valido')
+      .send(body);
+
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe('PASSWORD_INCORRECTA');
+  });
+
+  it('exige autenticacion', async () => {
+    const app = createApp({ authService: buildService() });
+
+    const response = await request(app).patch('/auth/password').send(body);
+
+    expect(response.status).toBe(401);
+  });
+});
+
+describe('PATCH /auth/perfil', () => {
+  it('responde 204 y pasa el body al service', async () => {
+    const actualizarPerfil = vi.fn().mockResolvedValue(undefined);
+    const app = appConAuth({ actualizarPerfil });
+
+    const response = await request(app)
+      .patch('/auth/perfil')
+      .set('Authorization', 'Bearer valido')
+      .send({ passwordActual: 'secreto123', email: 'nuevo@correo.com' });
+
+    expect(response.status).toBe(204);
+    expect(actualizarPerfil).toHaveBeenCalledWith('usuario-1', {
+      passwordActual: 'secreto123',
+      email: 'nuevo@correo.com',
+    });
+  });
+
+  it('propaga el 409 de email duplicado (Review Focus)', async () => {
+    const actualizarPerfil = vi
+      .fn()
+      .mockRejectedValue(
+        new AppError(
+          409,
+          'EMAIL_DUPLICADO',
+          'El email ya está en uso por otra persona.',
+        ),
+      );
+    const app = appConAuth({ actualizarPerfil });
+
+    const response = await request(app)
+      .patch('/auth/perfil')
+      .set('Authorization', 'Bearer valido')
+      .send({ passwordActual: 'secreto123', email: 'ocupado@correo.com' });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('EMAIL_DUPLICADO');
+  });
+
+  it('exige la clave actual', async () => {
+    const app = appConAuth({});
+
+    const response = await request(app)
+      .patch('/auth/perfil')
+      .set('Authorization', 'Bearer valido')
+      .send({ email: 'nuevo@correo.com' });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('normaliza el email igual que el alta (Review Focus)', async () => {
+    const actualizarPerfil = vi.fn().mockResolvedValue(undefined);
+    const app = appConAuth({ actualizarPerfil });
+
+    const response = await request(app)
+      .patch('/auth/perfil')
+      .set('Authorization', 'Bearer valido')
+      .send({
+        passwordActual: 'secreto123',
+        email: '  Nuevo@Correo.COM  ',
+      });
+
+    expect(response.status).toBe(204);
+    expect(actualizarPerfil).toHaveBeenCalledWith('usuario-1', {
+      passwordActual: 'secreto123',
+      email: 'nuevo@correo.com',
+    });
+  });
+
+  it('acepta el email vacio como "sin cambio"', async () => {
+    const actualizarPerfil = vi.fn().mockResolvedValue(undefined);
+    const app = appConAuth({ actualizarPerfil });
+
+    const response = await request(app)
+      .patch('/auth/perfil')
+      .set('Authorization', 'Bearer valido')
+      .send({ passwordActual: 'secreto123', email: '' });
+
+    expect(response.status).toBe(204);
   });
 });
