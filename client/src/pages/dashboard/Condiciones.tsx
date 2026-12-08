@@ -30,7 +30,9 @@ export default function Condiciones() {
   // gestión. Mismo patrón que `HOSPITAL_ADMIN` en `/dashboard/roles`.
   const puedeGestionar = tienePermiso('condiciones.gestionar');
 
-  const { condiciones, isPending, isError, refetch } = useCondiciones();
+  const { condiciones, isPending, isError, refetch } = useCondiciones({
+    enabled: tienePermiso('condiciones.ver'),
+  });
   const mutaciones = useCondicionesMutations();
 
   const [form, setForm] = useState<FormState>(null);
@@ -45,9 +47,24 @@ export default function Condiciones() {
   const [busquedaBase, setBusquedaBase] = useState('');
   const [busquedaCon, setBusquedaCon] = useState('');
 
-  const opcionesEn = useBuscarFarmacos(busquedaEn);
-  const opcionesBase = useBuscarFarmacos(busquedaBase);
-  const opcionesCon = useBuscarFarmacos(busquedaCon);
+  const [paginaEn, setPaginaEn] = useState(1);
+  const [paginaBase, setPaginaBase] = useState(1);
+  const [paginaCon, setPaginaCon] = useState(1);
+  const opcionesEn = useBuscarFarmacos(busquedaEn, {
+    permitirVacio: true,
+    pagina: paginaEn,
+    porPagina: 5,
+  });
+  const opcionesBase = useBuscarFarmacos(busquedaBase, {
+    permitirVacio: true,
+    pagina: paginaBase,
+    porPagina: 5,
+  });
+  const opcionesCon = useBuscarFarmacos(busquedaCon, {
+    permitirVacio: true,
+    pagina: paginaCon,
+    porPagina: 5,
+  });
   const detalle = useFarmacoDetalle(idFarmacoBase || null);
 
   const condicionSeleccionada =
@@ -201,18 +218,39 @@ export default function Condiciones() {
         busquedas={{
           en: {
             busqueda: busquedaEn,
-            onBusqueda: setBusquedaEn,
+            onBusqueda: (v) => {
+              setBusquedaEn(v);
+              setPaginaEn(1);
+            },
             opciones: opcionesEn.farmacos,
+            pagina: paginaEn,
+            totalPaginas: opcionesEn.totalPaginas,
+            onPagina: setPaginaEn,
+            isLoading: opcionesEn.isPending,
           },
           base: {
             busqueda: busquedaBase,
-            onBusqueda: setBusquedaBase,
+            onBusqueda: (v) => {
+              setBusquedaBase(v);
+              setPaginaBase(1);
+            },
             opciones: opcionesBase.farmacos,
+            pagina: paginaBase,
+            totalPaginas: opcionesBase.totalPaginas,
+            onPagina: setPaginaBase,
+            isLoading: opcionesBase.isPending,
           },
           con: {
             busqueda: busquedaCon,
-            onBusqueda: setBusquedaCon,
+            onBusqueda: (v) => {
+              setBusquedaCon(v);
+              setPaginaCon(1);
+            },
             opciones: opcionesCon.farmacos,
+            pagina: paginaCon,
+            totalPaginas: opcionesCon.totalPaginas,
+            onPagina: setPaginaCon,
+            isLoading: opcionesCon.isPending,
           },
         }}
         puedeGestionar={puedeGestionar}

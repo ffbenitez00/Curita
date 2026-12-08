@@ -7,6 +7,7 @@ import {
 import type {
   CondicionListada,
   CondicionRepository,
+  ContextoCondicion,
   CrearCondicionInput,
   EditarCondicionInput,
 } from './condicion.repository.js';
@@ -37,12 +38,20 @@ const MENSAJE_CONTRAINDICACION = 'La contraindicación no existe.';
 
 export interface CondicionService {
   listar(): Promise<CondicionListada[]>;
-  crear(input: CrearCondicionBody): Promise<{ id: string }>;
-  editar(id: string, input: EditarCondicionBody): Promise<void>;
-  darDeBaja(id: string): Promise<void>;
+  crear(
+    input: CrearCondicionBody,
+    contexto: ContextoCondicion,
+  ): Promise<{ id: string }>;
+  editar(
+    id: string,
+    input: EditarCondicionBody,
+    contexto: ContextoCondicion,
+  ): Promise<void>;
+  darDeBaja(id: string, contexto: ContextoCondicion): Promise<void>;
   agregarContraindicadoEn(
     idCondicion: string,
     input: ContraindicadoEnBody,
+    contexto: ContextoCondicion,
   ): Promise<{ id: string }>;
   /**
    * Quita el fármaco de la condicion. `idContraindicado` es el fármaco
@@ -51,6 +60,7 @@ export interface CondicionService {
   quitarContraindicadoEn(
     idCondicion: string,
     idContraindicado: string,
+    contexto: ContextoCondicion,
   ): Promise<void>;
   agregarContraindicadoCon(
     idFarmaco: string,
@@ -72,7 +82,7 @@ export function createCondicionService({
       return repository.listar();
     },
 
-    async crear(input) {
+    async crear(input, contexto) {
       const datos: CrearCondicionInput = {
         nombre: input.nombre,
         tipo: input.tipo ?? null,
@@ -80,7 +90,7 @@ export function createCondicionService({
       };
 
       try {
-        return await repository.crear(datos);
+        return await repository.crear(datos, contexto);
       } catch (error) {
         // Una baja logica libera el nombre: solo choca entre activas.
         if (isUniqueViolation(error, IDX_CONDICION_NOMBRE_ACTIVO)) {
@@ -94,7 +104,7 @@ export function createCondicionService({
       }
     },
 
-    async editar(id, input) {
+    async editar(id, input, contexto) {
       const campos: EditarCondicionInput = {};
       if (input.nombre !== undefined) campos.nombre = input.nombre;
       if (input.tipo !== undefined) campos.tipo = input.tipo;
@@ -103,7 +113,7 @@ export function createCondicionService({
 
       let actualizado: boolean;
       try {
-        actualizado = await repository.editar(id, campos);
+        actualizado = await repository.editar(id, campos, contexto);
       } catch (error) {
         if (isUniqueViolation(error, IDX_CONDICION_NOMBRE_ACTIVO)) {
           throw new AppError(
@@ -120,14 +130,14 @@ export function createCondicionService({
       }
     },
 
-    async darDeBaja(id) {
-      const dadaDeBaja = await repository.darDeBaja(id);
+    async darDeBaja(id, contexto) {
+      const dadaDeBaja = await repository.darDeBaja(id, contexto);
       if (!dadaDeBaja) {
         throw new AppError(404, 'CONDICION_NO_ENCONTRADA', MENSAJE_CONDICION);
       }
     },
 
-    async agregarContraindicadoEn(idCondicion, input) {
+    async agregarContraindicadoEn(idCondicion, input, contexto) {
       await exigirCondicionActiva(repository, idCondicion);
 
       if (!(await repository.existeFarmaco(input.idFarmaco))) {
@@ -135,10 +145,13 @@ export function createCondicionService({
       }
 
       try {
-        return await repository.agregarContraindicadoEn({
-          idCondicion,
-          idFarmaco: input.idFarmaco,
-        });
+        return await repository.agregarContraindicadoEn(
+          {
+            idCondicion,
+            idFarmaco: input.idFarmaco,
+          },
+          contexto,
+        );
       } catch (error) {
         // Las referencias se validan antes; la FK solo cubre la carrera entre
         // la validacion y el insert (un farmaco borrado en el medio).
@@ -159,10 +172,11 @@ export function createCondicionService({
       }
     },
 
-    async quitarContraindicadoEn(idCondicion, idContraindicado) {
+    async quitarContraindicadoEn(idCondicion, idContraindicado, contexto) {
       const quitado = await repository.quitarContraindicadoEn(
         idCondicion,
         idContraindicado,
+        contexto,
       );
       if (!quitado) {
         throw new AppError(
@@ -182,11 +196,26 @@ export function createCondicionService({
       if (!(await repository.existeFarmaco(idRelacionado))) {
         throw new AppError(404, 'FARMACO_NO_ENCONTRADO', MENSAJE_FARMACO);
       }
+      // La contraindicacion es simetrica. Se guarda siempre en el mismo orden
+      // y se consulta la pareja en ambos sentidos para que A->B y B->A no
+      // queden como dos filas distintas.
+      const [primero, segundo] =
+        idFarmaco <= idRelacionado
+          ? [idFarmaco, idRelacionado]
+          : [idRelacionado, idFarmaco];
+
+      if (await repository.existeContraindicadoCon(primero, segundo)) {
+        throw new AppError(
+          409,
+          'ASIGNACION_DUPLICADA',
+          'Ese fármaco ya figura como contraindicado.',
+        );
+      }
 
       try {
         return await repository.agregarContraindicadoCon({
-          idFarmaco,
-          idFarmacoRelacionado: idRelacionado,
+          idFarmaco: primero,
+          idFarmacoRelacionado: segundo,
         });
       } catch (error) {
         if (

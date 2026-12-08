@@ -9,17 +9,29 @@ import type { EstudioService } from '../src/modules/estudio/estudio.service.js';
 function buildService(overrides: Partial<EstudioService> = {}): EstudioService {
   return {
     listar: vi.fn().mockResolvedValue({ filas: [], total: 0 }),
+    listarCondicionesActivas: vi.fn().mockResolvedValue([]),
+    obtener: vi.fn().mockResolvedValue({}),
     crear: vi.fn().mockResolvedValue({ id: 'e1' }),
+    actualizar: vi.fn().mockResolvedValue({}),
+    eliminar: vi.fn().mockResolvedValue(undefined),
+    descargarAdjunto: vi.fn().mockResolvedValue({
+      ruta: 'C:\\tmp\\archivo.pdf',
+      nombreOriginal: 'archivo.pdf',
+      mime: 'application/pdf',
+      tamano: 10,
+    }),
     registrarEstado: vi.fn().mockResolvedValue({
       numero: 2,
       estado: 'en_revision',
       idUsuario: 'u1',
+      observacion: null,
       fecha: '2026-03-01T00:00:00.000Z',
     }),
     obtenerEstadoActual: vi.fn().mockResolvedValue({
       numero: 1,
       estado: 'pendiente',
       idUsuario: null,
+      observacion: null,
       fecha: '2026-01-01T00:00:00.000Z',
     }),
     ...overrides,
@@ -105,6 +117,27 @@ describe('GET /estudios', () => {
     expect(res.status).toBe(400);
   });
 
+  it('propaga los filtros de estado y documento', async () => {
+    const service = buildService();
+    await request(app(service)).get(
+      '/estudios?estado=rechazado&numeroDocumento=30123456',
+    );
+
+    expect(service.listar).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        estado: 'rechazado',
+        numeroDocumento: 30123456,
+      }),
+    );
+  });
+
+  it('responde 400 con un estado desconocido', async () => {
+    const res = await request(app()).get('/estudios?estado=cancelable');
+
+    expect(res.status).toBe(400);
+  });
+
   it('responde 403 sin autorizacion', async () => {
     const res = await request(app(buildService(), forbidden)).get('/estudios');
 
@@ -127,6 +160,7 @@ describe('POST /estudios', () => {
     expect(service.crear).toHaveBeenCalledWith(
       expect.objectContaining({ roles: ['MEDICO'] }),
       expect.objectContaining({ descripcion: 'Hemograma', idCondiciones: [] }),
+      [],
     );
   });
 
@@ -164,6 +198,7 @@ describe('POST /estudios/:id/estados', () => {
       estado: 'en_revision',
       // El autor sale del actor, no del body.
       idUsuario: 'u1',
+      observacion: undefined,
     });
   });
 
@@ -173,6 +208,21 @@ describe('POST /estudios/:id/estados', () => {
       .send({ estado: 'cancelable' });
 
     expect(res.status).toBe(400);
+  });
+
+  it('acepta rechazado como salida de la verificacion', async () => {
+    const service = buildService();
+    const res = await request(app(service))
+      .post(`/estudios/${UUID}/estados`)
+      .send({ estado: 'rechazado' });
+
+    expect(res.status).toBe(201);
+    expect(service.registrarEstado).toHaveBeenCalledWith({
+      idEstudio: UUID,
+      estado: 'rechazado',
+      idUsuario: 'u1',
+      observacion: undefined,
+    });
   });
 
   it('responde 400 con id que no es uuid', async () => {

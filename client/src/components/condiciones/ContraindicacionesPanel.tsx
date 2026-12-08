@@ -1,5 +1,5 @@
 import { Button, Tabs } from '@heroui/react';
-import { Plus, X } from 'lucide-react';
+import { ArrowLeftRight, Check, Link2, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { Modal } from '@/components/ui/Modal';
@@ -15,6 +15,10 @@ export type BusquedaFarmacos = {
   busqueda: string;
   onBusqueda: (valor: string) => void;
   opciones: FarmacoListado[];
+  pagina: number;
+  totalPaginas: number;
+  onPagina: (pagina: number) => void;
+  isLoading?: boolean;
 };
 
 type Props = {
@@ -56,6 +60,9 @@ type Props = {
   onQuitarCon: (idRelacionado: string) => void;
 };
 
+const CLASES_TABS =
+  'mb-5 grid w-full grid-cols-2 gap-1 rounded-xl border border-border bg-pale-grey/70 p-1 *:rounded-lg *:px-3 *:py-2.5 *:text-sm *:font-medium *:text-primary-dark/65 *:transition-colors *:hover:text-primary-dark *:data-[selected=true]:bg-pure-white *:data-[selected=true]:text-primary-dark *:data-[selected=true]:shadow-sm';
+
 function etiquetaFarmaco(farmaco: FarmacoListado): string {
   return farmaco.presentacion
     ? `${farmaco.nombreComercial} (${farmaco.presentacion})`
@@ -75,14 +82,18 @@ function Chips({
   ariaQuitar: (nombre: string) => string;
 }) {
   if (items.length === 0) {
-    return <p className="text-sm text-primary-dark/50">Sin registros.</p>;
+    return (
+      <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-sm text-primary-dark/50">
+        Sin registros.
+      </p>
+    );
   }
   return (
     <ul className="flex flex-wrap gap-2">
       {items.map((item) => (
         <li
           key={item.id}
-          className="inline-flex items-center gap-1 rounded-full border border-border bg-pale-grey py-0.5 pr-1 pl-3 text-sm"
+          className="inline-flex items-center gap-1 rounded-full border border-border bg-pure-white py-0.5 pr-1 pl-3 text-sm"
         >
           <span>{item.nombre}</span>
           {puedeQuitar && onQuitar ? (
@@ -102,65 +113,157 @@ function Chips({
   );
 }
 
-/** Búsqueda + select + botón para vincular un fármaco nuevo. */
-function AgregarFarmacoRow({
-  nombre,
-  etiqueta,
+/** Búsqueda + listado paginado + selección explícita antes de asociar. */
+function AsociarFarmacoCard({
+  titulo,
+  descripcion,
+  textoBoton,
   busqueda,
   onBusqueda,
   opciones,
+  pagina,
+  totalPaginas,
+  onPagina,
+  isLoading = false,
   excluidos,
   isDisabled,
   onAgregar,
 }: {
-  nombre: string;
-  etiqueta: string;
+  titulo: string;
+  descripcion: string;
+  textoBoton: string;
   busqueda: string;
   onBusqueda: (valor: string) => void;
   opciones: FarmacoListado[];
+  pagina: number;
+  totalPaginas: number;
+  onPagina: (pagina: number) => void;
+  isLoading?: boolean;
   /** Ya vinculados (o el base mismo): no se ofrecen de nuevo. */
   excluidos: ReadonlySet<string>;
   isDisabled: boolean;
   onAgregar: (idFarmaco: string) => void;
 }) {
-  const [nuevo, setNuevo] = useState('');
+  const [elegido, setElegido] = useState('');
   const disponibles = opciones.filter((opcion) => !excluidos.has(opcion.id));
-  const puedeAgregar = nuevo !== '' && !isDisabled;
+  const seleccionado = disponibles.find((opcion) => opcion.id === elegido);
+  const puedeAgregar = elegido !== '' && !isDisabled;
+
+  function buscar(valor: string) {
+    setElegido('');
+    onBusqueda(valor);
+    onPagina(1);
+  }
 
   return (
-    <div className="space-y-2 rounded-lg border border-border bg-pure-white p-3">
+    <section className="rounded-xl border border-primary-dark/15 bg-pale-grey/35 p-4">
+      <div className="mb-3">
+        <h3 className="text-sm font-semibold text-darkest-primary">{titulo}</h3>
+        <p className="text-xs text-primary-dark/60">{descripcion}</p>
+      </div>
+
       <SearchField
         value={busqueda}
-        onChange={onBusqueda}
-        placeholder="Buscar fármacos…"
+        onChange={buscar}
+        placeholder="Buscar por nombre, GTIN o laboratorio…"
       />
-      <div className="flex items-end gap-2">
-        <Select
-          name={nombre}
-          label={etiqueta}
-          value={nuevo}
-          onChange={setNuevo}
-          options={disponibles.map((opcion) => ({
-            value: opcion.id,
-            label: etiquetaFarmaco(opcion),
-          }))}
-          placeholder="Seleccioná un fármaco"
-          isDisabled={isDisabled}
-          className="flex-1"
-        />
+
+      <div className="mt-2 max-h-56 divide-y divide-border overflow-y-auto rounded-lg border border-border bg-pure-white">
+        {isLoading ? (
+          <p className="px-3 py-2 text-sm text-primary-dark/60">Cargando…</p>
+        ) : disponibles.length === 0 ? (
+          <p className="px-3 py-2 text-sm text-primary-dark/60">
+            No hay fármacos disponibles con esa búsqueda.
+          </p>
+        ) : (
+          disponibles.map((opcion) => {
+            const activo = elegido === opcion.id;
+            return (
+              <button
+                key={opcion.id}
+                type="button"
+                disabled={isDisabled}
+                onClick={() => setElegido(activo ? '' : opcion.id)}
+                aria-pressed={activo}
+                className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors ${
+                  activo
+                    ? 'bg-primary/10 font-medium text-darkest-primary'
+                    : 'hover:bg-primary/5'
+                }`}
+              >
+                <span
+                  className={`flex size-4 shrink-0 items-center justify-center rounded-full border ${
+                    activo
+                      ? 'border-primary-dark bg-primary-dark text-pure-white'
+                      : 'border-border bg-pure-white'
+                  }`}
+                  aria-hidden="true"
+                >
+                  {activo ? <Check className="size-3" /> : null}
+                </span>
+                <span className="min-w-0 flex-1">
+                  {etiquetaFarmaco(opcion)}
+                </span>
+              </button>
+            );
+          })
+        )}
+      </div>
+
+      {totalPaginas > 1 ? (
+        <div className="mt-2 flex items-center justify-between text-xs text-primary-dark/60">
+          <Button
+            size="sm"
+            variant="ghost"
+            isDisabled={pagina <= 1}
+            onPress={() => onPagina(pagina - 1)}
+          >
+            Anterior
+          </Button>
+          <span>
+            Página {pagina} de {totalPaginas}
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            isDisabled={pagina >= totalPaginas}
+            onPress={() => onPagina(pagina + 1)}
+          >
+            Siguiente
+          </Button>
+        </div>
+      ) : null}
+
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+        <p className="min-w-0 flex-1 text-xs text-primary-dark/65">
+          {seleccionado ? (
+            <>
+              Seleccionado:{' '}
+              <strong className="font-semibold text-darkest-primary">
+                {etiquetaFarmaco(seleccionado)}
+              </strong>
+            </>
+          ) : (
+            'Elegí un fármaco de la lista para asociarlo.'
+          )}
+        </p>
         <Button
           variant="primary"
           onPress={() => {
-            onAgregar(nuevo);
-            setNuevo('');
+            onAgregar(elegido);
+            setElegido('');
           }}
           isDisabled={!puedeAgregar}
         >
-          <Plus className="size-4" aria-hidden="true" />
-          Agregar
+          {textoBoton === 'Agregar' ? (
+            <Plus className="size-4" aria-hidden="true" />
+          ) : (
+            <Link2 className="size-4" aria-hidden="true" />
+          )}
+          {textoBoton}
         </Button>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -192,13 +295,21 @@ export function ContraindicacionesPanel({
   if (idFarmacoBase) conExcluidos.add(idFarmacoBase);
 
   const escribir = puedeGestionar && !isSaving;
+  const errores = errorMessage ? (
+    <p
+      role="alert"
+      className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+    >
+      {errorMessage}
+    </p>
+  ) : null;
 
   return (
     <Modal
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       title="Contraindicaciones"
-      description="Fármaco × condición y fármaco × fármaco."
+      description="Asociá fármacos con condiciones clínicas o con otros fármacos."
       cancelLabel="Cerrar"
     >
       <Tabs
@@ -208,38 +319,54 @@ export function ContraindicacionesPanel({
           onPestanaChange(key as PestanaContraindicacion)
         }
       >
-        <Tabs.List>
+        <Tabs.List className={CLASES_TABS}>
           <Tabs.Tab id="condicion">Fármaco × condición</Tabs.Tab>
           <Tabs.Tab id="farmaco">Fármaco × fármaco</Tabs.Tab>
         </Tabs.List>
 
         <Tabs.Panel id="condicion">
-          {errorMessage ? (
-            <p role="alert" className="mb-3 text-sm text-red-600">
-              {errorMessage}
-            </p>
-          ) : null}
+          {errores}
           {condiciones.length === 0 ? (
             <p className="text-sm text-primary-dark/60">
               No hay condiciones cargadas.
             </p>
           ) : (
-            <div className="space-y-6">
-              <Select
-                name="condicion"
-                label="Condición"
-                value={condicionSeleccionada?.id ?? ''}
-                onChange={onCondicionChange}
-                options={condiciones.map((condicion) => ({
-                  value: condicion.id,
-                  label: condicion.nombre,
-                }))}
-                isDisabled={!puedeGestionar}
-              />
+            <div className="space-y-5">
+              <section className="rounded-xl border border-border bg-pure-white p-4">
+                <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-darkest-primary">
+                      Condición
+                    </h3>
+                    <p className="text-xs text-primary-dark/60">
+                      Elegí la condición para revisar y asociar sus fármacos
+                      contraindicados.
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-pale-grey px-2.5 py-1 text-xs font-medium text-primary-dark/70">
+                    {contraindicados.length} asociado
+                    {contraindicados.length === 1 ? '' : 's'}
+                  </span>
+                </div>
+                <Select
+                  name="condicion"
+                  label="Condición clínica"
+                  value={condicionSeleccionada?.id ?? ''}
+                  onChange={onCondicionChange}
+                  options={condiciones.map((condicion) => ({
+                    value: condicion.id,
+                    label: condicion.nombre,
+                  }))}
+                  isDisabled={!puedeGestionar}
+                />
+              </section>
 
-              <section>
-                <h3 className="mb-2 text-sm font-medium">
+              <section className="rounded-xl border border-border bg-pure-white p-4">
+                <h3 className="mb-3 text-sm font-semibold text-darkest-primary">
                   Fármacos contraindicados
+                  {condicionSeleccionada
+                    ? ` en ${condicionSeleccionada.nombre}`
+                    : ''}
                 </h3>
                 <Chips
                   items={contraindicados.map((item) => ({
@@ -252,13 +379,19 @@ export function ContraindicacionesPanel({
                 />
               </section>
 
-              {puedeGestionar ? (
-                <AgregarFarmacoRow
-                  nombre="farmacoNuevoEn"
-                  etiqueta="Fármaco a agregar"
+              {puedeGestionar && condicionSeleccionada ? (
+                <AsociarFarmacoCard
+                  key={`condicion-${condicionSeleccionada.id}`}
+                  titulo="Asociar un fármaco a la condición"
+                  descripcion={`El fármaco quedará contraindicado para «${condicionSeleccionada.nombre}».`}
+                  textoBoton="Agregar a la condición"
                   busqueda={busquedas.en.busqueda}
                   onBusqueda={busquedas.en.onBusqueda}
                   opciones={busquedas.en.opciones}
+                  pagina={busquedas.en.pagina}
+                  totalPaginas={busquedas.en.totalPaginas}
+                  onPagina={busquedas.en.onPagina}
+                  isLoading={busquedas.en.isLoading}
                   excluidos={enExcluidos}
                   isDisabled={isSaving}
                   onAgregar={onAgregarEn}
@@ -269,49 +402,135 @@ export function ContraindicacionesPanel({
         </Tabs.Panel>
 
         <Tabs.Panel id="farmaco">
-          {errorMessage ? (
-            <p role="alert" className="mb-3 text-sm text-red-600">
-              {errorMessage}
-            </p>
-          ) : null}
-          <div className="space-y-6">
-            <section>
-              <h3 className="mb-2 text-sm font-medium">Fármaco base</h3>
-              <div className="flex items-end gap-2">
-                <SearchField
-                  value={busquedas.base.busqueda}
-                  onChange={busquedas.base.onBusqueda}
-                  placeholder="Buscar fármacos…"
-                  className="flex-1"
-                />
-                <Select
-                  name="farmacoBase"
-                  label="Fármaco base"
-                  value={idFarmacoBase}
-                  onChange={onFarmacoBaseChange}
-                  options={busquedas.base.opciones.map((opcion) => ({
-                    value: opcion.id,
-                    label: etiquetaFarmaco(opcion),
-                  }))}
-                  placeholder="Seleccioná un fármaco"
-                  isDisabled={!puedeGestionar}
-                  className="w-1/2"
-                />
+          {errores}
+          <div className="space-y-5">
+            <section className="rounded-xl border border-border bg-pure-white p-4">
+              <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-darkest-primary">
+                    Fármaco base
+                  </h3>
+                  <p className="text-xs text-primary-dark/60">
+                    Elegí el fármaco desde el que querés revisar las parejas
+                    contraindicadas.
+                  </p>
+                </div>
+                {idFarmacoBase && base?.nombre ? (
+                  <span className="bg-primary/10 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-darkest-primary">
+                    <ArrowLeftRight className="size-3.5" aria-hidden="true" />
+                    {base.nombre}
+                  </span>
+                ) : null}
               </div>
+
+              <SearchField
+                value={busquedas.base.busqueda}
+                onChange={(valor) => {
+                  onFarmacoBaseChange('');
+                  busquedas.base.onBusqueda(valor);
+                  busquedas.base.onPagina(1);
+                }}
+                placeholder="Buscar el fármaco base…"
+              />
+
+              <div className="mt-2 max-h-44 divide-y divide-border overflow-y-auto rounded-lg border border-border bg-pure-white">
+                {busquedas.base.isLoading ? (
+                  <p className="px-3 py-2 text-sm text-primary-dark/60">
+                    Cargando…
+                  </p>
+                ) : busquedas.base.opciones.length === 0 ? (
+                  <p className="px-3 py-2 text-sm text-primary-dark/60">
+                    No hay fármacos con esa búsqueda.
+                  </p>
+                ) : (
+                  busquedas.base.opciones.map((opcion) => {
+                    const activo = idFarmacoBase === opcion.id;
+                    return (
+                      <button
+                        key={opcion.id}
+                        type="button"
+                        disabled={!puedeGestionar}
+                        onClick={() =>
+                          onFarmacoBaseChange(activo ? '' : opcion.id)
+                        }
+                        aria-pressed={activo}
+                        className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors ${
+                          activo
+                            ? 'bg-primary/10 font-medium text-darkest-primary'
+                            : 'hover:bg-primary/5'
+                        }`}
+                      >
+                        <span
+                          className={`flex size-4 shrink-0 items-center justify-center rounded-full border ${
+                            activo
+                              ? 'border-primary-dark bg-primary-dark text-pure-white'
+                              : 'border-border bg-pure-white'
+                          }`}
+                          aria-hidden="true"
+                        >
+                          {activo ? <Check className="size-3" /> : null}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          {etiquetaFarmaco(opcion)}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              {busquedas.base.totalPaginas > 1 ? (
+                <div className="mt-2 flex items-center justify-between text-xs text-primary-dark/60">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    isDisabled={busquedas.base.pagina <= 1}
+                    onPress={() =>
+                      busquedas.base.onPagina(busquedas.base.pagina - 1)
+                    }
+                  >
+                    Anterior
+                  </Button>
+                  <span>
+                    Página {busquedas.base.pagina} de{' '}
+                    {busquedas.base.totalPaginas}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    isDisabled={
+                      busquedas.base.pagina >= busquedas.base.totalPaginas
+                    }
+                    onPress={() =>
+                      busquedas.base.onPagina(busquedas.base.pagina + 1)
+                    }
+                  >
+                    Siguiente
+                  </Button>
+                </div>
+              ) : null}
             </section>
 
             {idFarmacoBase === '' ? (
-              <p className="text-sm text-primary-dark/60">
-                Buscá y elegí el fármaco base para ver sus pares.
+              <p className="rounded-xl border border-dashed border-border bg-pale-grey/30 px-4 py-6 text-center text-sm text-primary-dark/60">
+                Buscá y elegí el fármaco base para ver sus parejas
+                contraindicadas.
               </p>
             ) : base?.isLoading ? (
               <p className="text-sm text-primary-dark/60">Cargando…</p>
             ) : (
               <>
-                <section>
-                  <h3 className="mb-2 text-sm font-medium">
-                    Fármacos relacionados
-                  </h3>
+                <section className="rounded-xl border border-border bg-pure-white p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-darkest-primary">
+                      Fármacos relacionados
+                      {base?.nombre ? ` con ${base.nombre}` : ''}
+                    </h3>
+                    <span className="rounded-full bg-pale-grey px-2.5 py-1 text-xs font-medium text-primary-dark/70">
+                      {base?.relacionados.length ?? 0} pareja
+                      {(base?.relacionados.length ?? 0) === 1 ? '' : 's'}
+                    </span>
+                  </div>
                   <Chips
                     items={(base?.relacionados ?? []).map((item) => ({
                       id: item.idFarmaco,
@@ -326,12 +545,18 @@ export function ContraindicacionesPanel({
                 </section>
 
                 {puedeGestionar ? (
-                  <AgregarFarmacoRow
-                    nombre="farmacoNuevoCon"
-                    etiqueta="Fármaco relacionado"
+                  <AsociarFarmacoCard
+                    key={`farmaco-${idFarmacoBase}`}
+                    titulo="Asociar un fármaco relacionado"
+                    descripcion="La contraindicación se registra para los dos fármacos."
+                    textoBoton="Asociar como relacionado"
                     busqueda={busquedas.con.busqueda}
                     onBusqueda={busquedas.con.onBusqueda}
                     opciones={busquedas.con.opciones}
+                    pagina={busquedas.con.pagina}
+                    totalPaginas={busquedas.con.totalPaginas}
+                    onPagina={busquedas.con.onPagina}
+                    isLoading={busquedas.con.isLoading}
                     excluidos={conExcluidos}
                     isDisabled={isSaving}
                     onAgregar={onAgregarCon}

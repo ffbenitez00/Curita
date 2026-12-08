@@ -1,7 +1,9 @@
-import { Button, Chip } from '@heroui/react';
+import { Chip } from '@heroui/react';
 import { Pencil, Trash2 } from 'lucide-react';
 
+import { ActionMenu } from '@/components/ui/ActionMenu';
 import { DataTable } from '@/components/ui/DataTable';
+import { formatearFechaHora } from '@/lib/formatos';
 import type { Condicion } from '@/types/condicion';
 
 type Props = {
@@ -30,6 +32,7 @@ export function CondicionesTable({
     {
       key: 'nombre',
       header: 'Condición',
+      sortValue: (condicion: Condicion) => condicion.nombre,
       render: (condicion: Condicion) => (
         <div className="min-w-40">
           <p className="font-medium">{condicion.nombre}</p>
@@ -42,6 +45,7 @@ export function CondicionesTable({
     {
       key: 'descripcion',
       header: 'Descripción',
+      sortValue: (condicion: Condicion) => condicion.descripcion,
       render: (condicion: Condicion) => (
         <p className="text-sm text-primary-dark/80">
           {condicion.descripcion ?? '—'}
@@ -51,6 +55,7 @@ export function CondicionesTable({
     {
       key: 'contraindicados',
       header: 'Fármacos contraindicados',
+      sortValue: (condicion: Condicion) => condicion.contraindicadoEn.length,
       render: (condicion: Condicion) => (
         <div className="flex flex-wrap items-center gap-1">
           <Chip size="sm" className="bg-primary-dark/5 text-primary-dark">
@@ -68,6 +73,26 @@ export function CondicionesTable({
           ) : null}
         </div>
       ),
+    },
+    {
+      key: 'modificacion',
+      header: 'Última modificación',
+      sortValue: (condicion: Condicion) => condicion.ultimaModificacion.fecha,
+      render: (condicion: Condicion) => {
+        const ultima = condicion.ultimaModificacion;
+        const usuario = [ultima.usuarioApellido, ultima.usuarioNombre]
+          .filter(Boolean)
+          .join(', ');
+        return (
+          <div className="min-w-44 text-xs text-primary-dark/70">
+            <p className="font-medium text-primary-dark/90">
+              {usuario || 'Sin usuario registrado'}
+            </p>
+            <p>{ultima.hospitalNombre ?? 'Sin hospital (global)'}</p>
+            <p>{formatearFechaHora(ultima.fecha)}</p>
+          </div>
+        );
+      },
     },
   ];
 
@@ -89,26 +114,24 @@ export function CondicionesTable({
             actions: {
               header: 'Acciones',
               render: (condicion: Condicion) => (
-                <div className="flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onPress={() => onEditar(condicion)}
-                    aria-label={`Editar la condición ${condicion.nombre}`}
-                  >
-                    <Pencil className="size-4" aria-hidden="true" />
-                    Editar
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onPress={() => onDarDeBaja(condicion)}
-                    aria-label={`Dar de baja la condición ${condicion.nombre}`}
-                  >
-                    <Trash2 className="size-4" aria-hidden="true" />
-                    Dar de baja
-                  </Button>
-                </div>
+                <ActionMenu
+                  ariaLabel={`Acciones de ${condicion.nombre}`}
+                  items={[
+                    {
+                      id: 'editar',
+                      label: 'Editar',
+                      icon: <Pencil className="size-4" />,
+                      onAction: () => onEditar(condicion),
+                    },
+                    {
+                      id: 'baja',
+                      label: 'Dar de baja',
+                      icon: <Trash2 className="size-4" />,
+                      variant: 'danger',
+                      onAction: () => onDarDeBaja(condicion),
+                    },
+                  ]}
+                />
               ),
             },
           }

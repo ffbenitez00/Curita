@@ -12,6 +12,7 @@ const CONDICION = '11111111-1111-4111-8111-111111111111';
 const FARMACO = '22222222-2222-4222-8222-222222222222';
 const REGISTRO = '33333333-3333-4333-8333-333333333333';
 const USUARIO = '44444444-4444-4444-8444-444444444444';
+const CONTEXTO = { idUsuario: USUARIO, idHospital: null };
 
 const pass: express.RequestHandler = (_req, _res, next) => next();
 /** Escribe el auth igual que `authenticate` en produccion. */
@@ -139,10 +140,13 @@ describe('escritura de condiciones', () => {
 
     expect(res.status).toBe(201);
     expect(res.body).toEqual({ id: CONDICION });
-    expect(service.crear).toHaveBeenCalledWith({
-      nombre: 'Diabetes',
-      tipo: 'crónica',
-    });
+    expect(service.crear).toHaveBeenCalledWith(
+      {
+        nombre: 'Diabetes',
+        tipo: 'crónica',
+      },
+      { idUsuario: USUARIO, idHospital: 'h1' },
+    );
   });
 
   it('POST /condiciones 403 con solo condiciones.ver', async () => {
@@ -174,9 +178,13 @@ describe('escritura de condiciones', () => {
       .send({ nombre: 'Asma grave' });
 
     expect(res.status).toBe(204);
-    expect(service.editar).toHaveBeenCalledWith(CONDICION, {
-      nombre: 'Asma grave',
-    });
+    expect(service.editar).toHaveBeenCalledWith(
+      CONDICION,
+      {
+        nombre: 'Asma grave',
+      },
+      CONTEXTO,
+    );
   });
 
   it('PATCH /condiciones/:id 400 sin campos', async () => {
@@ -204,7 +212,7 @@ describe('escritura de condiciones', () => {
     const res = await request(app(service)).delete(`/condiciones/${CONDICION}`);
 
     expect(res.status).toBe(204);
-    expect(service.darDeBaja).toHaveBeenCalledWith(CONDICION);
+    expect(service.darDeBaja).toHaveBeenCalledWith(CONDICION, CONTEXTO);
   });
 
   it('propaga el 409 de nombre duplicado', async () => {
@@ -237,9 +245,13 @@ describe('contraindicaciones', () => {
 
     expect(res.status).toBe(201);
     expect(res.body).toEqual({ id: REGISTRO });
-    expect(service.agregarContraindicadoEn).toHaveBeenCalledWith(CONDICION, {
-      idFarmaco: FARMACO,
-    });
+    expect(service.agregarContraindicadoEn).toHaveBeenCalledWith(
+      CONDICION,
+      {
+        idFarmaco: FARMACO,
+      },
+      CONTEXTO,
+    );
   });
 
   it('DELETE /condiciones/:id/contraindicados/:idContraindicado quita el par', async () => {
@@ -252,6 +264,7 @@ describe('contraindicaciones', () => {
     expect(service.quitarContraindicadoEn).toHaveBeenCalledWith(
       CONDICION,
       REGISTRO,
+      CONTEXTO,
     );
   });
 
