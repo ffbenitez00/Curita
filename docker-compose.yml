@@ -33,10 +33,25 @@ services:
       JWT_SECRET: ${JWT_SECRET:-curita-dev-secret-change-me}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
       UPLOADS_DIR: /data/logos
+      ESTUDIOS_DIR: /data/estudios
+      # Hub de IA: solo el servicio `server` conoce la clave. Sin valor, la IA
+      # queda deshabilitada y el resto del sistema funciona igual.
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
+      GROQ_MODEL_REDACCION: ${GROQ_MODEL_REDACCION:-openai/gpt-oss-20b}
+      GROQ_MODEL_RESUMEN: ${GROQ_MODEL_RESUMEN:-openai/gpt-oss-120b}
+      GROQ_MODEL_VISION: ${GROQ_MODEL_VISION:-qwen/qwen3.8-27b}
+      IA_TIMEOUT_MS: ${IA_TIMEOUT_MS:-30000}
+      IA_MAX_TOKENS_SALIDA: ${IA_MAX_TOKENS_SALIDA:-1024}
+      IA_MAX_CARACTERES_ENTRADA: ${IA_MAX_CARACTERES_ENTRADA:-12000}
+      IA_IMAGEN_MAX_BYTES: ${IA_IMAGEN_MAX_BYTES:-8388608}
+      IA_LIMITE_POR_HORA: ${IA_LIMITE_POR_HORA:-20}
+      IA_LIMITE_POR_DIA: ${IA_LIMITE_POR_DIA:-100}
     ports:
       - '${SERVER_PORT:-3000}:3000'
     volumes:
       - logos_data:/data/logos
+      - estudios_data:/data/estudios
     depends_on:
       db:
         condition: service_healthy
@@ -58,3 +73,4 @@ services:
 volumes:
   postgres_data:
   logos_data:
+  estudios_data:

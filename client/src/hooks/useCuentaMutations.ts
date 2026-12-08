@@ -16,7 +16,8 @@ import type {
 export const AUTH_ME_KEY = ['auth', 'me'] as const;
 
 /**
- * Mutaciones de la pantalla `/cuenta`. Las dos invalidan `['auth','me']` para que
+ * Mutaciones de la pantalla de configuración de cuenta. Las dos invalidan
+ * `['auth','me']` para que
  * el nombre, el email y `must_change_password` de la sesion queden al dia.
  */
 export function useCuentaMutations() {

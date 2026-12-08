@@ -1,15 +1,15 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
-import Cuenta from '@/pages/Cuenta';
+import Configuracion from '@/pages/dashboard/Configuracion';
 import { conCuenta, sesionConClaveInicial } from '@/stories/decorators';
 
 const meta = {
-  title: 'Cuenta/CuentaPage',
-  component: Cuenta,
+  title: 'Configuración/ConfiguracionPage',
+  component: Configuracion,
   parameters: { layout: 'fullscreen' },
   // Sin decorator en la meta: los de story se apilan con los de meta y
   // `conCuenta` ya trae su router (dos `Router` anidados rompen).
-} satisfies Meta<typeof Cuenta>;
+} satisfies Meta<typeof Configuracion>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
