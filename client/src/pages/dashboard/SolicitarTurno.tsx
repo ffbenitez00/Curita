@@ -24,6 +24,7 @@ import {
   rangoHorario,
   rangoMes,
   sumarDias,
+  turnoEnPasado,
 } from '@/lib/turnos';
 import type { ListarTurnosQuery, TurnoListado } from '@/types/turno';
 
@@ -627,32 +628,45 @@ export default function SolicitarTurno() {
                   </div>
 
                   <div className="space-y-2">
-                    {grupo.turnos.map((turno) => (
-                      <div
-                        key={turno.id}
-                        className="flex flex-col gap-3 rounded-xl border border-border bg-pure-white p-3 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-semibold">
-                            {rangoHorario(turno.horaInicio, turno.horaFin)}
-                          </p>
-                          <p className="truncate text-xs text-primary-dark/50">
-                            {turno.especialidadNombre} ·{' '}
-                            {turno.consultorioNumero
-                              ? `Consultorio ${turno.consultorioNumero}`
-                              : 'Sin consultorio'}
-                          </p>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          isDisabled={solicitar.isPending || !idPaciente}
-                          onPress={() => pedirTurno(turno)}
+                    {grupo.turnos.map((turno) => {
+                      // Los turnos de hoy cuya hora ya pasó se muestran en gris
+                      // y sin acción: el server los rechaza y no tiene sentido
+                      // ofrecerlos.
+                      const pasado = turnoEnPasado(
+                        turno.fecha,
+                        turno.horaInicio,
+                      );
+                      return (
+                        <div
+                          key={turno.id}
+                          className={`flex flex-col gap-3 rounded-xl border border-border bg-pure-white p-3 sm:flex-row sm:items-center sm:justify-between ${
+                            pasado ? 'opacity-60' : ''
+                          }`}
                         >
-                          Solicitar
-                        </Button>
-                      </div>
-                    ))}
+                          <div className="min-w-0">
+                            <p className="font-semibold">
+                              {rangoHorario(turno.horaInicio, turno.horaFin)}
+                            </p>
+                            <p className="truncate text-xs text-primary-dark/50">
+                              {turno.especialidadNombre} ·{' '}
+                              {turno.consultorioNumero
+                                ? `Consultorio ${turno.consultorioNumero}`
+                                : 'Sin consultorio'}
+                            </p>
+                          </div>
+                          <Button
+                            size="sm"
+                            variant={pasado ? 'secondary' : 'primary'}
+                            isDisabled={
+                              pasado || solicitar.isPending || !idPaciente
+                            }
+                            onPress={() => pedirTurno(turno)}
+                          >
+                            {pasado ? 'No disponible' : 'Solicitar'}
+                          </Button>
+                        </div>
+                      );
+                    })}
                   </div>
                 </section>
               ))}
@@ -664,7 +678,7 @@ export default function SolicitarTurno() {
               isLoading={turnosDelDia.isPending}
               onPageChange={setPagina}
               renderInfo={(paginaActual, paginas) =>
-                `Página ${paginaActual} de ${paginas} · ${turnosDelDia.data.total} turnos disponibles`
+                `Página ${paginaActual} de ${paginas} · ${turnosDelDia.data.total} turnos`
               }
             />
           </div>

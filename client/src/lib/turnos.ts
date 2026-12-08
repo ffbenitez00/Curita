@@ -459,7 +459,9 @@ export function turnoEnPasado(
   const horaAhora = `${valor('hour')}:${valor('minute')}`;
 
   if (fecha !== fechaHoy) return fecha < fechaHoy;
-  return hora.slice(0, 5) < horaAhora;
+  // `<=` iguala al server (`esPasado`): un turno que arranca en este mismo
+  // minuto ya no se puede solicitar.
+  return hora.slice(0, 5) <= horaAhora;
 }
 
 /**

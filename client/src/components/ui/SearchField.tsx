@@ -47,7 +47,6 @@ export function SearchField({
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
         className="pr-10 pl-10"
-        disabled={isLoading}
         aria-label={placeholder}
       />
       {value && (

@@ -1,0 +1,1 @@
+ALTER TYPE "public"."estado_turno_enum" ADD VALUE 'inactivo' BEFORE 'disponible';

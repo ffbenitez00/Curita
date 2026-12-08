@@ -30,6 +30,7 @@ import {
   hospital,
   lote,
   medico,
+  medicoEspecialidad,
   paciente,
   permiso,
   permisoRol,
@@ -52,6 +53,7 @@ import {
 } from './seeds/farmacia.js';
 import { ASIGNACIONES_ROL_SEED, PERMISOS_SEED } from './seeds/permisos.js';
 import { RECETAS_SEED } from './seeds/recetas.js';
+import { seedActividad } from './seed-actividad.js';
 import {
   PASSWORD_SEED,
   USUARIOS_SEED,
@@ -71,26 +73,76 @@ import { PACIENTES_SEED } from './seeds/pacientes.js';
  */
 
 async function seedHospitales(): Promise<number> {
-  // `hospital.nombre` es la clave natural: si ya existe (p. ej. una BD sembrada
-  // antes del CUIT limpio), se actualiza sin tocar `minutos_tolerancia` ni
-  // `fecha_baja` (una baja manual no se revierte con el seed).
-  const insertados = await db
-    .insert(hospital)
-    .values(HOSPITALES_SEED)
-    .onConflictDoUpdate({
-      target: hospital.nombre,
-      set: {
-        cuit: sql`excluded.cuit`,
-        telefono: sql`excluded.telefono`,
-        email: sql`excluded.email`,
-        direccion: sql`excluded.direccion`,
-        ciudad: sql`excluded.ciudad`,
-        provincia: sql`excluded.provincia`,
+  return db.transaction(async (tx) => {
+    // `nombre`, `cuit` y `email` son claves unicas. Se reconcilia contra las
+    // tres para que una fila sembrada con otro nombre (o con el mismo email)
+    // no haga fallar el seed al intentar actualizar una clave ya tomada.
+    const existentes = await tx.select().from(hospital);
+    const porNombre = new Map<string, (typeof existentes)[number]>();
+    const porCuit = new Map<string, (typeof existentes)[number]>();
+    const porEmail = new Map<string, (typeof existentes)[number]>();
+
+    function indexar(fila: (typeof existentes)[number]): void {
+      porNombre.set(fila.nombre, fila);
+      porCuit.set(fila.cuit, fila);
+      if (fila.email) porEmail.set(fila.email.toLowerCase(), fila);
+    }
+
+    for (const fila of existentes) indexar(fila);
+
+    let sincronizados = 0;
+
+    for (const item of HOSPITALES_SEED) {
+      const email = item.email.toLowerCase();
+      const porNombreItem = porNombre.get(item.nombre);
+      const porCuitItem = porCuit.get(item.cuit);
+      const porEmailItem = porEmail.get(email);
+      // El nombre manda porque el resto del seed resuelve hospitales por
+      // nombre; el CUIT y el email son alternativas para BD ya sembradas.
+      const destino = porNombreItem ?? porCuitItem ?? porEmailItem;
+
+      if (!destino) {
+        const [creado] = await tx.insert(hospital).values(item).returning();
+        indexar(creado);
+        sincronizados += 1;
+        continue;
+      }
+
+      const nombreBloqueado =
+        porNombreItem !== undefined && porNombreItem.id !== destino.id;
+      const cuitBloqueado =
+        porCuitItem !== undefined && porCuitItem.id !== destino.id;
+      const emailBloqueado =
+        porEmailItem !== undefined && porEmailItem.id !== destino.id;
+
+      if (nombreBloqueado && cuitBloqueado) {
+        console.warn(
+          `  - hospital "${item.nombre}": nombre y CUIT pertenecen a filas distintas; se conserva la fila "${destino.nombre}".`,
+        );
+      }
+
+      const campos = {
+        ...(nombreBloqueado ? {} : { nombre: item.nombre }),
+        ...(cuitBloqueado ? {} : { cuit: item.cuit }),
+        ...(emailBloqueado ? {} : { email: item.email }),
+        telefono: item.telefono,
+        direccion: item.direccion,
+        ciudad: item.ciudad,
+        provincia: item.provincia,
         fechaActualizacion: new Date(),
-      },
-    })
-    .returning({ nombre: hospital.nombre });
-  return insertados.length;
+      };
+
+      const [actualizado] = await tx
+        .update(hospital)
+        .set(campos)
+        .where(eq(hospital.id, destino.id))
+        .returning();
+      if (actualizado) indexar(actualizado);
+      sincronizados += 1;
+    }
+
+    return sincronizados;
+  });
 }
 
 /**
@@ -119,7 +171,15 @@ async function seedPermisos(): Promise<number> {
   const insertados = await db
     .insert(permiso)
     .values(PERMISOS_SEED)
-    .onConflictDoNothing()
+    .onConflictDoUpdate({
+      target: permiso.nombre,
+      // El catalogo tambien es autoritativo para la descripcion: si cambia en
+      // el seed, se refleja en la base sin una migracion de datos.
+      set: {
+        descripcion: sql`excluded.descripcion`,
+        fechaActualizacion: new Date(),
+      },
+    })
     .returning({ nombre: permiso.nombre });
 
   // Un permiso del catalogo dado de baja no vuelve con el insert: choca contra
@@ -375,6 +435,7 @@ async function seedFarmacia(): Promise<{
   const nuevos = sinRepetir(
     FARMACOS_SEED.map((item) => ({
       nombreComercial: item.nombreComercial,
+      gtin: item.gtin,
       presentacion: item.presentacion,
       cantidad: item.cantidad,
       unidad: item.unidad,
@@ -391,6 +452,16 @@ async function seedFarmacia(): Promise<{
           .insert(farmaco)
           .values(nuevos)
           .returning({ nombre: farmaco.nombreComercial });
+
+  // La migracion 0017 backfillea las filas existentes con un rango provisional
+  // para poder poner `gtin` NOT NULL. El seed es la fuente de verdad de los
+  // GTIN: los valores canonicos se aplican aca, en cada corrida.
+  for (const item of FARMACOS_SEED) {
+    await db
+      .update(farmaco)
+      .set({ gtin: item.gtin, fechaActualizacion: new Date() })
+      .where(eq(farmaco.nombreComercial, item.nombreComercial));
+  }
 
   const [principios, excipientes, condiciones, todosFarmacos] =
     await Promise.all([
@@ -560,6 +631,7 @@ type ConteoUsuarios = {
   usuarioRol: number;
   profesional: number;
   subtipos: number;
+  especialidades: number;
 };
 
 /** `ConteoUsuarios` mas las cuentas que no se pudieron sembrar. */
@@ -707,7 +779,12 @@ async function asegurarAsignacionRol(
 async function alinearUsuarioSemilla(
   tx: TransactionExecutor,
   item: UsuarioSeed,
-  datos: { idRol: string; idHospital: string | null; passwordHash: string },
+  datos: {
+    idRol: string;
+    idHospital: string | null;
+    passwordHash: string;
+    idEspecialidadPorNombre: Map<string, string>;
+  },
 ): Promise<ConteoUsuarios> {
   const conteo: ConteoUsuarios = {
     persona: 0,
@@ -715,6 +792,7 @@ async function alinearUsuarioSemilla(
     usuarioRol: 0,
     profesional: 0,
     subtipos: 0,
+    especialidades: 0,
   };
 
   const [creada] = await tx
@@ -795,6 +873,47 @@ async function alinearUsuarioSemilla(
     );
     if (restaurado) {
       conteo.subtipos = 1;
+    }
+  }
+
+  if (item.especialidades && item.especialidades.length > 0) {
+    for (const nombre of item.especialidades) {
+      const idEspecialidad = datos.idEspecialidadPorNombre.get(nombre);
+      if (!idEspecialidad) {
+        console.warn(
+          `  · especialidad "${nombre}" no existe: se omite para ${item.email}`,
+        );
+        continue;
+      }
+
+      const [actual] = await tx
+        .select({
+          id: medicoEspecialidad.id,
+          fechaBaja: medicoEspecialidad.fechaBaja,
+        })
+        .from(medicoEspecialidad)
+        .where(
+          and(
+            eq(medicoEspecialidad.idPersona, idPersona),
+            eq(medicoEspecialidad.idEspecialidad, idEspecialidad),
+          ),
+        );
+
+      if (actual && !actual.fechaBaja) {
+        continue;
+      }
+
+      if (actual) {
+        await tx
+          .update(medicoEspecialidad)
+          .set({ fechaBaja: null, fechaActualizacion: new Date() })
+          .where(eq(medicoEspecialidad.id, actual.id));
+      } else {
+        await tx
+          .insert(medicoEspecialidad)
+          .values({ idPersona, idEspecialidad });
+      }
+      conteo.especialidades += 1;
     }
   }
 
@@ -992,16 +1111,23 @@ async function seedPacientes(): Promise<{
 }
 
 async function seedUsuarios(): Promise<ResumenUsuarios> {
-  const [rolesActivos, idsHospital] = await Promise.all([
+  const [rolesActivos, idsHospital, especialidadesActivas] = await Promise.all([
     db
       .select({ id: rol.id, nombre: rol.nombre })
       .from(rol)
       .where(isNull(rol.fechaBaja)),
     db.select({ id: hospital.id, nombre: hospital.nombre }).from(hospital),
+    db
+      .select({ id: especialidad.id, nombre: especialidad.nombre })
+      .from(especialidad)
+      .where(isNull(especialidad.fechaBaja)),
   ]);
 
   const idRolPorNombre = new Map(rolesActivos.map((r) => [r.nombre, r.id]));
   const idHospitalPorNombre = new Map(idsHospital.map((h) => [h.nombre, h.id]));
+  const idEspecialidadPorNombre = new Map(
+    especialidadesActivas.map((e) => [e.nombre, e.id]),
+  );
 
   // Las ocho cuentas comparten password, as que alcanza con hashear una vez.
   const passwordHash = await argon2PasswordHasher.hash(PASSWORD_SEED);
@@ -1012,6 +1138,7 @@ async function seedUsuarios(): Promise<ResumenUsuarios> {
     usuarioRol: 0,
     profesional: 0,
     subtipos: 0,
+    especialidades: 0,
     omitidos: 0,
   };
 
@@ -1036,13 +1163,19 @@ async function seedUsuarios(): Promise<ResumenUsuarios> {
 
     try {
       const conteo = await db.transaction((tx) =>
-        alinearUsuarioSemilla(tx, item, { idRol, idHospital, passwordHash }),
+        alinearUsuarioSemilla(tx, item, {
+          idRol,
+          idHospital,
+          passwordHash,
+          idEspecialidadPorNombre,
+        }),
       );
       total.persona += conteo.persona;
       total.usuario += conteo.usuario;
       total.usuarioRol += conteo.usuarioRol;
       total.profesional += conteo.profesional;
       total.subtipos += conteo.subtipos;
+      total.especialidades += conteo.especialidades;
     } catch (error: unknown) {
       total.omitidos++;
       console.warn(
@@ -1091,6 +1224,7 @@ async function seedLotes(): Promise<number> {
         .insert(lote)
         .values({
           id: item.id,
+          codigoLote: item.codigoLote,
           idHospital: hospitalId,
           idFarmaco: farmacoId,
           fechaFabricacion: aFecha(item.fechaFabricacion),
@@ -1297,9 +1431,9 @@ function aFecha(iso: string | null): Date | null {
 }
 
 async function main(): Promise<void> {
-  const insertadosHospitales = await seedHospitales();
+  const hospitalesSincronizados = await seedHospitales();
   console.log(
-    `hospital: ${insertadosHospitales} insertados, ${await contar(hospital)} en base.`,
+    `hospital: ${hospitalesSincronizados} sincronizados, ${await contar(hospital)} en base.`,
   );
 
   const huerfanos = await purgarPermisosHuerfanos();
@@ -1356,9 +1490,10 @@ async function main(): Promise<void> {
     usuarios.usuario +
     usuarios.usuarioRol +
     usuarios.profesional +
-    usuarios.subtipos;
+    usuarios.subtipos +
+    usuarios.especialidades;
   console.log(
-    `usuario: ${escritos} filas nuevas (${usuarios.persona} persona, ${usuarios.usuario} usuario, ${usuarios.usuarioRol} usuario_rol, ${usuarios.profesional} profesional, ${usuarios.subtipos} subtipos), ${await contar(usuario)} en base.`,
+    `usuario: ${escritos} filas nuevas (${usuarios.persona} persona, ${usuarios.usuario} usuario, ${usuarios.usuarioRol} usuario_rol, ${usuarios.profesional} profesional, ${usuarios.subtipos} subtipos, ${usuarios.especialidades} especialidades), ${await contar(usuario)} en base.`,
   );
   if (usuarios.omitidos > 0) {
     console.warn(
@@ -1392,6 +1527,16 @@ async function main(): Promise<void> {
   if (recetas.omitidos > 0) {
     console.warn(
       `  · ${recetas.omitidos} de ${RECETAS_SEED.length} recetas no se pudieron sembrar`,
+    );
+  }
+
+  const actividad = await seedActividad();
+  console.log(
+    `actividad: ${actividad.turnos} turnos, ${actividad.visitas} visitas, ${actividad.recetas} recetas, ${actividad.estudios} estudios, ${actividad.adjuntos} adjuntos nuevos.`,
+  );
+  if (actividad.omitidos > 0) {
+    console.warn(
+      `  · ${actividad.omitidos} registros de actividad no se pudieron sembrar`,
     );
   }
 }

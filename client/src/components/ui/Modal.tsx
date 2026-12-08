@@ -18,6 +18,8 @@ type Props = {
   confirmLabel?: string;
   /** `danger-soft` para confirmaciones destructivas. */
   confirmVariant?: 'primary' | 'danger-soft';
+  /** Bloquea la confirmación hasta que se cumpla una segunda verificación. */
+  confirmDisabled?: boolean;
   cancelLabel?: string;
   children: ReactNode;
 };
@@ -42,6 +44,7 @@ export function Modal({
   onConfirm,
   confirmLabel = 'Confirmar',
   confirmVariant = 'primary',
+  confirmDisabled = false,
   cancelLabel = 'Cancelar',
   children,
 }: Props) {
@@ -107,7 +110,7 @@ export function Modal({
                 <Button
                   variant={confirmVariant}
                   onPress={onConfirm}
-                  isDisabled={isLoading}
+                  isDisabled={isLoading || confirmDisabled}
                   className="w-auto"
                 >
                   {isLoading ? <Spinner /> : confirmLabel}
