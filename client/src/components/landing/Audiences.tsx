@@ -7,6 +7,17 @@ import { Container } from '@/components/layout/Container';
 
 const AUDIENCES = [
   {
+    icon: Building2,
+    title: 'Administración',
+    description:
+      'Supervisá la operación completa de tu institución desde un panel.',
+    benefits: [
+      'Instituciones y sedes',
+      'Usuarios, roles y permisos',
+      'Métricas y reportes',
+    ],
+  },
+  {
     icon: User,
     title: 'Pacientes',
     description:
@@ -26,17 +37,6 @@ const AUDIENCES = [
       'Agenda y disponibilidad',
       'Historia clínica compartida',
       'Coordinación con el equipo',
-    ],
-  },
-  {
-    icon: Building2,
-    title: 'Administración',
-    description:
-      'Supervisá la operación completa de tu institución desde un panel.',
-    benefits: [
-      'Instituciones y sedes',
-      'Usuarios, roles y permisos',
-      'Métricas y reportes',
     ],
   },
 ] as const;
@@ -90,14 +90,18 @@ export function Audiences() {
                 </ul>
               </Card.Content>
               <Card.Footer className="pt-2">
-                <Button
-                  variant="tertiary"
-                  size="sm"
-                  className="w-full"
-                  onPress={() => navigate('/auth/sign-up')}
-                >
-                  Crear cuenta
-                </Button>
+                {audience.title == 'Pacientes' ? (
+                  <Button
+                    variant="tertiary"
+                    size="sm"
+                    className="w-full"
+                    onPress={() => navigate('/auth/sign-up')}
+                  >
+                    Crear cuenta
+                  </Button>
+                ) : (
+                  <></>
+                )}
               </Card.Footer>
             </Card>
           ))}

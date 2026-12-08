@@ -54,7 +54,7 @@ export function Hero() {
             </div>
 
             <p className="mt-4 text-sm text-primary-dark/60">
-              Gratis para pacientes · Sin tarjetas de crédito
+              Registrate como paciente o inicia sesión.
             </p>
           </div>
 
