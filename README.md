@@ -503,13 +503,6 @@ Los tests del servidor usan Vitest + Supertest y cubren servicios, rutas,
 permisos, migraciones, seeds y las features de IA con un proveedor fake.
 
 ## Documentación
-
-- Guía del sistema y guion de demo:
-  [`docs/guias/guia-sistema-y-demo.md`](docs/guias/guia-sistema-y-demo.md).
-- Presentación y guion de demo para exposición individual:
-  [`docs/guias/presentacion-demo-curita.md`](docs/guias/presentacion-demo-curita.md).
-- Hub de IA (endpoints, permisos, modelos y límites):
-  [`docs/guias/hub-ia.md`](docs/guias/hub-ia.md).
 - Planes de implementación: [`docs/plans/`](docs/plans/).
 - Modelo de datos de referencia: [`docs/models/`](docs/models/).
 - Convenciones del repo: [`AGENTS.md`](AGENTS.md).
