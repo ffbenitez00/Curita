@@ -27,7 +27,11 @@ export default function TurnoComprobantePage() {
     hospitalId,
   );
 
-  const pacienteQuery = usePaciente(estado?.idPaciente ?? null);
+  const pacienteQuery = usePaciente(estado?.idPaciente ?? null, {
+    // El portal no tiene el catálogo global: lee su propia ficha por el
+    // endpoint del actor. El staff sigue usando el detalle por id.
+    propio: vistaActiva?.nombre === 'PACIENTE',
+  });
 
   const hospitalNombre = useMemo(() => {
     // El detalle trae el hospital del turno: el paciente global no tiene un

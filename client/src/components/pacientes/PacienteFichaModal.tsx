@@ -9,15 +9,10 @@ type Props = {
   onOpenChange: (isOpen: boolean) => void;
 };
 
-function Fila({ campo, valor }: { campo: string; valor: string }) {
-  return (
-    <div className="grid grid-cols-[10rem_1fr] gap-3 py-1.5">
-      <dt className="text-sm text-primary-dark/60">{campo}</dt>
-      <dd className="text-sm font-medium text-primary-dark">{valor}</dd>
-    </div>
-  );
-}
-
+/**
+ * Ficha de solo lectura del paciente. Las acciones (editar, turnos, estudios e
+ * historial) viven en el menú de la fila del listado, igual que en usuarios.
+ */
 export function PacienteFichaModal({ paciente, isOpen, onOpenChange }: Props) {
   if (!paciente) return null;
 
@@ -25,24 +20,46 @@ export function PacienteFichaModal({ paciente, isOpen, onOpenChange }: Props) {
     <Modal
       isOpen={isOpen}
       onOpenChange={onOpenChange}
-      title={`${paciente.apellido}, ${paciente.nombre}`}
-      description="Ficha del paciente."
+      title="Ficha de paciente"
+      description={`${paciente.nombre} ${paciente.apellido} · DNI ${paciente.numeroDocumento.toLocaleString('es-AR')}`}
+      cancelLabel="Cerrar"
     >
-      <dl className="divide-y divide-border">
-        <Fila
-          campo="Documento"
-          valor={paciente.numeroDocumento.toLocaleString('es-AR')}
-        />
-        <Fila
-          campo="Fecha de nacimiento"
-          valor={formatearFechaISO(paciente.fechaNacimiento)}
-        />
-        <Fila campo="Sexo" valor={etiquetaSexo(paciente.sexo)} />
-        <Fila campo="Obra social" valor={paciente.obraSocial ?? 'Sin dato'} />
-        <Fila campo="Teléfono" valor={paciente.telefono ?? 'Sin dato'} />
-        <Fila campo="Email" valor={paciente.email ?? 'Sin dato'} />
-        <Fila campo="Domicilio" valor={paciente.domicilio ?? 'Sin dato'} />
-      </dl>
+      <section className="space-y-3 text-sm">
+        <dl className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <dt className="text-primary-dark/60">Documento</dt>
+            <dd className="font-medium">
+              {paciente.numeroDocumento.toLocaleString('es-AR')}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-primary-dark/60">Fecha de nacimiento</dt>
+            <dd className="font-medium">
+              {formatearFechaISO(paciente.fechaNacimiento)}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-primary-dark/60">Sexo</dt>
+            <dd className="font-medium">{etiquetaSexo(paciente.sexo)}</dd>
+          </div>
+          <div>
+            <dt className="text-primary-dark/60">Obra social</dt>
+            <dd className="font-medium">{paciente.obraSocial ?? '—'}</dd>
+          </div>
+          <div>
+            <dt className="text-primary-dark/60">Teléfono</dt>
+            <dd className="font-medium">{paciente.telefono ?? '—'}</dd>
+          </div>
+          <div>
+            <dt className="text-primary-dark/60">Email</dt>
+            <dd className="font-medium">{paciente.email ?? '—'}</dd>
+          </div>
+          <div className="sm:col-span-2">
+            <dt className="text-primary-dark/60">Domicilio</dt>
+            <dd className="font-medium">{paciente.domicilio ?? '—'}</dd>
+          </div>
+        </dl>
+      </section>
     </Modal>
   );
 }
