@@ -20,17 +20,67 @@ const UUID = '22222222-2222-4222-8222-222222222222';
 function buildService(overrides: Partial<TurnoService> = {}): TurnoService {
   return {
     listar: vi.fn().mockResolvedValue({ filas: [], total: 0 }),
+    listarSalaEspera: vi.fn().mockResolvedValue({ filas: [], total: 0 }),
+    obtener: vi.fn().mockResolvedValue({
+      turno: {
+        id: 't1',
+        idHospital: HOSPITAL,
+        idPersona: 'med1',
+        idEspecialidad: 'e1',
+        idConsultorio: 'c1',
+        fecha: '2099-03-10',
+        horaInicio: '09:00',
+        horaFin: '10:00',
+        medicoNombre: 'Ana',
+        medicoApellido: 'Gómez',
+        especialidadNombre: 'Clínica',
+        consultorioNumero: 1,
+      },
+      estado: null,
+    }),
     crear: vi.fn().mockResolvedValue({ id: 't1' }),
+    crearTanda: vi.fn().mockResolvedValue({ creados: 2, omitidos: [] }),
+    actualizarConsultorio: vi.fn().mockResolvedValue({ actualizado: true }),
+    darDeBaja: vi.fn().mockResolvedValue({ dadosDeBaja: [UUID], omitidos: [] }),
+    publicarTurnos: vi.fn().mockResolvedValue({
+      publicados: [UUID],
+      omitidos: [],
+    }),
+    marcarAusentes: vi.fn().mockResolvedValue({ actualizados: [UUID] }),
     registrarEstado: vi.fn().mockResolvedValue({
       numero: 2,
-      estado: 'en_revision',
+      estado: 'solicitado',
       idUsuario: 'u1',
       idPaciente: null,
-      idConsultorio: null,
-      fecha: '2026-03-01T00:00:00.000Z',
+      fecha: new Date('2026-03-01T00:00:00.000Z'),
     }),
     registrarVisita: vi.fn().mockResolvedValue({ id: 'v1' }),
+    asignarManual: vi.fn().mockResolvedValue({
+      numero: 2,
+      estado: 'solicitado',
+      idUsuario: 'u1',
+      idPaciente: 'p1',
+      fecha: new Date('2026-03-01T00:00:00.000Z'),
+    }),
+    solicitar: vi.fn().mockResolvedValue({
+      numero: 2,
+      estado: 'solicitado',
+      idUsuario: null,
+      idPaciente: 'p1',
+      fecha: new Date('2026-03-01T00:00:00.000Z'),
+    }),
+    cancelarSolicitud: vi.fn().mockResolvedValue({
+      numero: 3,
+      estado: 'disponible',
+      idUsuario: 'u1',
+      idPaciente: null,
+      fecha: new Date('2026-03-01T00:00:00.000Z'),
+    }),
+    listarVisitas: vi.fn().mockResolvedValue([]),
     listarConsultorios: vi.fn().mockResolvedValue([]),
+    listarCatalogoTanda: vi
+      .fn()
+      .mockResolvedValue({ medicos: [], especialidades: [] }),
     crearConsultorio: vi.fn().mockResolvedValue({ id: 'c1' }),
     ...overrides,
   };
@@ -58,6 +108,12 @@ const unauthorized = (
   _res: express.Response,
   next: express.NextFunction,
 ) => next(new AppError(401, 'UNAUTHENTICATED', 'Se requiere iniciar sesión.'));
+
+/** Escribe `res.locals.auth` como lo hace `authenticate` en produccion. */
+const conAuth: express.RequestHandler = (_req, res, next) => {
+  res.locals.auth = { usuarioId: 'u1' };
+  next();
+};
 
 /** El middleware real escribe el actor; estos middlewares hacen lo mismo. */
 function enHospital(idHospital: string | null): express.RequestHandler {
@@ -96,7 +152,7 @@ const CUERPO = {
   hospitalId: HOSPITAL,
   idPersona: UUID,
   idEspecialidad: UUID,
-  fecha: '2026-03-10',
+  fecha: '2099-03-10',
   horaInicio: '09:00',
   horaFin: '10:00',
 };
@@ -132,13 +188,18 @@ describe('GET /turnos', () => {
     expect(service.listar).not.toHaveBeenCalled();
   });
 
-  it('responde 400 antes que 403 si falta hospitalId', async () => {
-    // El orden de middlewares importa: validacion primero.
-    const res = await request(app(buildService(), forbidden)).get(
-      '/turnos?fecha=2026-03-10',
-    );
+  it('responde 200 sin hospitalId: el portal agrega todos los hospitales', async () => {
+    const service = buildService();
+    const res = await request(app(service)).get('/turnos?fecha=2026-03-10');
 
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(200);
+    expect(service.listar).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ fecha: '2026-03-10' }),
+      [],
+    );
+    const [, filtro] = vi.mocked(service.listar).mock.calls[0];
+    expect(filtro.hospitalId).toBeUndefined();
   });
 
   it('responde 403 sin hospital asignado', async () => {
@@ -158,6 +219,31 @@ describe('GET /turnos', () => {
     ).get(`/turnos?hospitalId=${HOSPITAL}&fecha=2026-03-10`);
 
     expect(res.status).toBe(401);
+  });
+});
+
+describe('GET /turnos/sala-espera', () => {
+  it('responde 200 con los turnos propios del médico', async () => {
+    const filas = [{ id: UUID, estado: 'en_espera' }];
+    const service = buildService({
+      listarSalaEspera: vi.fn().mockResolvedValue({ filas, total: 1 }),
+    });
+    const res = await request(app(service)).get(
+      `/turnos/sala-espera?hospitalId=${HOSPITAL}&fecha=2026-03-10`,
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ filas, total: 1 });
+    expect(service.listarSalaEspera).toHaveBeenCalledWith(
+      expect.objectContaining({ roles: ['MEDICO'] }),
+      { hospitalId: HOSPITAL, fecha: '2026-03-10' },
+    );
+  });
+
+  it('responde 400 sin hospitalId', async () => {
+    const res = await request(app()).get('/turnos/sala-espera');
+
+    expect(res.status).toBe(400);
   });
 });
 
@@ -210,6 +296,195 @@ describe('POST /turnos', () => {
   });
 });
 
+describe('GET /turnos/:id', () => {
+  it('responde 200 con el detalle y el estado vigente', async () => {
+    const service = buildService();
+    const res = await request(app(service)).get(
+      `/turnos/${UUID}?hospitalId=${HOSPITAL}`,
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.body.turno.id).toBe('t1');
+    expect(service.obtener).toHaveBeenCalledWith(
+      expect.objectContaining({ roles: ['MEDICO'] }),
+      UUID,
+      [],
+    );
+  });
+
+  it('responde 400 si el id no es uuid', async () => {
+    const res = await request(app()).get(
+      `/turnos/no-es-uuid?hospitalId=${HOSPITAL}`,
+    );
+
+    expect(res.status).toBe(400);
+  });
+
+  it('responde 200 sin hospitalId: el detalle resuelve el alcance por fila', async () => {
+    const service = buildService();
+    const res = await request(app(service)).get(`/turnos/${UUID}`);
+
+    expect(res.status).toBe(200);
+    expect(service.obtener).toHaveBeenCalledWith(expect.anything(), UUID, []);
+  });
+});
+
+describe('POST /turnos/tandas', () => {
+  const TANDA = {
+    hospitalId: HOSPITAL,
+    idPersona: UUID,
+    idEspecialidad: UUID,
+    dias: {
+      desde: '2099-03-02',
+      hasta: '2099-03-08',
+      diasSemana: [1, 3, 5],
+    },
+    franja: { horaInicio: '09:00', horaFin: '12:00' },
+    cantidadTurnos: 3,
+  };
+
+  it('responde 201 con creados y omitidos', async () => {
+    const service = buildService();
+    const res = await request(app(service)).post('/turnos/tandas').send(TANDA);
+
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ creados: 2, omitidos: [] });
+    expect(service.crearTanda).toHaveBeenCalledWith(
+      expect.objectContaining({ roles: ['MEDICO'] }),
+      expect.objectContaining({ cantidadTurnos: 3 }),
+    );
+  });
+
+  it('responde 400 si la franja no es divisible', async () => {
+    const service = buildService();
+    const res = await request(app(service))
+      .post('/turnos/tandas')
+      .send({
+        ...TANDA,
+        franja: { horaInicio: '09:00', horaFin: '10:00' },
+        cantidadTurnos: 7,
+      });
+
+    expect(res.status).toBe(400);
+    expect(service.crearTanda).not.toHaveBeenCalled();
+  });
+
+  it('responde 400 si el rango de dias esta invertido', async () => {
+    const res = await request(app())
+      .post('/turnos/tandas')
+      .send({
+        ...TANDA,
+        dias: { ...TANDA.dias, desde: '2099-03-08', hasta: '2099-03-02' },
+      });
+
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('PATCH /turnos/:id/consultorio', () => {
+  it('responde 200 al reasignar el consultorio', async () => {
+    const service = buildService();
+    const res = await request(app(service))
+      .patch(`/turnos/${UUID}/consultorio`)
+      .send({ hospitalId: HOSPITAL, idConsultorio: UUID });
+
+    expect(res.status).toBe(200);
+    expect(service.actualizarConsultorio).toHaveBeenCalledWith(
+      expect.objectContaining({ roles: ['MEDICO'] }),
+      expect.objectContaining({ idTurno: UUID, idConsultorio: UUID }),
+    );
+  });
+
+  it('acepta null para desasignar el consultorio', async () => {
+    const service = buildService();
+    const res = await request(app(service))
+      .patch(`/turnos/${UUID}/consultorio`)
+      .send({ hospitalId: HOSPITAL, idConsultorio: null });
+
+    expect(res.status).toBe(200);
+  });
+
+  it('responde 400 con un consultorio que no es uuid', async () => {
+    const res = await request(app())
+      .patch(`/turnos/${UUID}/consultorio`)
+      .send({ hospitalId: HOSPITAL, idConsultorio: 'c1' });
+
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('POST /turnos/bajas', () => {
+  it('responde 200 con los dados de baja y los omitidos', async () => {
+    const service = buildService();
+    const res = await request(app(service))
+      .post('/turnos/bajas')
+      .send({ hospitalId: HOSPITAL, ids: [UUID] });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ dadosDeBaja: [UUID], omitidos: [] });
+    expect(service.darDeBaja).toHaveBeenCalledWith(
+      expect.objectContaining({ roles: ['MEDICO'] }),
+      expect.objectContaining({ ids: [UUID] }),
+    );
+  });
+
+  it('responde 400 sin ids', async () => {
+    const res = await request(app())
+      .post('/turnos/bajas')
+      .send({ hospitalId: HOSPITAL, ids: [] });
+
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('POST /turnos/publicar', () => {
+  it('responde 200 con los publicados y los omitidos', async () => {
+    const service = buildService();
+    const res = await request(app(service))
+      .post('/turnos/publicar')
+      .send({ hospitalId: HOSPITAL, ids: [UUID] });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ publicados: [UUID], omitidos: [] });
+    expect(service.publicarTurnos).toHaveBeenCalledWith(
+      expect.objectContaining({ roles: ['MEDICO'] }),
+      expect.objectContaining({ ids: [UUID] }),
+    );
+  });
+
+  it('responde 400 sin ids', async () => {
+    const res = await request(app())
+      .post('/turnos/publicar')
+      .send({ hospitalId: HOSPITAL, ids: [] });
+
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('POST /turnos/ausentes', () => {
+  it('responde 200 con los turnos marcados como ausentes', async () => {
+    const service = buildService();
+    const res = await request(app(service))
+      .post('/turnos/ausentes')
+      .send({ hospitalId: HOSPITAL, fecha: '2026-03-10' });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ actualizados: [UUID] });
+    expect(service.marcarAusentes).toHaveBeenCalledWith(
+      expect.objectContaining({ roles: ['MEDICO'] }),
+      { hospitalId: HOSPITAL, fecha: '2026-03-10' },
+    );
+  });
+
+  it('responde 400 sin fecha', async () => {
+    const res = await request(app())
+      .post('/turnos/ausentes')
+      .send({ hospitalId: HOSPITAL });
+
+    expect(res.status).toBe(400);
+  });
+});
+
 describe('POST /turnos/:id/estados', () => {
   it('responde 201 con el estado registrado', async () => {
     const service = buildService();
@@ -223,6 +498,29 @@ describe('POST /turnos/:id/estados', () => {
       expect.objectContaining({
         idTurno: UUID,
         estado: 'en_espera',
+      }),
+    );
+  });
+
+  it('reenvía el reporte clínico al finalizar', async () => {
+    const service = buildService();
+    const res = await request(app(service))
+      .post(`/turnos/${UUID}/estados`)
+      .send({
+        hospitalId: HOSPITAL,
+        estado: 'atendido',
+        diagnostico: 'Control',
+        observacion: 'Sin novedades',
+      });
+
+    expect(res.status).toBe(201);
+    expect(service.registrarEstado).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        idTurno: UUID,
+        estado: 'atendido',
+        diagnostico: 'Control',
+        observacion: 'Sin novedades',
       }),
     );
   });
@@ -310,6 +608,77 @@ describe('POST /turnos/:id/visitas', () => {
 
     expect(res.status).toBe(403);
     expect(service.registrarVisita).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /turnos/manual', () => {
+  it('responde 201 con el estado solicitado', async () => {
+    const service = buildService();
+    const res = await request(app(service))
+      .post('/turnos/manual')
+      .send({ hospitalId: HOSPITAL, idTurno: UUID, idPaciente: UUID });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ estado: 'solicitado' });
+    expect(service.asignarManual).toHaveBeenCalledWith(
+      expect.objectContaining({ roles: ['MEDICO'] }),
+      { hospitalId: HOSPITAL, idTurno: UUID, idPaciente: UUID },
+    );
+  });
+
+  it('responde 400 sin idPaciente', async () => {
+    const res = await request(app())
+      .post('/turnos/manual')
+      .send({ hospitalId: HOSPITAL, idTurno: UUID });
+
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('POST /turnos/:id/solicitar', () => {
+  it('responde 201 con el estado solicitado', async () => {
+    const service = buildService();
+    const res = await request(app(service))
+      .post(`/turnos/${UUID}/solicitar`)
+      .send({ hospitalId: HOSPITAL, idPaciente: UUID });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ estado: 'solicitado' });
+    expect(service.solicitar).toHaveBeenCalledWith(
+      expect.objectContaining({ roles: ['MEDICO'] }),
+      { idTurno: UUID, hospitalId: HOSPITAL, idPaciente: UUID },
+    );
+  });
+
+  it('responde 400 con id que no es uuid', async () => {
+    const res = await request(app())
+      .post('/turnos/no-uuid/solicitar')
+      .send({ hospitalId: HOSPITAL, idPaciente: UUID });
+
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('GET /visitas', () => {
+  it('responde 200 con el historico', async () => {
+    const visitas = [{ id: 'v1', idPaciente: UUID, idTurno: UUID }];
+    const service = buildService({
+      listarVisitas: vi.fn().mockResolvedValue(visitas),
+    });
+
+    const res = await request(app(service)).get(`/visitas?idPaciente=${UUID}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(visitas);
+    expect(service.listarVisitas).toHaveBeenCalledWith(
+      expect.objectContaining({ idPaciente: UUID, limite: 100 }),
+    );
+  });
+
+  it('responde 400 sin paciente ni turno', async () => {
+    const res = await request(app()).get('/visitas');
+
+    expect(res.status).toBe(400);
   });
 });
 
@@ -414,7 +783,7 @@ describe('permisos de turnos (createRequirePermiso)', () => {
   function appConPermisos(permisos: string[], service = buildService()) {
     return createApp({
       turnoService: service,
-      authenticate: pass,
+      authenticate: conAuth,
       requirePermiso: requirePermisoCon(permisos),
       turnoRequireHospital: enHospital(HOSPITAL),
       turnoRequireAdmin: pass,
@@ -450,6 +819,19 @@ describe('permisos de turnos (createRequirePermiso)', () => {
     expect(service.listar).not.toHaveBeenCalled();
   });
 
+  it('GET /turnos/sala-espera exige turnos.atender', async () => {
+    const ok = await request(appConPermisos(['turnos.atender']))
+      .get(`/turnos/sala-espera?hospitalId=${HOSPITAL}`)
+      .set('X-Rol-Activo', 'rol-r1:h1');
+    expect(ok.status).toBe(200);
+
+    const sinPermiso = await request(appConPermisos(['turnos.ver']))
+      .get(`/turnos/sala-espera?hospitalId=${HOSPITAL}`)
+      .set('X-Rol-Activo', 'rol-r1:h1');
+    expect(sinPermiso.status).toBe(403);
+    expect(sinPermiso.body.error.code).toBe('PERMISO_INSUFICIENTE');
+  });
+
   it('POST /estados a en_espera exige turnos.recepcionar', async () => {
     const ok = await request(appConPermisos(['turnos.recepcionar']))
       .post(`/turnos/${UUID}/estados`)
@@ -470,6 +852,88 @@ describe('permisos de turnos (createRequirePermiso)', () => {
       .post(`/turnos/${UUID}/estados`)
       .set('X-Rol-Activo', 'rol-r1:h1')
       .send({ hospitalId: HOSPITAL, estado: 'cancelado' });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('PERMISO_INSUFICIENTE');
+  });
+
+  it('POST /turnos/ausentes exige turnos.recepcionar', async () => {
+    const ok = await request(appConPermisos(['turnos.recepcionar']))
+      .post('/turnos/ausentes')
+      .set('X-Rol-Activo', 'rol-r1:h1')
+      .send({ hospitalId: HOSPITAL, fecha: '2026-03-10' });
+    expect(ok.status).toBe(200);
+
+    const sinPermiso = await request(appConPermisos(['turnos.cancelar']))
+      .post('/turnos/ausentes')
+      .set('X-Rol-Activo', 'rol-r1:h1')
+      .send({ hospitalId: HOSPITAL, fecha: '2026-03-10' });
+    expect(sinPermiso.status).toBe(403);
+    expect(sinPermiso.body.error.code).toBe('PERMISO_INSUFICIENTE');
+  });
+
+  it('POST /turnos/manual exige turnos.asignar', async () => {
+    const ok = await request(appConPermisos(['turnos.asignar']))
+      .post('/turnos/manual')
+      .set('X-Rol-Activo', 'rol-r1:h1')
+      .send({ hospitalId: HOSPITAL, idTurno: UUID, idPaciente: UUID });
+    expect(ok.status).toBe(201);
+
+    const sinPermiso = await request(appConPermisos(['turnos.ver']))
+      .post('/turnos/manual')
+      .set('X-Rol-Activo', 'rol-r1:h1')
+      .send({ hospitalId: HOSPITAL, idTurno: UUID, idPaciente: UUID });
+    expect(sinPermiso.status).toBe(403);
+    expect(sinPermiso.body.error.code).toBe('PERMISO_INSUFICIENTE');
+  });
+
+  it('POST /turnos/:id/solicitar exige turnos.solicitar', async () => {
+    const res = await request(appConPermisos(['turnos.ver']))
+      .post(`/turnos/${UUID}/solicitar`)
+      .set('X-Rol-Activo', 'rol-r1:h1')
+      .send({ hospitalId: HOSPITAL, idPaciente: UUID });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('PERMISO_INSUFICIENTE');
+  });
+
+  it('POST /turnos/:id/cancelar responde 201 con turnos.cancelar', async () => {
+    const service = buildService();
+    const res = await request(appConPermisos(['turnos.cancelar'], service))
+      .post(`/turnos/${UUID}/cancelar`)
+      .set('X-Rol-Activo', 'rol-r1:h1')
+      .send({ hospitalId: HOSPITAL });
+
+    expect(res.status).toBe(201);
+    expect(res.body.estado).toBe('disponible');
+    expect(service.cancelarSolicitud).toHaveBeenCalledWith(expect.anything(), {
+      idTurno: UUID,
+    });
+  });
+
+  it('POST /turnos/:id/cancelar exige turnos.cancelar', async () => {
+    const res = await request(appConPermisos(['turnos.solicitar']))
+      .post(`/turnos/${UUID}/cancelar`)
+      .set('X-Rol-Activo', 'rol-r1:h1')
+      .send({ hospitalId: HOSPITAL });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('PERMISO_INSUFICIENTE');
+  });
+
+  it('POST /turnos/:id/cancelar 400 sin hospitalId', async () => {
+    const res = await request(appConPermisos(['turnos.cancelar']))
+      .post(`/turnos/${UUID}/cancelar`)
+      .set('X-Rol-Activo', 'rol-r1:h1')
+      .send({});
+
+    expect(res.status).toBe(400);
+  });
+
+  it('GET /visitas exige atenciones.ver', async () => {
+    const res = await request(appConPermisos(['turnos.ver']))
+      .get(`/visitas?idPaciente=${UUID}`)
+      .set('X-Rol-Activo', 'rol-r1:h1');
 
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('PERMISO_INSUFICIENTE');

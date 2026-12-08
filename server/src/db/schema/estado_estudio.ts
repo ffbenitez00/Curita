@@ -3,6 +3,7 @@ import {
   pgTable,
   primaryKey,
   serial,
+  text,
   timestamp,
   uuid,
 } from 'drizzle-orm/pg-core';
@@ -24,6 +25,8 @@ export const estadoEstudio = pgTable(
       onDelete: 'set null',
     }),
     estado: estadoEstudioEnum('estado').notNull(),
+    /** Motivo de rechazo o comentario del revisor. */
+    observacion: text('observacion'),
     fechaBaja: timestamp('fecha_baja', { withTimezone: true }),
     fechaAlta: timestamp('fecha_alta', { withTimezone: true })
       .notNull()

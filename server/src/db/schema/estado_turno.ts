@@ -7,7 +7,6 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
-import { consultorio } from './consultorio.js';
 import { paciente } from './paciente.js';
 import { estadoTurnoEnum, turno } from './turno.js';
 import { usuario } from './usuario.js';
@@ -26,11 +25,6 @@ export const estadoTurno = pgTable(
       onDelete: 'set null',
     }),
     idPaciente: uuid('id_paciente').references(() => paciente.idPersona, {
-      onDelete: 'set null',
-    }),
-    // El MER declaraba (numero_consultorio, id_hospital); con PK propia en
-    // consultorio alcanza una sola columna.
-    idConsultorio: uuid('id_consultorio').references(() => consultorio.id, {
       onDelete: 'set null',
     }),
     estado: estadoTurnoEnum('estado').notNull(),

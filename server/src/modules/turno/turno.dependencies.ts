@@ -76,6 +76,9 @@ export const turnoRequireHospital = requireActor({
   hospitalIdQuery: 'hospitalId',
   hospitalIdBody: 'hospitalId',
   permitirAlcanceGlobal: true,
+  // Lecturas sin hospital: el portal del paciente agrega todos los hospitales.
+  // Las escrituras siguen exigiendo `hospitalId` en el body desde su schema.
+  hospitalIdOpcional: true,
 });
 
 export const turnoRequireAdmin = requireActor({

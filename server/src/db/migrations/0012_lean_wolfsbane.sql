@@ -1,0 +1,1 @@
+ALTER TYPE "public"."estado_estudio_enum" ADD VALUE 'rechazado';

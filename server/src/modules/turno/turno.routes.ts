@@ -11,13 +11,24 @@ import {
 } from '../../middleware/validate.js';
 import { createTurnoController } from './turno.controller.js';
 import {
+  actualizarConsultorioBodySchema,
+  asignarTurnoManualBodySchema,
+  bajaTurnosBodySchema,
+  cancelarSolicitudTurnoBodySchema,
   crearConsultorioBodySchema,
+  crearTandaBodySchema,
   crearTurnoBodySchema,
   consultoriosQuerySchema,
   listarTurnosQuerySchema,
+  listarVisitasQuerySchema,
+  marcarAusentesBodySchema,
+  publicarTurnosBodySchema,
   registrarEstadoTurnoBodySchema,
   registrarVisitaBodySchema,
+  salaEsperaQuerySchema,
+  solicitarTurnoBodySchema,
   turnoIdParamsSchema,
+  turnoQuerySchema,
 } from './turno.schemas.js';
 import type { TurnoService } from './turno.service.js';
 
@@ -58,6 +69,16 @@ export function createTurnoRouter(
     PERMISO_POR_ESTADO_TURNO,
   );
 
+  // Historico de visitas por paciente o por turno. No lleva alcance de hospital:
+  // el permiso `atenciones.ver` es el que habilita el historico operativo.
+  router.get(
+    '/visitas',
+    authenticate,
+    validateQuery(listarVisitasQuerySchema),
+    requirePermiso(['atenciones.ver']),
+    controller.listarVisitas,
+  );
+
   // El orden importa: la validacion va antes de la autorizacion para que un
   // query mal formado devuelva 400 y no 403. Los middlewares de hospital leen
   // el campo ya validado, y por eso `validateBody` precede a `requireHospital`.
@@ -71,6 +92,48 @@ export function createTurnoRouter(
     requirePermiso(['turnos.ver']),
     controller.listar,
   );
+  // Sala de espera del médico: sus propios turnos del día en `en_espera` y
+  // `en_atencion`. Va antes de `/turnos/:id` para que `sala-espera` no se
+  // valide como UUID.
+  router.get(
+    '/turnos/sala-espera',
+    authenticate,
+    validateQuery(salaEsperaQuerySchema),
+    requireEstado,
+    requirePermiso(['turnos.atender']),
+    controller.listarSalaEspera,
+  );
+  // Catálogo de la tanda (médicos y especialidades). Va antes de `/turnos/:id`
+  // y se gatea con `turnos.programar` para que recepción lo cargue sin depender
+  // de `usuarios.ver` ni `profesionales.ver`.
+  router.get(
+    '/turnos/catalogo-tanda',
+    authenticate,
+    validateQuery(turnoQuerySchema),
+    requireHospital,
+    requirePermiso(['turnos.programar']),
+    controller.listarCatalogoTanda,
+  );
+  // Detalle para el calendario y el comprobante.
+  router.get(
+    '/turnos/:id',
+    authenticate,
+    validateParams(turnoIdParamsSchema),
+    validateQuery(turnoQuerySchema),
+    requireHospital,
+    requirePermiso(['turnos.ver']),
+    controller.obtener,
+  );
+  // Asignacion manual desde recepcion: entrega un turno libre a un paciente
+  // registrado. El alta previa de la persona se hace en `POST /personas`.
+  router.post(
+    '/turnos/manual',
+    authenticate,
+    validateBody(asignarTurnoManualBodySchema),
+    requireHospital,
+    requirePermiso(['turnos.asignar']),
+    controller.asignarManual,
+  );
   // Programar un turno nuevo (cargar medico, franja y consultorio).
   router.post(
     '/turnos',
@@ -79,6 +142,76 @@ export function createTurnoRouter(
     requireHospital,
     requirePermiso(['turnos.programar']),
     controller.crear,
+  );
+  // Programacion masiva por dias de la semana y franja horaria.
+  router.post(
+    '/turnos/tandas',
+    authenticate,
+    validateBody(crearTandaBodySchema),
+    requireHospital,
+    requirePermiso(['turnos.programar']),
+    controller.crearTanda,
+  );
+  // Reasignar el consultorio de un turno habilitado.
+  router.patch(
+    '/turnos/:id/consultorio',
+    authenticate,
+    validateParams(turnoIdParamsSchema),
+    validateBody(actualizarConsultorioBodySchema),
+    requireHospital,
+    requirePermiso(['turnos.gestionar']),
+    controller.actualizarConsultorio,
+  );
+  // Baja multiple de turnos habilitados.
+  router.post(
+    '/turnos/bajas',
+    authenticate,
+    validateBody(bajaTurnosBodySchema),
+    requireHospital,
+    requirePermiso(['turnos.gestionar']),
+    controller.darDeBaja,
+  );
+  // Publicacion multiple: solo los turnos inactivos pasan a disponible. Los
+  // demas se omiten para no republicar turnos tomados o dados de baja.
+  router.post(
+    '/turnos/publicar',
+    authenticate,
+    validateBody(publicarTurnosBodySchema),
+    requireHospital,
+    requirePermiso(['turnos.gestionar']),
+    controller.publicarTurnos,
+  );
+  // Cierre masivo por ausencia desde recepción: solo los turnos `solicitado`
+  // de la fecha que ya superaron la tolerancia pasan a `ausente`.
+  router.post(
+    '/turnos/ausentes',
+    authenticate,
+    validateBody(marcarAusentesBodySchema),
+    requireHospital,
+    requirePermiso(['turnos.recepcionar']),
+    controller.marcarAusentes,
+  );
+  // Reserva del portal del paciente: la ruta valida que el paciente sea el
+  // actor, y el service vuelve a comprobarlo.
+  router.post(
+    '/turnos/:id/solicitar',
+    authenticate,
+    validateParams(turnoIdParamsSchema),
+    validateBody(solicitarTurnoBodySchema),
+    requireHospital,
+    requirePermiso(['turnos.solicitar']),
+    controller.solicitar,
+  );
+  // Cancelación del paciente: libera su propia solicitud y el turno vuelve a
+  // quedar disponible. El service valida que el actor sea el paciente vigente.
+  router.post(
+    '/turnos/:id/cancelar',
+    authenticate,
+    validateParams(turnoIdParamsSchema),
+    validateBody(cancelarSolicitudTurnoBodySchema),
+    requireHospital,
+    requirePermiso(['turnos.cancelar']),
+    controller.cancelarSolicitud,
   );
   // `requirePermisoEstado` lee el estado destino del body ya validado, asi que
   // va despues de `validateBody` y despues del gate de rol.
