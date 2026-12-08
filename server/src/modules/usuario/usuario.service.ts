@@ -2,8 +2,8 @@ import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import {
   estadoTurno,
   medico,
-  turno,
   persona as personaTable,
+  turno,
   usuario as usuarioTable,
 } from '../../db/schema/index.js';
 
@@ -14,41 +14,58 @@ import {
   isForeignKeyViolation,
   isUniqueViolation,
 } from '../../lib/pg-error.js';
+import type { HospitalRepository } from '../hospital/hospital.repository.js';
+import type { PersonaRepository } from '../persona/persona.repository.js';
+import type { ProfesionalRepository } from '../profesional/profesional.repository.js';
 import { ROLES } from '../rol/rol.constants.js';
 import {
-  type ProfesionalRepository,
+  esRolProfesional,
+  nivelActor,
+  nivelRol,
+  puedeOtorgarRol,
+  subtipoDeRol,
   type SubtipoProfesional,
-} from '../profesional/profesional.repository.js';
-import type {
-  UsuarioActivo,
-  UsuarioCreado,
-  UsuarioListado,
-  UsuarioRepository,
-} from './usuario.repository.js';
-import type {
-  AsignacionActiva,
-  UsuarioRolRepository,
-} from './usuarioRol.repository.js';
+} from '../rol/rol.jerarquia.js';
+import {
+  esSuperAdminGlobal,
+  resolverAlcanceAsignacion,
+} from '../rol/rol.asignacion.js';
+import type { RolRepository } from '../rol/rol.repository.js';
 import type {
   ActualizarPersonaInput,
   PersonaCreada,
-  PersonaRepository,
 } from '../persona/persona.repository.js';
-import type { RolRepository } from '../rol/rol.repository.js';
-import type { ListarUsuariosQuery } from './usuario.schemas.js';
+import type {
+  AsignacionUsuario,
+  UsuarioRolRepository,
+} from './usuarioRol.repository.js';
+import type {
+  UsuarioCuenta,
+  UsuarioListado,
+  UsuarioRepository,
+} from './usuario.repository.js';
+import type { ListarUsuariosQuery, RolAsignable } from './usuario.schemas.js';
+import { ROLES_ASIGNABLES } from './usuario.schemas.js';
 import type { TransactionRunner } from './usuario.dependencies.js';
-import {
-  ROLES_ASIGNABLES,
-  ROLES_PROFESIONALES,
-  type MatriculasPorRol,
-  type RolAsignable,
-  type RolProfesional,
-} from './usuario.schemas.js';
 
 const FK_PERSONA_USUARIO = 'usuario_id_persona_persona_id_fk';
 const INDICE_EMAIL_LOWER = 'persona_email_lower_idx';
 const INDICE_DOCUMENTO = 'persona_numero_documento_key';
 const INDICE_USUARIO_ROL = 'usuario_rol_asignacion_activa_idx';
+
+// Indices de los subtipos profesionales: mismo criterio que
+// `profesional.service`, para traducir la violacion al crear el subtipo
+// dentro del alta de usuario.
+const INDICE_MATRICULA: Record<SubtipoProfesional, string> = {
+  medico: 'medico_numero_matricula_activo_idx',
+  enfermero: 'enfermero_numero_matricula_activo_idx',
+  farmaceuta: 'farmaceuta_numero_matricula_activo_idx',
+};
+const INDICE_SUBTIPO: Record<SubtipoProfesional, string> = {
+  medico: 'medico_pkey',
+  enfermero: 'enfermero_pkey',
+  farmaceuta: 'farmaceuta_pkey',
+};
 
 export type ListarUsuariosResultado = {
   items: UsuarioListado[];
@@ -58,15 +75,20 @@ export type ListarUsuariosResultado = {
   totalPaginas: number;
 };
 
-export type UsuarioDetalle = UsuarioActivo & {
-  fechaBaja: Date | null;
-  roles: AsignacionActiva[];
+export type AsignacionDetalle = AsignacionUsuario & {
+  estado: 'activa' | 'revocada';
+};
+
+export type UsuarioDetalle = UsuarioCuenta & {
+  roles: string[];
+  asignaciones: AsignacionDetalle[];
+  hospitales: { id: string; nombre: string }[];
 };
 
 export type CrearUsuarioPersonaInput = {
   nombre: string;
   apellido: string;
-  numeroDocumento: string; // Se recibe como string del formulario, se convierte a number
+  numeroDocumento: string;
   fechaNacimiento: string | null;
   sexo: 'Masculino' | 'Femenino' | 'Otro';
   telefono: string | null;
@@ -74,41 +96,81 @@ export type CrearUsuarioPersonaInput = {
   domicilio: string | null;
 };
 
+export type RolAsignacionInput = {
+  rol: RolAsignable;
+  idHospital?: string | null;
+  /** Obligatoria para roles profesionales. */
+  numeroMatricula?: string;
+  /** Solo aplica a médicos. */
+  idEspecialidades?: string[];
+};
+
+export type RolInicialInput = RolAsignacionInput;
+
+export type DisponibilidadUsuarioEstado =
+  'disponible' | 'persona_sin_usuario' | 'usuario_activo' | 'usuario_inactivo';
+
+export type DisponibilidadUsuario = {
+  estado: DisponibilidadUsuarioEstado;
+  persona?: {
+    id: string;
+    nombre: string;
+    apellido: string;
+    numeroDocumento: number;
+    fechaNacimiento: string | null;
+    sexo: 'Masculino' | 'Femenino' | 'Otro';
+    telefono: string | null;
+    email: string | null;
+    domicilio: string | null;
+  };
+  idUsuario?: string;
+};
+
 export interface UsuarioService {
   listar(
     actor: ActorHospital,
     query: ListarUsuariosQuery,
   ): Promise<ListarUsuariosResultado>;
-  obtener(id: string): Promise<UsuarioDetalle | undefined>;
+  obtener(
+    actor: ActorHospital,
+    id: string,
+  ): Promise<UsuarioDetalle | undefined>;
   crear(
     actor: ActorHospital,
     input: {
       persona: CrearUsuarioPersonaInput;
       password: string;
-      roles: RolAsignable[];
-      matriculas?: MatriculasPorRol;
+      rolInicial?: RolInicialInput;
+      roles?: RolAsignacionInput[];
+      reutilizarPersona?: boolean;
     },
-  ): Promise<{ id: string }>;
+  ): Promise<{ id: string; personaId: string }>;
+  disponibilidad(
+    actor: ActorHospital,
+    numeroDocumento: number,
+  ): Promise<DisponibilidadUsuario>;
   actualizar(
     actor: ActorHospital,
     id: string,
-    input: {
-      persona: ActualizarPersonaInput;
-    },
+    input: { persona: ActualizarPersonaInput },
   ): Promise<void>;
   agregarRol(
     actor: ActorHospital,
     idUsuario: string,
-    input: { rol: RolAsignable; numeroMatricula?: string },
+    input: { rol: RolAsignable; idHospital?: string | null },
   ): Promise<void>;
   quitarRol(
     actor: ActorHospital,
     idUsuario: string,
-    idRol: RolAsignable,
-    idHospital: string | null,
+    idAsignacion: string,
   ): Promise<void>;
   darDeBaja(actor: ActorHospital, id: string): Promise<void>;
   reactivar(actor: ActorHospital, id: string): Promise<void>;
+  resetearPassword(
+    actor: ActorHospital,
+    id: string,
+    input: { password: string },
+  ): Promise<void>;
 }
 
 export function createUsuarioService({
@@ -117,7 +179,7 @@ export function createUsuarioService({
   usuarioRolRepository,
   personaRepository,
   rolRepository,
-  profesionalRepository,
+  hospitalRepository,
   hasher,
 }: {
   transaction: TransactionRunner;
@@ -125,117 +187,185 @@ export function createUsuarioService({
   usuarioRolRepository: UsuarioRolRepository;
   personaRepository: PersonaRepository;
   rolRepository: RolRepository;
-  profesionalRepository: ProfesionalRepository;
+  hospitalRepository: HospitalRepository;
   hasher: PasswordHasher;
 }): UsuarioService {
-  /**
-   * Valida que el actor tenga alcance sobre el hospital solicitado.
-   * Si es SUPER_ADMIN global, pasa. Si no, verifica asignación en el hospital.
-   */
-  function validarAlcanceHospital(
-    actor: ActorHospital,
-    idHospital: string,
-  ): void {
-    const esSuperAdminGlobal = actor.rolesGlobal.includes(ROLES.SUPER_ADMIN);
-    if (esSuperAdminGlobal) {
-      return;
-    }
-    if (!actor.idHospitalActivo || actor.idHospitalActivo !== idHospital) {
-      throw new AppError(
-        403,
-        'HOSPITAL_NO_PERMITIDO',
-        'No tenés autorización para operar en ese hospital.',
-      );
-    }
-  }
-
-  /**
-   * Mapea rol de API a subtipo profesional
-   */
-  function rolASubtipo(rol: RolAsignable): SubtipoProfesional | null {
-    switch (rol) {
-      case ROLES.MEDICO:
-        return 'medico';
-      case ROLES.ENFERMERO:
-        return 'enfermero';
-      case ROLES.FARMACEUTA:
-        return 'farmaceuta';
-      default:
-        return null;
-    }
-  }
-
-  /**
-   * Valida que el rol sea asignable via API
-   */
   function validarRolAsignable(rol: string): asserts rol is RolAsignable {
-    if (!ROLES_ASIGNABLES.includes(rol as RolAsignable)) {
+    if (!(ROLES_ASIGNABLES as readonly string[]).includes(rol)) {
       throw new AppError(
         422,
         'ROL_NO_ASIGNABLE',
-        `El rol "${rol}" no puede asignarse via API.`,
+        `El rol "${rol}" no puede asignarse desde la administración de usuarios.`,
       );
+    }
+  }
+
+  /** Nivel del actor según todos sus roles activos (globales + del hospital). */
+  function nivelDelActor(actor: ActorHospital): number {
+    return nivelActor([...actor.rolesGlobal, ...actor.roles]);
+  }
+
+  function validarPuedeOtorgar(actor: ActorHospital, rol: string): void {
+    if (!puedeOtorgarRol(nivelDelActor(actor), rol)) {
+      throw new AppError(
+        403,
+        'ROL_JERARQUIA_INSUFICIENTE',
+        `No podés otorgar el rol ${rol}: tu jerarquía es menor.`,
+      );
+    }
+  }
+
+  /**
+   * Un HOSPITAL_ADMIN solo opera sobre cuentas que tengan al menos una
+   * asignación activa en su hospital activo. El alcance no se toma del query:
+   * se valida contra las asignaciones reales de la cuenta.
+   */
+  async function validarAlcanceSobreUsuario(
+    actor: ActorHospital,
+    idUsuario: string,
+  ): Promise<void> {
+    if (esSuperAdminGlobal(actor)) {
+      return;
+    }
+    if (!actor.idHospitalActivo) {
+      throw new AppError(
+        403,
+        'HOSPITAL_SIN_ASIGNAR',
+        'No tenés un hospital asignado.',
+      );
+    }
+    const asignaciones =
+      await usuarioRolRepository.listarAsignacionesActivas(idUsuario);
+    if (!asignaciones.some((a) => a.idHospital === actor.idHospitalActivo)) {
+      throw new AppError(
+        403,
+        'USUARIO_FUERA_DE_ALCANCE',
+        'El usuario no pertenece a tu hospital.',
+      );
+    }
+  }
+
+  async function resolverRol(rol: string) {
+    validarRolAsignable(rol);
+    const rolRow = await rolRepository.buscarPorNombre(rol);
+    if (!rolRow) {
+      throw new AppError(400, 'ROL_INVALIDO', `El rol "${rol}" no existe.`);
+    }
+    return rolRow;
+  }
+
+  type AsignacionResuelta = {
+    rolNombre: RolAsignable;
+    idRol: string;
+    idHospital: string | null;
+    numeroMatricula?: string;
+    idEspecialidades: string[];
+  };
+
+  /**
+   * Valida jerarquía, matrícula y ámbito de una asignación antes de escribir.
+   * Es el único camino para otorgar roles desde la administración.
+   */
+  async function resolverAsignacion(
+    actor: ActorHospital,
+    solicitado: RolAsignacionInput,
+  ): Promise<AsignacionResuelta> {
+    validarRolAsignable(solicitado.rol);
+    validarPuedeOtorgar(actor, solicitado.rol);
+
+    if (
+      esRolProfesional(solicitado.rol) &&
+      !solicitado.numeroMatricula?.trim()
+    ) {
+      throw new AppError(
+        422,
+        'MATRICULA_REQUERIDA',
+        `El rol ${solicitado.rol} requiere un número de matrícula.`,
+      );
+    }
+
+    if (
+      solicitado.rol !== ROLES.MEDICO &&
+      (solicitado.idEspecialidades?.length ?? 0) > 0
+    ) {
+      throw new AppError(
+        400,
+        'ESPECIALIDADES_NO_APLICAN',
+        'Solo los médicos pueden tener especialidades.',
+      );
+    }
+
+    const rolRow = await resolverRol(solicitado.rol);
+    const idHospital = await resolverAlcanceAsignacion({
+      actor,
+      rol: solicitado.rol,
+      idHospitalSolicitado: solicitado.idHospital,
+      hospitalRepository,
+    });
+
+    return {
+      rolNombre: solicitado.rol,
+      idRol: rolRow.id,
+      idHospital,
+      numeroMatricula: solicitado.numeroMatricula?.trim(),
+      idEspecialidades: solicitado.idEspecialidades ?? [],
+    };
+  }
+
+  /** Alta del subtipo profesional en la transacción del alta de usuario. */
+  async function registrarSubtipoSiCorresponde(
+    repos: { profesional: Pick<ProfesionalRepository, 'registrarSubtipo'> },
+    asignacion: AsignacionResuelta,
+    idPersona: string,
+  ): Promise<void> {
+    const subtipo = subtipoDeRol(asignacion.rolNombre);
+    if (!subtipo) {
+      return;
+    }
+    try {
+      await repos.profesional.registrarSubtipo(subtipo, {
+        idPersona,
+        numeroMatricula: asignacion.numeroMatricula!,
+        idEspecialidades: asignacion.idEspecialidades,
+      });
+    } catch (error) {
+      if (isUniqueViolation(error, INDICE_MATRICULA[subtipo])) {
+        throw new AppError(
+          409,
+          'MATRICULA_DUPLICADA',
+          'El número de matrícula ya está registrado.',
+        );
+      }
+      if (isUniqueViolation(error, INDICE_SUBTIPO[subtipo])) {
+        throw new AppError(
+          409,
+          'SUBTIPO_YA_REGISTRADO',
+          'La persona ya está registrada en ese subtipo profesional.',
+        );
+      }
+      throw error;
     }
   }
 
   return {
     async listar(actor, query) {
-      validarAlcanceHospital(actor, query.hospitalId);
-
-      return repository.listarPorHospital(query.hospitalId, query);
-    },
-
-    async obtener(id) {
-      const usuario = await repository.buscarActivoPorId(id);
-      if (!usuario) {
-        return undefined;
-      }
-      const asignaciones = await usuarioRolRepository.listarPorUsuario(id);
-      return {
-        ...usuario,
-        fechaBaja: null,
-        roles: asignaciones.map((a) => ({
-          idRol: a.idRol,
-          rolNombre: a.rolNombre,
-          idHospital: a.idHospital,
-        })),
-      };
-    },
-
-    async crear(actor, input) {
-      const { persona, password, roles, matriculas } = input;
-
-      // Validar roles
-      for (const rol of roles) {
-        validarRolAsignable(rol);
+      if (
+        query.hospitalId &&
+        !esSuperAdminGlobal(actor) &&
+        query.hospitalId !== actor.idHospitalActivo
+      ) {
+        throw new AppError(
+          403,
+          'HOSPITAL_NO_PERMITIDO',
+          'No tenés autorización para operar en ese hospital.',
+        );
       }
 
-      // Verificar si hay roles profesionales. `Set` por si el request repite
-      // un rol: cada subtipo se registra una sola vez.
-      const rolesProfesionales = [
-        ...new Set(
-          roles.filter((r): r is RolProfesional =>
-            (ROLES_PROFESIONALES as readonly string[]).includes(r),
-          ),
-        ),
-      ];
+      const idHospital = esSuperAdminGlobal(actor)
+        ? (query.hospitalId ?? null)
+        : actor.idHospitalActivo;
 
-      // Cada rol profesional exige su propia matricula (el alta puede tener
-      // varias profesiones a la vez). El schema ya valida esto, pero el
-      // service no confia en el request.
-      for (const rol of rolesProfesionales) {
-        if (!matriculas?.[rol]?.trim()) {
-          throw new AppError(
-            422,
-            'MATRICULA_REQUERIDA',
-            `El número de matrícula es obligatorio para el rol ${rol}.`,
-          );
-        }
-      }
-
-      // Validar alcance del hospital
-      const idHospital = actor.idHospitalActivo;
-      if (!idHospital) {
+      if (!esSuperAdminGlobal(actor) && !idHospital) {
         throw new AppError(
           403,
           'HOSPITAL_SIN_ASIGNAR',
@@ -243,44 +373,293 @@ export function createUsuarioService({
         );
       }
 
+      const resultado = await repository.listar({
+        idHospital,
+        q: query.q,
+        rol: query.rol,
+        estado: query.estado,
+        orden: query.orden,
+        direccion: query.direccion,
+        // El recorte de roles/hospitales de la respuesta aplica solo a actores
+        // no globales; el orden debe usar el mismo alcance.
+        idHospitalAlcance: esSuperAdminGlobal(actor)
+          ? null
+          : actor.idHospitalActivo,
+        pagina: query.pagina,
+        porPagina: query.porPagina,
+      });
+
+      // El listado ya está acotado a usuarios con asignación activa en el
+      // hospital del actor. Las columnas de roles/hospitales también deben
+      // mostrar solo ese hospital: las asignaciones de otros nos son ajenas.
+      if (!esSuperAdminGlobal(actor) && actor.idHospitalActivo) {
+        const idHospitalActivo = actor.idHospitalActivo;
+        return {
+          ...resultado,
+          items: resultado.items.map((item) => {
+            const asignaciones = item.asignaciones.filter(
+              (a) => a.idHospital === idHospitalActivo,
+            );
+            return {
+              ...item,
+              asignaciones,
+              roles: [...new Set(asignaciones.map((a) => a.rolNombre))],
+              hospitales: item.hospitales.filter(
+                (h) => h.id === idHospitalActivo,
+              ),
+            };
+          }),
+        };
+      }
+
+      return resultado;
+    },
+
+    async obtener(actor, id) {
+      const usuario = await repository.buscarPorId(id);
+      if (!usuario) {
+        return undefined;
+      }
+
+      await validarAlcanceSobreUsuario(actor, id);
+
+      const todas = await usuarioRolRepository.listarTodasPorUsuario(id);
+      const visibles = esSuperAdminGlobal(actor)
+        ? todas
+        : todas.filter((a) => a.idHospital === actor.idHospitalActivo);
+
+      const asignaciones: AsignacionDetalle[] = visibles.map((a) => ({
+        ...a,
+        estado: a.fechaBaja ? 'revocada' : 'activa',
+      }));
+      const activas = asignaciones.filter((a) => a.estado === 'activa');
+      const roles = [...new Set(activas.map((a) => a.rolNombre))];
+      const hospitales = [
+        ...new Map(
+          activas
+            .filter(
+              (
+                a,
+              ): a is AsignacionDetalle & {
+                idHospital: string;
+                hospitalNombre: string;
+              } => Boolean(a.idHospital && a.hospitalNombre),
+            )
+            .map((a) => [a.idHospital, a.hospitalNombre]),
+        ),
+      ].map(([idHospital, nombre]) => ({ id: idHospital, nombre }));
+
+      return {
+        ...usuario,
+        roles,
+        asignaciones,
+        hospitales,
+      };
+    },
+
+    async disponibilidad(actor, numeroDocumento) {
+      const persona =
+        await personaRepository.buscarPorNumeroDocumento(numeroDocumento);
+      if (!persona) {
+        return { estado: 'disponible' };
+      }
+
+      const resumen = {
+        id: persona.id,
+        nombre: persona.nombre,
+        apellido: persona.apellido,
+        numeroDocumento: persona.numeroDocumento,
+        fechaNacimiento: persona.fechaNacimiento,
+        sexo: persona.sexo,
+        telefono: persona.telefono,
+        email: persona.email,
+        domicilio: persona.domicilio,
+      };
+
+      const usuario = await repository.buscarPorPersona(persona.id);
+      if (!usuario) {
+        return { estado: 'persona_sin_usuario', persona: resumen };
+      }
+      if (usuario.fechaBaja) {
+        return {
+          estado: 'usuario_inactivo',
+          persona: resumen,
+          idUsuario: usuario.id,
+        };
+      }
+
+      // Un HOSPITAL_ADMIN no debe ver los datos de una cuenta de otro
+      // hospital: alcanza con saber que el DNI ya tiene usuario activo.
+      if (!esSuperAdminGlobal(actor)) {
+        if (!actor.idHospitalActivo) {
+          throw new AppError(
+            403,
+            'HOSPITAL_SIN_ASIGNAR',
+            'No tenés un hospital asignado.',
+          );
+        }
+        const asignaciones =
+          await usuarioRolRepository.listarAsignacionesActivas(usuario.id);
+        if (
+          !asignaciones.some((a) => a.idHospital === actor.idHospitalActivo)
+        ) {
+          return { estado: 'usuario_activo', idUsuario: usuario.id };
+        }
+      }
+
+      return {
+        estado: 'usuario_activo',
+        persona: resumen,
+        idUsuario: usuario.id,
+      };
+    },
+
+    async crear(actor, input) {
+      const { persona, password } = input;
+
+      const solicitados: RolAsignacionInput[] = input.roles?.length
+        ? input.roles
+        : input.rolInicial
+          ? [input.rolInicial]
+          : [];
+
+      if (solicitados.length === 0 && !esSuperAdminGlobal(actor)) {
+        throw new AppError(
+          422,
+          'ROL_INICIAL_REQUERIDO',
+          'Tenés que asignar un rol inicial para crear la cuenta.',
+        );
+      }
+
+      const asignaciones: AsignacionResuelta[] = [];
+      const claves = new Set<string>();
+      for (const solicitado of solicitados) {
+        const resuelta = await resolverAsignacion(actor, solicitado);
+        const clave = `${resuelta.rolNombre}:${resuelta.idHospital ?? 'global'}`;
+        if (claves.has(clave)) {
+          throw new AppError(
+            422,
+            'ROL_DUPLICADO_EN_ALTA',
+            'El alta incluye el mismo rol y ámbito más de una vez.',
+          );
+        }
+        claves.add(clave);
+        asignaciones.push(resuelta);
+      }
+
+      const numeroDocumento = Number(persona.numeroDocumento);
+      const personaExistente =
+        await personaRepository.buscarPorNumeroDocumento(numeroDocumento);
+      const usuarioExistente = personaExistente
+        ? await repository.buscarPorPersona(personaExistente.id)
+        : undefined;
+
+      if (usuarioExistente?.fechaBaja === null) {
+        throw new AppError(
+          409,
+          'DOCUMENTO_DUPLICADO',
+          'El número de documento ya está registrado. Si el usuario ya existe, agregale el rol desde su ficha.',
+        );
+      }
+
+      if (usuarioExistente) {
+        throw new AppError(
+          409,
+          'USUARIO_INACTIVO_DETECTADO',
+          `El documento pertenece a ${usuarioExistente.nombre} ${usuarioExistente.apellido}, un usuario dado de baja. Reactivalo desde la ficha o la lista de usuarios inactivos.`,
+          [
+            {
+              field: 'numeroDocumento',
+              message: `El documento pertenece a ${usuarioExistente.nombre} ${usuarioExistente.apellido}, un usuario dado de baja.`,
+            },
+            { field: 'idUsuario', message: usuarioExistente.id },
+          ],
+        );
+      }
+
+      if (personaExistente && !input.reutilizarPersona) {
+        throw new AppError(
+          409,
+          'PERSONA_SIN_USUARIO',
+          'Ya existe una persona con ese documento sin usuario. Confirmá la vinculación para crearle la cuenta.',
+          [
+            {
+              field: 'numeroDocumento',
+              message:
+                'Ya existe una persona con ese documento sin usuario. Confirmá la vinculación para crearle la cuenta.',
+            },
+            { field: 'idPersona', message: personaExistente.id },
+          ],
+        );
+      }
+
       return transaction(async (tx) => {
-        // 1. Crear persona
-        let personaCreada: PersonaCreada;
-        try {
-          personaCreada = await tx.persona.crear({
-            nombre: persona.nombre,
-            apellido: persona.apellido,
-            numeroDocumento: Number(persona.numeroDocumento),
-            fechaNacimiento:
-              persona.fechaNacimiento ?? new Date().toISOString().split('T')[0],
-            sexo: persona.sexo,
-            telefono: persona.telefono ?? '',
-            email: persona.email,
-            domicilio: persona.domicilio ?? '',
-          });
-        } catch (error) {
-          if (isUniqueViolation(error, INDICE_EMAIL_LOWER)) {
-            throw new AppError(
-              409,
-              'EMAIL_DUPLICADO',
-              'El email ya está registrado. Si el usuario ya existe, agregale el rol desde su ficha.',
+        let idPersona: string;
+
+        if (personaExistente) {
+          try {
+            const actualizada = await tx.persona.actualizar(
+              personaExistente.id,
+              {
+                nombre: persona.nombre,
+                apellido: persona.apellido,
+                fechaNacimiento: persona.fechaNacimiento,
+                sexo: persona.sexo,
+                telefono: persona.telefono,
+                email: persona.email,
+                domicilio: persona.domicilio,
+              },
             );
+            idPersona = actualizada.id;
+          } catch (error) {
+            if (isUniqueViolation(error, INDICE_EMAIL_LOWER)) {
+              throw new AppError(
+                409,
+                'EMAIL_DUPLICADO',
+                'El email ya está registrado. Si el usuario ya existe, agregale el rol desde su ficha.',
+              );
+            }
+            throw error;
           }
-          if (isUniqueViolation(error, INDICE_DOCUMENTO)) {
-            throw new AppError(
-              409,
-              'DOCUMENTO_DUPLICADO',
-              'El número de documento ya está registrado. Si el usuario ya existe, agregale el rol desde su ficha.',
-            );
+        } else {
+          let personaCreada: PersonaCreada;
+          try {
+            personaCreada = await tx.persona.crear({
+              nombre: persona.nombre,
+              apellido: persona.apellido,
+              numeroDocumento,
+              fechaNacimiento:
+                persona.fechaNacimiento ??
+                new Date().toISOString().split('T')[0],
+              sexo: persona.sexo,
+              telefono: persona.telefono ?? '',
+              email: persona.email,
+              domicilio: persona.domicilio ?? '',
+            });
+          } catch (error) {
+            if (isUniqueViolation(error, INDICE_EMAIL_LOWER)) {
+              throw new AppError(
+                409,
+                'EMAIL_DUPLICADO',
+                'El email ya está registrado. Si el usuario ya existe, agregale el rol desde su ficha.',
+              );
+            }
+            if (isUniqueViolation(error, INDICE_DOCUMENTO)) {
+              throw new AppError(
+                409,
+                'DOCUMENTO_DUPLICADO',
+                'El número de documento ya está registrado. Si el usuario ya existe, agregale el rol desde su ficha.',
+              );
+            }
+            throw error;
           }
-          throw error;
+          idPersona = personaCreada.id;
         }
 
-        // 2. Crear usuario
-        let usuarioCreado: UsuarioCreado;
+        let usuarioCreado: { id: string; personaId: string };
         try {
           usuarioCreado = await tx.usuario.crear({
-            personaId: personaCreada.id,
+            personaId: idPersona,
             passwordHash: await hasher.hash(password),
           });
         } catch (error) {
@@ -294,58 +673,47 @@ export function createUsuarioService({
           throw error;
         }
 
-        // 3. Asignar roles
-        for (const rol of roles) {
-          const rolRow = await tx.rol.buscarPorNombre(rol);
-          if (!rolRow) {
-            throw new AppError(
-              400,
-              'ROL_INVALIDO',
-              `El rol "${rol}" no existe.`,
-            );
-          }
-
+        for (const asignacion of asignaciones) {
           try {
             await tx.usuarioRol.asignar({
               idUsuario: usuarioCreado.id,
-              idRol: rolRow.id,
-              // Todos los roles quedan scoped al hospital: uno global seria
-              // acceso en todos los hospitales y ademas el usuario no
-              // apareceria en el listado del hospital donde se lo creo.
-              idHospital,
+              idRol: asignacion.idRol,
+              idHospital: asignacion.idHospital,
+              idAsignadoPor: actor.usuarioId,
             });
           } catch (error) {
             if (isUniqueViolation(error, INDICE_USUARIO_ROL)) {
-              continue;
+              throw new AppError(
+                409,
+                'ROL_YA_ASIGNADO',
+                'El usuario ya tiene ese rol en este ámbito.',
+              );
             }
             throw error;
           }
+
+          // El rol PACIENTE siempre va acompañado de su ficha clínica. La
+          // asignación y la ficha se crean en la misma transacción.
+          if (asignacion.rolNombre === ROLES.PACIENTE) {
+            await tx.paciente.asegurarActivo(idPersona);
+          }
+
+          await registrarSubtipoSiCorresponde(tx, asignacion, idPersona);
         }
 
-        // 4. Crear profesional + subtipo por cada rol profesional, cada uno
-        //    con su matricula. Usa el repositorio de la transaccion: si el
-        //    alta falla, no queda ni la persona ni la fila en `profesional`.
-        for (const rol of rolesProfesionales) {
-          await tx.profesional.registrarSubtipo(rolASubtipo(rol)!, {
-            idPersona: personaCreada.id,
-            numeroMatricula: matriculas![rol]!.trim(),
-            idEspecialidades: [],
-          });
-        }
-
-        return { id: usuarioCreado.id };
+        return { id: usuarioCreado.id, personaId: idPersona };
       });
     },
 
     async actualizar(actor, id, input) {
-      validarAlcanceHospital(actor, actor.idHospitalActivo!);
+      await validarAlcanceSobreUsuario(actor, id);
 
       const usuario = await repository.buscarActivoPorId(id);
       if (!usuario) {
         throw new AppError(
           404,
           'USUARIO_NO_ENCONTRADO',
-          'El usuario no existe.',
+          'El usuario no existe o está dado de baja.',
         );
       }
 
@@ -367,112 +735,211 @@ export function createUsuarioService({
     },
 
     async agregarRol(actor, idUsuario, input) {
-      const { rol, numeroMatricula } = input;
-      validarRolAsignable(rol);
-      validarAlcanceHospital(actor, actor.idHospitalActivo!);
-
       const usuario = await repository.buscarActivoPorId(idUsuario);
       if (!usuario) {
         throw new AppError(
           404,
           'USUARIO_NO_ENCONTRADO',
-          'El usuario no existe.',
+          'El usuario no existe o está dado de baja.',
         );
       }
 
-      const rolRow = await rolRepository.buscarPorNombre(rol);
-      if (!rolRow) {
-        throw new AppError(400, 'ROL_INVALIDO', `El rol "${rol}" no existe.`);
-      }
+      await validarAlcanceSobreUsuario(actor, idUsuario);
 
-      // El rol se asigna en el hospital activo, no global: asignar en `null`
-      // daria acceso en todos los hospitales (escalada de privilegios).
-      const idHospital = actor.idHospitalActivo!;
+      const asignacion = await resolverAsignacion(actor, input);
+
+      const crearAsignacion = async (
+        repo: Pick<UsuarioRolRepository, 'crearAsignacion'>,
+      ) => {
+        await repo.crearAsignacion({
+          idUsuario,
+          idRol: asignacion.idRol,
+          idHospital: asignacion.idHospital,
+          idAsignadoPor: actor.usuarioId,
+        });
+      };
 
       try {
-        await usuarioRolRepository.asignar({
-          idUsuario,
-          idRol: rolRow.id,
-          idHospital,
-        });
+        if (asignacion.rolNombre === ROLES.PACIENTE) {
+          // Igual que en el alta: el rol global y la ficha de paciente son
+          // inseparables y se escriben en la misma transacción.
+          await transaction(async (repos) => {
+            await repos.paciente.asegurarActivo(usuario.personaId);
+            await crearAsignacion(repos.usuarioRol);
+          });
+          return;
+        }
+
+        const subtipo = subtipoDeRol(asignacion.rolNombre);
+        if (subtipo) {
+          // Un rol profesional sin su subtipo no sirve para el directorio ni
+          // para las guardias: el alta del rol y la matrícula son atómicas.
+          await transaction(async (repos) => {
+            const yaTiene = await repos.profesional.tieneSubtipo(
+              subtipo,
+              usuario.personaId,
+            );
+            if (!yaTiene) {
+              await registrarSubtipoSiCorresponde(
+                repos,
+                asignacion,
+                usuario.personaId,
+              );
+            }
+            await crearAsignacion(repos.usuarioRol);
+          });
+          return;
+        }
+
+        await crearAsignacion(usuarioRolRepository);
       } catch (error) {
         if (isUniqueViolation(error, INDICE_USUARIO_ROL)) {
           throw new AppError(
             409,
             'ROL_YA_ASIGNADO',
-            `El usuario ya tiene el rol "${rol}" en este ámbito.`,
+            `El usuario ya tiene el rol "${asignacion.rolNombre}" en este ámbito.`,
           );
         }
         throw error;
       }
-
-      if (
-        ROLES_PROFESIONALES.includes(
-          rol as (typeof ROLES_PROFESIONALES)[number],
-        )
-      ) {
-        const subtipo = rolASubtipo(rol)!;
-        if (!numeroMatricula) {
-          throw new AppError(
-            422,
-            'MATRICULA_REQUERIDA',
-            'El número de matrícula es obligatorio para roles profesionales.',
-          );
-        }
-        try {
-          await profesionalRepository.registrarSubtipo(subtipo, {
-            idPersona: usuario.personaId,
-            numeroMatricula,
-            idEspecialidades: [],
-          });
-        } catch (error) {
-          await usuarioRolRepository.darDeBajaAsignacion(
-            idUsuario,
-            rolRow.id,
-            idHospital,
-          );
-          throw error;
-        }
-      }
     },
 
-    async quitarRol(actor, idUsuario, idRol, idHospital) {
-      validarRolAsignable(idRol);
-      validarAlcanceHospital(actor, actor.idHospitalActivo!);
+    async quitarRol(actor, idUsuario, idAsignacion) {
+      const asignacion =
+        await usuarioRolRepository.buscarAsignacionPorId(idAsignacion);
+      if (
+        !asignacion ||
+        asignacion.idUsuario !== idUsuario ||
+        asignacion.fechaBaja
+      ) {
+        throw new AppError(
+          404,
+          'ASIGNACION_NO_ENCONTRADA',
+          'La asignación no existe o ya fue revocada.',
+        );
+      }
 
-      if (actor.usuarioId === idUsuario) {
-        const asignaciones =
-          await usuarioRolRepository.listarAsignacionesActivas(idUsuario);
-        const rolesEnHospital = idHospital
-          ? asignaciones.filter((a) => a.idHospital === idHospital)
-          : asignaciones.filter((a) => a.idHospital === null);
+      const nivelDelActorActual = nivelDelActor(actor);
+      const nivelDeLaAsignacion = nivelRol(asignacion.rolNombre);
 
+      if (!esSuperAdminGlobal(actor)) {
+        if (!actor.idHospitalActivo) {
+          throw new AppError(
+            403,
+            'HOSPITAL_SIN_ASIGNAR',
+            'No tenés un hospital asignado.',
+          );
+        }
         if (
-          rolesEnHospital.length <= 1 &&
-          rolesEnHospital.some((a) => a.rolNombre === idRol)
+          asignacion.idHospital !== null &&
+          asignacion.idHospital !== actor.idHospitalActivo
         ) {
           throw new AppError(
-            422,
-            'ULTIMO_ROL',
-            'No podés quitarte tu único rol en este hospital.',
+            403,
+            'ASIGNACION_FUERA_DE_ALCANCE',
+            'No podés modificar asignaciones de otro hospital.',
+          );
+        }
+        if (asignacion.idHospital === null) {
+          // Los roles globales no pertenecen a un hospital: el alcance se
+          // valida contra las demás asignaciones del objetivo.
+          const delObjetivo =
+            await usuarioRolRepository.listarAsignacionesActivas(idUsuario);
+          if (
+            !delObjetivo.some((a) => a.idHospital === actor.idHospitalActivo)
+          ) {
+            throw new AppError(
+              403,
+              'ASIGNACION_FUERA_DE_ALCANCE',
+              'El usuario no pertenece a tu hospital.',
+            );
+          }
+        }
+      }
+
+      // No se revoca un rol de jerarquía mayor a la del actor.
+      if (nivelDeLaAsignacion < nivelDelActorActual) {
+        throw new AppError(
+          403,
+          'ROL_JERARQUIA_INSUFICIENTE',
+          'No podés revocar un rol de jerarquía mayor a la tuya.',
+        );
+      }
+
+      // Nadie se quita a sí mismo su rol de mayor jerarquía.
+      if (
+        actor.usuarioId === idUsuario &&
+        nivelDeLaAsignacion === nivelDelActorActual
+      ) {
+        throw new AppError(
+          403,
+          'AUTO_ROL_MAYOR',
+          'No podés quitarte tu rol de mayor jerarquía.',
+        );
+      }
+
+      const activasDelObjetivo =
+        await usuarioRolRepository.listarAsignacionesActivas(idUsuario);
+      if (
+        activasDelObjetivo.some(
+          (a) => nivelRol(a.rolNombre) < nivelDeLaAsignacion,
+        )
+      ) {
+        throw new AppError(
+          403,
+          'OBJETIVO_CON_ROL_SUPERIOR',
+          'El usuario tiene un rol de mayor jerarquía que el que intentás revocar.',
+        );
+      }
+
+      // Misma jerarquía: manda la antigüedad de la asignación del mismo rol y
+      // ámbito. El actor debe haberla obtenido antes que el objetivo.
+      if (nivelDeLaAsignacion === nivelDelActorActual) {
+        const propia = await usuarioRolRepository.buscarAsignacionActivaPorRol(
+          actor.usuarioId,
+          asignacion.idRol,
+          asignacion.idHospital,
+        );
+        if (!propia) {
+          throw new AppError(
+            403,
+            'ROL_JERARQUIA_INSUFICIENTE',
+            'No tenés ese rol en el mismo ámbito para poder revocarlo.',
+          );
+        }
+        if (propia.fechaAlta.getTime() >= asignacion.fechaAlta.getTime()) {
+          throw new AppError(
+            403,
+            'ANTIGUEDAD_INSUFICIENTE',
+            'Solo podés revocar ese rol si lo obtuviste antes que el usuario.',
           );
         }
       }
 
-      const rolRow = await rolRepository.buscarPorNombre(idRol);
-      if (!rolRow) {
-        throw new AppError(400, 'ROL_INVALIDO', `El rol "${idRol}" no existe.`);
+      const total =
+        await usuarioRolRepository.contarAsignacionesActivas(idUsuario);
+      if (total <= 1) {
+        throw new AppError(
+          422,
+          'ULTIMO_ROL',
+          'No podés revocar la última asignación activa de la cuenta.',
+        );
       }
 
-      await usuarioRolRepository.darDeBajaAsignacion(
-        idUsuario,
-        rolRow.id,
-        idHospital,
+      await usuarioRolRepository.revocarAsignacion(
+        idAsignacion,
+        actor.usuarioId,
       );
     },
 
     async darDeBaja(actor, id) {
-      validarAlcanceHospital(actor, actor.idHospitalActivo!);
+      if (!esSuperAdminGlobal(actor)) {
+        throw new AppError(
+          403,
+          'SOLO_SUPER_ADMIN',
+          'Solo un SUPER_ADMIN puede habilitar o deshabilitar cuentas.',
+        );
+      }
 
       if (actor.usuarioId === id) {
         throw new AppError(
@@ -487,25 +954,24 @@ export function createUsuarioService({
         throw new AppError(
           404,
           'USUARIO_NO_ENCONTRADO',
-          'El usuario no existe.',
+          'El usuario no existe o ya está dado de baja.',
         );
       }
 
       const asignaciones =
         await usuarioRolRepository.listarAsignacionesActivas(id);
-      const rolesProfesionalesEnHospital = asignaciones.filter(
-        (a) =>
-          a.idHospital === actor.idHospitalActivo &&
-          ROLES_PROFESIONALES.includes(
-            a.rolNombre as (typeof ROLES_PROFESIONALES)[number],
-          ),
-      );
+      const hospitalesMedico = [
+        ...new Set(
+          asignaciones
+            .filter((a) => a.rolNombre === ROLES.MEDICO && a.idHospital)
+            .map((a) => a.idHospital!),
+        ),
+      ];
 
       return transaction(async (repos) => {
         await repos.usuario.darDeBaja(id);
 
-        if (rolesProfesionalesEnHospital.length > 0) {
-          const idPersona = usuario.personaId;
+        for (const idHospital of hospitalesMedico) {
           const estadosPendientes = ['disponible', 'solicitado', 'en_espera'];
 
           const turnosPendientes = await repos.tx
@@ -514,8 +980,8 @@ export function createUsuarioService({
             .innerJoin(medico, eq(turno.idPersona, medico.idPersona))
             .where(
               and(
-                eq(turno.idHospital, actor.idHospitalActivo!),
-                eq(medico.idPersona, idPersona),
+                eq(turno.idHospital, idHospital),
+                eq(medico.idPersona, usuario.personaId),
                 isNull(turno.fechaBaja),
               ),
             );
@@ -541,7 +1007,6 @@ export function createUsuarioService({
                 idTurno: t.id,
                 idUsuario: actor.usuarioId,
                 idPaciente: null,
-                idConsultorio: null,
                 estado: 'cancelado',
               });
             }
@@ -551,14 +1016,19 @@ export function createUsuarioService({
     },
 
     async reactivar(actor, id) {
-      validarAlcanceHospital(actor, actor.idHospitalActivo!);
+      if (!esSuperAdminGlobal(actor)) {
+        throw new AppError(
+          403,
+          'SOLO_SUPER_ADMIN',
+          'Solo un SUPER_ADMIN puede habilitar o deshabilitar cuentas.',
+        );
+      }
 
       const usuario = await repository.buscarActivoPorId(id);
       if (usuario) {
         throw new AppError(409, 'USUARIO_ACTIVO', 'El usuario ya está activo.');
       }
 
-      // Buscar usuario dado de baja usando transacción para acceso directo a BD
       return transaction(async (repos) => {
         const [usuarioBaja] = await repos.tx
           .select({ id: usuarioTable.id, personaId: usuarioTable.idPersona })
@@ -579,7 +1049,6 @@ export function createUsuarioService({
           );
         }
 
-        // Verificar email y documento libres
         const [personaData] = await repos.tx
           .select({
             email: personaTable.email,
@@ -614,8 +1083,24 @@ export function createUsuarioService({
           }
         }
 
-        await repository.reactivar(id);
+        await repos.usuario.reactivar(id);
       });
+    },
+
+    async resetearPassword(actor, id, input) {
+      await validarAlcanceSobreUsuario(actor, id);
+
+      const usuario = await repository.buscarActivoPorId(id);
+      if (!usuario) {
+        throw new AppError(
+          404,
+          'USUARIO_NO_ENCONTRADO',
+          'El usuario no existe o está dado de baja.',
+        );
+      }
+
+      const passwordHash = await hasher.hash(input.password);
+      await repository.resetearPassword(id, passwordHash);
     },
   };
 }

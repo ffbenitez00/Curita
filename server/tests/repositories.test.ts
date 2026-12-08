@@ -25,7 +25,8 @@ function buildFakeExecutor() {
   const select = vi.fn(() => ({ from }));
 
   const returning = vi.fn(async () => [] as unknown[]);
-  const values = vi.fn(() => ({ returning }));
+  const onConflictDoUpdate = vi.fn(() => ({ returning }));
+  const values = vi.fn(() => ({ returning, onConflictDoUpdate }));
   const insert = vi.fn(() => ({ values }));
 
   const executor = { select, insert } as unknown as Executor;
@@ -40,6 +41,7 @@ function buildFakeExecutor() {
     innerJoin,
     insert,
     values,
+    onConflictDoUpdate,
     returning,
   };
 }
@@ -105,6 +107,25 @@ describe('createPacienteRepository.crear', () => {
       idPersona: 'persona-1',
       obraSocial: null,
     });
+  });
+});
+
+describe('createPacienteRepository.asegurarActivo', () => {
+  it('hace upsert de la ficha y devuelve personaId', async () => {
+    const fake = buildFakeExecutor();
+    fake.returning.mockResolvedValue([{ personaId: 'persona-1' }]);
+
+    const repo = createPacienteRepository(fake.executor);
+
+    await expect(repo.asegurarActivo('persona-1')).resolves.toEqual({
+      personaId: 'persona-1',
+    });
+    expect(fake.values).toHaveBeenCalledWith({ idPersona: 'persona-1' });
+    expect(fake.onConflictDoUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        set: expect.objectContaining({ fechaBaja: null }),
+      }),
+    );
   });
 });
 

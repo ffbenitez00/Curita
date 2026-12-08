@@ -20,18 +20,20 @@ function esStaff(nombre: string): boolean {
   return ROLES_STAFF.includes(nombre);
 }
 
-function nombreHospital(session: Session, idHospital: string | null) {
+function hospitalDeSession(session: Session, idHospital: string | null) {
   if (!idHospital) return null;
-  return session.hospitales.find((h) => h.id === idHospital)?.nombre ?? null;
+  return session.hospitales.find((h) => h.id === idHospital) ?? null;
 }
 
 function aVista(session: Session, rol: SessionRol): Vista {
+  const hospital = hospitalDeSession(session, rol.idHospital);
   return {
     id: idVista(rol.id, rol.idHospital),
     idRol: rol.id,
     nombre: rol.nombre,
     idHospital: rol.idHospital,
-    hospitalNombre: nombreHospital(session, rol.idHospital),
+    hospitalNombre: hospital?.nombre ?? null,
+    hospitalLogoUrl: hospital?.logoUrl ?? null,
   };
 }
 

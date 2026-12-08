@@ -9,6 +9,10 @@ import {
   type RolConPermisos,
 } from '@/types/permiso';
 
+function moduloDe(permiso: Permiso): string {
+  return permiso.nombre.split('.')[0] ?? permiso.nombre;
+}
+
 type Props = {
   permisos: Permiso[];
   roles: RolConPermisos[];
@@ -55,6 +59,7 @@ export function PermisosTable({
     {
       key: 'nombre',
       header: 'Permiso',
+      sortValue: (permiso: Permiso) => etiquetaDePermiso(permiso.nombre),
       render: (permiso: Permiso) => (
         <div className="min-w-44">
           <p className="font-medium">{etiquetaDePermiso(permiso.nombre)}</p>
@@ -67,8 +72,12 @@ export function PermisosTable({
     {
       key: 'modulo',
       header: 'Módulo',
+      sortValue: (permiso: Permiso) => {
+        const clave = moduloDe(permiso);
+        return etiquetaModulo.get(clave) ?? clave;
+      },
       render: (permiso: Permiso) => {
-        const clave = permiso.nombre.split('.')[0] ?? permiso.nombre;
+        const clave = moduloDe(permiso);
         return (
           <Chip size="sm" variant="soft">
             {etiquetaModulo.get(clave) ?? clave}
@@ -79,6 +88,7 @@ export function PermisosTable({
     {
       key: 'descripcion',
       header: 'Descripción',
+      sortValue: (permiso: Permiso) => permiso.descripcion,
       render: (permiso: Permiso) => (
         <p className="text-sm text-primary-dark/80">
           {permiso.descripcion ?? '—'}
@@ -88,6 +98,8 @@ export function PermisosTable({
     {
       key: 'roles',
       header: 'Roles que lo tienen',
+      sortValue: (permiso: Permiso) =>
+        porNombre.get(permiso.nombre)?.length ?? 0,
       render: (permiso: Permiso) => {
         const asignados = porNombre.get(permiso.nombre) ?? [];
         if (asignados.length === 0) {

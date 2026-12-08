@@ -18,6 +18,14 @@ export const usuarioRol = pgTable(
     idHospital: uuid('id_hospital').references(() => hospital.id, {
       onDelete: 'cascade',
     }),
+    /** Usuario que asigno o reactivo la autorizacion. */
+    idAsignadoPor: uuid('id_asignado_por').references(() => usuario.id, {
+      onDelete: 'set null',
+    }),
+    /** Usuario que revoco la autorizacion. */
+    idRevocadoPor: uuid('id_revocado_por').references(() => usuario.id, {
+      onDelete: 'set null',
+    }),
     fechaBaja: timestamp('fecha_baja', { withTimezone: true }),
     fechaAlta: timestamp('fecha_alta', { withTimezone: true })
       .notNull()

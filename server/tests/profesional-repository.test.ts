@@ -410,6 +410,30 @@ describe('createProfesionalRepository.yaEsProfesional', () => {
   });
 });
 
+describe('createProfesionalRepository.listarMatriculas', () => {
+  it('devuelve solo las matrículas activas presentes', async () => {
+    const { repository, statements } = repoCon(() => [
+      { medico: 'MAT-MED-1', enfermero: null, farmaceuta: 'MAT-FAR-1' },
+    ]);
+
+    await expect(repository.listarMatriculas('p1')).resolves.toEqual([
+      { subtipo: 'medico', numeroMatricula: 'MAT-MED-1' },
+      { subtipo: 'farmaceuta', numeroMatricula: 'MAT-FAR-1' },
+    ]);
+
+    const consulta = statements.find((sql) => sql.joins?.length === 3);
+    expect(consulta?.tabla).toBe('profesional');
+    expect(consulta?.joins).toEqual(['medico', 'enfermero', 'farmaceuta']);
+    expect(consulta?.limit).toBe(1);
+  });
+
+  it('devuelve [] si la persona no tiene ficha de profesional', async () => {
+    const { repository } = repoCon(() => []);
+
+    await expect(repository.listarMatriculas('p1')).resolves.toEqual([]);
+  });
+});
+
 describe('createProfesionalRepository otras consultas', () => {
   it('crearEspecialidad devuelve el id generado', async () => {
     const { repository } = repoCon(() => [{ id: 'e1' }]);

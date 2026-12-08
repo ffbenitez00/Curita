@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 import type { Executor } from '../../db.js';
 import { permiso, permisoRol, rol } from '../../db/schema/index.js';
+import { ordenarTexto } from '../../lib/orden.js';
 
 export type RolActivo = {
   id: string;
@@ -42,7 +43,7 @@ export function createRolRepository(executor: Executor): RolRepository {
         })
         .from(rol)
         .where(isNull(rol.fechaBaja))
-        .orderBy(rol.nombre);
+        .orderBy(ordenarTexto(rol.nombre, 'asc'));
     },
 
     /**
@@ -67,7 +68,10 @@ export function createRolRepository(executor: Executor): RolRepository {
           and(eq(permiso.id, permisoRol.idPermiso), isNull(permiso.fechaBaja)),
         )
         .where(isNull(rol.fechaBaja))
-        .orderBy(rol.nombre, permiso.nombre);
+        .orderBy(
+          ordenarTexto(rol.nombre, 'asc'),
+          ordenarTexto(permiso.nombre, 'asc'),
+        );
 
       const porRol = new Map<string, RolConPermisos>();
       for (const row of rows) {

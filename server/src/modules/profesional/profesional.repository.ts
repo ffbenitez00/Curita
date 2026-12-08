@@ -11,6 +11,7 @@ import {
   persona,
   profesional,
 } from '../../db/schema/index.js';
+import { ordenar, ordenarTexto, type DireccionOrden } from '../../lib/orden.js';
 
 export const SUBTIPOS_PROFESIONAL = [
   'medico',
@@ -22,7 +23,11 @@ export type SubtipoProfesional = (typeof SUBTIPOS_PROFESIONAL)[number];
 
 export type ListarProfesionalInput = {
   idEspecialidad?: string;
+  /** Acota el directorio a profesionales con rol asistencial en ese hospital. */
+  idHospital?: string;
   soloActivos: boolean;
+  orden?: string;
+  direccion?: DireccionOrden;
   limit: number;
   offset: number;
 };
@@ -31,9 +36,16 @@ export type ProfesionalListado = {
   idPersona: string;
   nombre: string;
   apellido: string;
+  numeroDocumento: number;
   /** Subtipo en el que esta registrado, o null si es profesional sin subtipo. */
   tipo: SubtipoProfesional | null;
   especialidadIds: string[];
+};
+
+/** Matrícula activa ya existente en la BD, sin inventar datos nuevos. */
+export type MatriculaProfesional = {
+  subtipo: SubtipoProfesional;
+  numeroMatricula: string;
 };
 
 export type RegistrarProfesionalInput = {
@@ -53,6 +65,10 @@ export type CrearEspecialidadInput = {
  */
 export type EstadoAsignacion = 'insertada' | 'reactivada' | 'ya_asignada';
 
+/** Resultado de la baja lógica de una especialidad. */
+export type EstadoBajaEspecialidad =
+  'dada_de_baja' | 'ya_inactiva' | 'no_encontrada';
+
 export interface ProfesionalRepository {
   listar(
     input: ListarProfesionalInput,
@@ -65,9 +81,70 @@ export interface ProfesionalRepository {
     idPersona: string;
     idEspecialidad: string;
   }): Promise<EstadoAsignacion>;
+  quitarEspecialidad(input: {
+    idPersona: string;
+    idEspecialidad: string;
+  }): Promise<EstadoBajaEspecialidad>;
   listarEspecialidades(): Promise<{ id: string; nombre: string }[]>;
   crearEspecialidad(input: CrearEspecialidadInput): Promise<{ id: string }>;
   yaEsProfesional(idPersona: string): Promise<boolean>;
+  /** `true` si la persona ya tiene registrado ese subtipo (médico/enfermero/farmacéuta). */
+  tieneSubtipo(
+    subtipo: SubtipoProfesional,
+    idPersona: string,
+  ): Promise<boolean>;
+  /** Matrículas activas de los subtipos que ya tiene la persona. */
+  listarMatriculas(idPersona: string): Promise<MatriculaProfesional[]>;
+}
+
+/** Orden del subtipo: medico, enfermero, farmaceuta y, al final, sin subtipo. */
+const ORDEN_SUBTIPO = sql`case
+  when ${medico.idPersona} is not null then 1
+  when ${enfermero.idPersona} is not null then 2
+  when ${farmaceuta.idPersona} is not null then 3
+  else 4
+end`;
+
+/** Especialidades activas del profesional como texto ordenable. */
+const ESPECIALIDADES_ORDEN = sql`(
+  SELECT string_agg(e.nombre, ', ' ORDER BY e.nombre)
+  FROM medico_especialidad me
+  INNER JOIN especialidad e ON e.id = me.id_especialidad
+  WHERE me.id_persona = ${profesional.idPersona}
+    AND me.fecha_baja IS NULL
+    AND e.fecha_baja IS NULL
+)`;
+
+function ordenListadoProfesional(
+  orden: string,
+  direccion: DireccionOrden | undefined,
+): SQL[] {
+  const desempate = ordenar(profesional.idPersona, 'asc');
+
+  switch (orden) {
+    case 'tipo':
+      return [ordenar(ORDEN_SUBTIPO, direccion), desempate];
+    case 'especialidades':
+      return [ordenarTexto(ESPECIALIDADES_ORDEN, direccion), desempate];
+    case 'apellido':
+      return [
+        ordenarTexto(persona.apellido, direccion),
+        ordenarTexto(persona.nombre, direccion),
+        desempate,
+      ];
+    case 'nombre':
+      return [
+        ordenarTexto(persona.nombre, direccion),
+        ordenarTexto(persona.apellido, direccion),
+        desempate,
+      ];
+    default:
+      return [
+        ordenarTexto(persona.apellido, direccion),
+        ordenarTexto(persona.nombre, direccion),
+        desempate,
+      ];
+  }
 }
 
 async function esProfesional(
@@ -119,6 +196,25 @@ function condicionesListado(
     );
   }
 
+  if (filtro.idHospital) {
+    // El perfil asistencial no tiene hospital: el vínculo es la asignación de
+    // rol profesional en `usuario_rol`. Un médico sin cuenta no aparece en el
+    // directorio de un hospital hasta que se le asigna el rol.
+    condiciones.push(
+      sql`EXISTS (
+        SELECT 1
+        FROM usuario_rol ur
+        INNER JOIN rol r ON r.id = ur.id_rol
+        INNER JOIN usuario u ON u.id = ur.id_usuario
+        WHERE u.id_persona = ${profesional.idPersona}
+          AND ur.id_hospital = ${filtro.idHospital}
+          AND ur.fecha_baja IS NULL
+          AND r.fecha_baja IS NULL
+          AND r.nombre IN ('MEDICO', 'ENFERMERO', 'FARMACEUTA')
+      )`,
+    );
+  }
+
   return condiciones.length > 0 ? and(...condiciones) : undefined;
 }
 
@@ -161,6 +257,36 @@ async function asignarEspecialidad(
   }
 
   return 'ya_asignada';
+}
+
+/** Baja lógica de la pareja (medico, especialidad), idempotente. */
+async function quitarEspecialidad(
+  executor: Executor,
+  idPersona: string,
+  idEspecialidad: string,
+): Promise<EstadoBajaEspecialidad> {
+  const [existente] = await executor
+    .select({
+      id: medicoEspecialidad.id,
+      fechaBaja: medicoEspecialidad.fechaBaja,
+    })
+    .from(medicoEspecialidad)
+    .where(
+      and(
+        eq(medicoEspecialidad.idPersona, idPersona),
+        eq(medicoEspecialidad.idEspecialidad, idEspecialidad),
+      ),
+    )
+    .limit(1);
+
+  if (!existente) return 'no_encontrada';
+  if (existente.fechaBaja) return 'ya_inactiva';
+
+  await executor
+    .update(medicoEspecialidad)
+    .set({ fechaBaja: new Date(), fechaActualizacion: new Date() })
+    .where(eq(medicoEspecialidad.id, existente.id));
+  return 'dada_de_baja';
 }
 
 // Un branch por subtipo: las tres tablas tienen la misma forma pero son tipos
@@ -210,13 +336,30 @@ export function createProfesionalRepository(
   executor: Executor,
 ): ProfesionalRepository {
   return {
-    async listar({ idEspecialidad, soloActivos, limit, offset }) {
+    async listar({
+      idEspecialidad,
+      idHospital,
+      soloActivos,
+      orden,
+      direccion,
+      limit,
+      offset,
+    }) {
       const condiciones = condicionesListado(executor, {
         idEspecialidad,
+        idHospital,
         soloActivos,
         limit,
         offset,
       });
+
+      const ordenamientos = orden
+        ? ordenListadoProfesional(orden, direccion)
+        : [
+            ordenarTexto(persona.apellido, 'asc'),
+            ordenarTexto(persona.nombre, 'asc'),
+            asc(profesional.idPersona),
+          ];
 
       const [filas, [{ total }]] = await Promise.all([
         executor
@@ -224,6 +367,7 @@ export function createProfesionalRepository(
             idPersona: profesional.idPersona,
             nombre: persona.nombre,
             apellido: persona.apellido,
+            numeroDocumento: persona.numeroDocumento,
             comoMedico: medico.idPersona,
             comoEnfermero: enfermero.idPersona,
             comoFarmaceuta: farmaceuta.idPersona,
@@ -255,7 +399,7 @@ export function createProfesionalRepository(
             ),
           )
           .where(condiciones)
-          .orderBy(asc(persona.apellido), asc(persona.nombre))
+          .orderBy(...ordenamientos)
           .limit(limit)
           .offset(offset),
         executor
@@ -296,6 +440,7 @@ export function createProfesionalRepository(
           idPersona: fila.idPersona,
           nombre: fila.nombre,
           apellido: fila.apellido,
+          numeroDocumento: fila.numeroDocumento,
           tipo: tipoDe(fila),
           especialidadIds: porPersona.get(fila.idPersona) ?? [],
         })),
@@ -341,6 +486,10 @@ export function createProfesionalRepository(
       return asignarEspecialidad(executor, idPersona, idEspecialidad);
     },
 
+    async quitarEspecialidad({ idPersona, idEspecialidad }) {
+      return quitarEspecialidad(executor, idPersona, idEspecialidad);
+    },
+
     async listarEspecialidades() {
       return executor
         .select({ id: especialidad.id, nombre: especialidad.nombre })
@@ -359,6 +508,93 @@ export function createProfesionalRepository(
 
     yaEsProfesional(idPersona) {
       return esProfesional(executor, idPersona);
+    },
+
+    async tieneSubtipo(subtipo, idPersona) {
+      if (subtipo === 'medico') {
+        const [fila] = await executor
+          .select({ uno: sql`1` })
+          .from(medico)
+          .where(and(eq(medico.idPersona, idPersona), isNull(medico.fechaBaja)))
+          .limit(1);
+        return Boolean(fila);
+      }
+      if (subtipo === 'enfermero') {
+        const [fila] = await executor
+          .select({ uno: sql`1` })
+          .from(enfermero)
+          .where(
+            and(
+              eq(enfermero.idPersona, idPersona),
+              isNull(enfermero.fechaBaja),
+            ),
+          )
+          .limit(1);
+        return Boolean(fila);
+      }
+      const [fila] = await executor
+        .select({ uno: sql`1` })
+        .from(farmaceuta)
+        .where(
+          and(
+            eq(farmaceuta.idPersona, idPersona),
+            isNull(farmaceuta.fechaBaja),
+          ),
+        )
+        .limit(1);
+      return Boolean(fila);
+    },
+
+    async listarMatriculas(idPersona) {
+      const [fila] = await executor
+        .select({
+          medico: medico.numeroMatricula,
+          enfermero: enfermero.numeroMatricula,
+          farmaceuta: farmaceuta.numeroMatricula,
+        })
+        .from(profesional)
+        .leftJoin(
+          medico,
+          and(
+            eq(medico.idPersona, profesional.idPersona),
+            isNull(medico.fechaBaja),
+          ),
+        )
+        .leftJoin(
+          enfermero,
+          and(
+            eq(enfermero.idPersona, profesional.idPersona),
+            isNull(enfermero.fechaBaja),
+          ),
+        )
+        .leftJoin(
+          farmaceuta,
+          and(
+            eq(farmaceuta.idPersona, profesional.idPersona),
+            isNull(farmaceuta.fechaBaja),
+          ),
+        )
+        .where(eq(profesional.idPersona, idPersona))
+        .limit(1);
+      if (!fila) return [];
+
+      const matriculas: MatriculaProfesional[] = [];
+      if (fila.medico) {
+        matriculas.push({ subtipo: 'medico', numeroMatricula: fila.medico });
+      }
+      if (fila.enfermero) {
+        matriculas.push({
+          subtipo: 'enfermero',
+          numeroMatricula: fila.enfermero,
+        });
+      }
+      if (fila.farmaceuta) {
+        matriculas.push({
+          subtipo: 'farmaceuta',
+          numeroMatricula: fila.farmaceuta,
+        });
+      }
+      return matriculas;
     },
   };
 }

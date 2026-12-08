@@ -132,6 +132,55 @@ ALTER TABLE usuario_rol
   FOREIGN KEY (id_hospital) REFERENCES hospital (id)
   ON DELETE CASCADE;
 
+-- Auditoría de la asignación: el usuario que la creó y el que la revocó.
+-- ON DELETE SET NULL conserva la fila y la fecha aunque se elimine la cuenta.
+ALTER TABLE usuario_rol
+  ADD CONSTRAINT fk_usuario_rol_asignado_por
+  FOREIGN KEY (id_asignado_por) REFERENCES usuario (id)
+  ON DELETE SET NULL;
+
+ALTER TABLE usuario_rol
+  ADD CONSTRAINT fk_usuario_rol_revocado_por
+  FOREIGN KEY (id_revocado_por) REFERENCES usuario (id)
+  ON DELETE SET NULL;
+
+-- Trigger de alcance: SUPER_ADMIN y PACIENTE solo con id_hospital NULL; el
+-- resto de los roles exige hospital. Se valida al insertar y al cambiar rol,
+-- hospital o fecha de baja (reactivación).
+CREATE OR REPLACE FUNCTION validar_usuario_rol_alcance()
+RETURNS trigger AS $$
+DECLARE
+  nombre_rol text;
+BEGIN
+  IF NEW.fecha_baja IS NOT NULL THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT nombre INTO nombre_rol FROM rol WHERE id = NEW.id_rol;
+  IF nombre_rol IS NULL THEN
+    RAISE EXCEPTION 'Rol inexistente: %', NEW.id_rol;
+  END IF;
+
+  IF nombre_rol IN ('SUPER_ADMIN', 'PACIENTE') THEN
+    IF NEW.id_hospital IS NOT NULL THEN
+      RAISE EXCEPTION 'El rol % debe ser global', nombre_rol;
+    END IF;
+  ELSE
+    IF NEW.id_hospital IS NULL THEN
+      RAISE EXCEPTION 'El rol % requiere hospital', nombre_rol;
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER usuario_rol_alcance_trg
+BEFORE INSERT OR UPDATE OF id_rol, id_hospital, fecha_baja
+ON usuario_rol
+FOR EACH ROW
+EXECUTE FUNCTION validar_usuario_rol_alcance();
+
 -- ============================================================================
 -- usuario_permiso
 -- ============================================================================

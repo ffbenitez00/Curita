@@ -1,9 +1,14 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { useAuth } from '@/context/AuthContext';
+import { useVista } from '@/context/VistaContextValue';
 import type { ApiError } from '@/lib/http';
 import { listar as listarHospitales } from '@/services/hospital.service';
-import { obtener, listar as listarUsuarios } from '@/services/usuario.service';
+import {
+  disponibilidad,
+  obtener,
+  listar as listarUsuarios,
+} from '@/services/usuario.service';
 import type { Paginado } from '@/types/api';
 import type {
   FiltroHospitalEstado,
@@ -11,6 +16,7 @@ import type {
   ListarHospitalesResponse,
 } from '@/types/hospital';
 import type {
+  DisponibilidadUsuario,
   ListarUsuariosQuery,
   Usuario,
   UsuarioDetalle,
@@ -30,32 +36,41 @@ const SUPER_ADMIN = 'SUPER_ADMIN';
  * Los filtros (`q`/`estado`) los usa la página de Hospitales; sin filtros la
  * query devuelve los hospitales activos (default del server).
  */
-export function useHospitales(filtros?: {
-  q?: string;
-  estado?: FiltroHospitalEstado;
-}): {
+export function useHospitales(
+  filtros?: {
+    q?: string;
+    estado?: FiltroHospitalEstado;
+    orden?: string;
+    direccion?: 'asc' | 'desc';
+  },
+  opciones: { enabled?: boolean } = {},
+): {
   hospitales: Hospital[];
   isPending: boolean;
   isError: boolean;
+  error: ApiError | null;
 } {
   const { session } = useAuth();
+  const { vistaActiva } = useVista();
+  // El endpoint global exige vista activa SUPER_ADMIN global. Un usuario con
+  // ese rol pero operando como hospital debe usar solo sus hospitales.
   const esSuperAdminGlobal =
-    session?.roles.some(
-      (rol) => rol.nombre === SUPER_ADMIN && rol.idHospital === null,
-    ) ?? false;
+    vistaActiva?.nombre === SUPER_ADMIN && vistaActiva.idHospital === null;
+  const enabled = (opciones.enabled ?? true) && esSuperAdminGlobal;
 
   const query = useQuery<ListarHospitalesResponse, ApiError>({
     queryKey: ['hospitales', filtros],
     queryFn: () => listarHospitales(filtros),
-    enabled: esSuperAdminGlobal,
+    enabled,
     staleTime: 5 * 60 * 1000,
   });
 
   if (esSuperAdminGlobal) {
     return {
       hospitales: query.data?.items ?? [],
-      isPending: query.isPending,
+      isPending: enabled ? query.isPending : false,
       isError: query.isError,
+      error: query.error ?? null,
     };
   }
 
@@ -69,7 +84,7 @@ export function useHospitales(filtros?: {
       id: hospital.id,
       nombre: hospital.nombre,
       cuit: '',
-      logoUrl: '',
+      logoUrl: hospital.logoUrl,
       telefono: null,
       email: null,
       direccion: null,
@@ -80,21 +95,44 @@ export function useHospitales(filtros?: {
     })),
     isPending: false,
     isError: false,
+    error: null,
   };
 }
 
-export function useUsuarios(query: ListarUsuariosQuery) {
-  return useQuery<Paginado<Usuario>, ApiError>({
-    queryKey: [USUARIOS_KEY, query],
+export function useUsuarios(
+  query: ListarUsuariosQuery,
+  opciones: { enabled?: boolean } = {},
+) {
+  const enabled = opciones.enabled ?? true;
+  const result = useQuery<Paginado<Usuario>, ApiError>({
+    queryKey: [USUARIOS_KEY, 'list', query],
     queryFn: () => listarUsuarios(query),
-    enabled: Boolean(query.hospitalId),
+    // `hospitalId` puede faltar solo para el SUPER_ADMIN global.
+    enabled,
+  });
+
+  return {
+    ...result,
+    isPending: enabled ? result.isPending : false,
+  };
+}
+
+export function useUsuarioDetalle(id: string | null, hospitalId?: string) {
+  return useQuery<UsuarioDetalle, ApiError>({
+    queryKey: [USUARIOS_KEY, 'detail', id, hospitalId ?? null],
+    queryFn: () => obtener(id as string, hospitalId),
+    enabled: Boolean(id),
   });
 }
 
-export function useUsuarioDetalle(id: string | null, hospitalId: string) {
-  return useQuery<UsuarioDetalle, ApiError>({
-    queryKey: [USUARIOS_KEY, 'detalle', id, hospitalId],
-    queryFn: () => obtener(id as string, hospitalId),
-    enabled: Boolean(id) && Boolean(hospitalId),
+/** Chequeo DNI-primero: define si hay persona, cuenta o rol previo. */
+export function useDisponibilidadUsuario() {
+  return useMutation<
+    DisponibilidadUsuario,
+    ApiError,
+    { numeroDocumento: string; hospitalId?: string }
+  >({
+    mutationFn: ({ numeroDocumento, hospitalId }) =>
+      disponibilidad(numeroDocumento, hospitalId),
   });
 }

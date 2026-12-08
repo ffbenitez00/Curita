@@ -34,6 +34,7 @@ function buildService(): UsuarioService {
     quitarRol: vi.fn().mockResolvedValue(undefined),
     darDeBaja: vi.fn().mockResolvedValue(undefined),
     reactivar: vi.fn().mockResolvedValue(undefined),
+    resetearPassword: vi.fn().mockResolvedValue(undefined),
   } as unknown as UsuarioService;
 }
 
@@ -47,6 +48,7 @@ function app(permisos: string[], service = buildService()) {
     usuarioService: service,
     authenticate: pass,
     usuarioRequireHospital: conActor,
+    usuarioRequireSuperAdminGlobal: pass,
     requirePermiso: requirePermisoCon(permisos),
   });
 }
@@ -59,7 +61,7 @@ const CUERPO_CREAR = {
   email: 'ana@curita.com',
   password: 'Secreta1234',
   passwordConfirmacion: 'Secreta1234',
-  roles: ['RECEPCIONISTA'],
+  roles: [{ rol: 'RECEPCIONISTA', idHospital: HOSPITAL }],
 };
 
 describe('permisos de usuarios (createRequirePermiso)', () => {
@@ -138,5 +140,47 @@ describe('permisos de usuarios (createRequirePermiso)', () => {
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('PERMISO_INSUFICIENTE');
     expect(service.agregarRol).not.toHaveBeenCalled();
+  });
+
+  it('POST /usuarios/:id/reset-password exige usuarios.editar', async () => {
+    const cuerpo = {
+      password: 'Temporal1234',
+      passwordConfirmacion: 'Temporal1234',
+    };
+
+    const service = buildService();
+    const sinPermiso = await request(
+      app(['usuarios.ver', 'usuarios.gestionar_roles'], service),
+    )
+      .post(`/usuarios/${USUARIO}/reset-password`)
+      .set('X-Rol-Activo', VISTA_ACTIVA)
+      .send(cuerpo);
+
+    expect(sinPermiso.status).toBe(403);
+    expect(sinPermiso.body.error.code).toBe('PERMISO_INSUFICIENTE');
+    expect(service.resetearPassword).not.toHaveBeenCalled();
+
+    const ok = await request(app(['usuarios.editar'], service))
+      .post(`/usuarios/${USUARIO}/reset-password`)
+      .set('X-Rol-Activo', VISTA_ACTIVA)
+      .send(cuerpo);
+
+    expect(ok.status).toBe(204);
+    expect(service.resetearPassword).toHaveBeenCalledWith(
+      expect.objectContaining({ usuarioId: USUARIO }),
+      USUARIO,
+      { password: cuerpo.password },
+    );
+  });
+
+  it('POST /usuarios/:id/reset-password valida las contraseñas', async () => {
+    const service = buildService();
+    const res = await request(app(['usuarios.editar'], service))
+      .post(`/usuarios/${USUARIO}/reset-password`)
+      .set('X-Rol-Activo', VISTA_ACTIVA)
+      .send({ password: 'Temporal1234', passwordConfirmacion: 'Otra1234' });
+
+    expect(res.status).toBe(400);
+    expect(service.resetearPassword).not.toHaveBeenCalled();
   });
 });

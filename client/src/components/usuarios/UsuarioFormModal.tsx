@@ -1,18 +1,23 @@
-import { Button, Input } from '@heroui/react';
-import { useRef, useState, type FormEvent } from 'react';
+import { Input } from '@heroui/react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import { FormField } from '@/components/ui/FormField';
 import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
+import { useDisponibilidadUsuario } from '@/hooks/useUsuarios';
+import { ApiError } from '@/lib/http';
 import type { Sexo } from '@/types/auth';
+import type { Especialidad } from '@/types/profesional';
 import {
   ETIQUETAS_ROL,
   ROLES_ASIGNABLES,
+  esRolGlobal,
   esRolProfesional,
   type ActualizarUsuarioRequest,
   type CrearUsuarioRequest,
+  type DisponibilidadUsuario,
+  type HospitalResumen,
   type RolAsignable,
-  type RolProfesional,
   type Usuario,
   type UsuarioDetalle,
 } from '@/types/usuario';
@@ -23,10 +28,16 @@ export type PayloadUsuarioForm =
   | { modo: 'alta'; data: CrearUsuarioRequest }
   | { modo: 'edicion'; data: ActualizarUsuarioRequest };
 
+type RolItem = {
+  rol: RolAsignable;
+  idHospital: string;
+  numeroMatricula: string;
+  idEspecialidades: string[];
+};
+
 type Values = {
   nombre: string;
   apellido: string;
-  numeroDocumento: string;
   fechaNacimiento: string;
   sexo: Sexo | '';
   telefono: string;
@@ -34,9 +45,7 @@ type Values = {
   domicilio: string;
   password: string;
   passwordConfirmacion: string;
-  roles: RolAsignable[];
-  /** Matrícula propia de cada rol profesional seleccionado. */
-  matriculas: Partial<Record<RolProfesional, string>>;
+  roles: RolItem[];
 };
 
 type Props = {
@@ -45,29 +54,45 @@ type Props = {
   modo: ModoUsuario;
   /** Ficha a editar. Solo se usa en modo `edicion`. */
   usuario?: UsuarioDetalle | Usuario | null;
+  hospitales: HospitalResumen[];
+  /** Hospital de la vista activa; se usa como valor inicial y para el alcance. */
+  hospitalActivoId?: string | null;
+  esSuperAdminGlobal?: boolean;
+  /** Roles que el actor puede otorgar según su jerarquía. */
+  rolesPermitidos?: RolAsignable[];
+  /** Catálogo para las especialidades de MEDICO. */
+  especialidades?: Especialidad[];
   isSubmitting?: boolean;
-  /** Errores del server mapeados por campo. */
   errores?: Record<string, string>;
+  aviso?: ReactNode;
   onSubmit: (payload: PayloadUsuarioForm) => void;
 };
 
 const SEXOS: Sexo[] = ['Masculino', 'Femenino', 'Otro'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function valoresIniciales(usuario?: UsuarioDetalle | Usuario | null): Values {
+function telefonoDe(usuario?: UsuarioDetalle | Usuario | null): string {
+  return usuario && 'telefono' in usuario ? (usuario.telefono ?? '') : '';
+}
+
+function domicilioDe(usuario?: UsuarioDetalle | Usuario | null): string {
+  return usuario && 'domicilio' in usuario ? (usuario.domicilio ?? '') : '';
+}
+
+function valoresIniciales(
+  usuario: UsuarioDetalle | Usuario | null | undefined,
+): Values {
   return {
     nombre: usuario?.nombre ?? '',
     apellido: usuario?.apellido ?? '',
-    numeroDocumento: '',
-    fechaNacimiento: '',
-    sexo: '',
-    telefono: '',
+    fechaNacimiento: usuario?.fechaNacimiento ?? '',
+    sexo: usuario?.sexo ?? '',
+    telefono: telefonoDe(usuario),
     email: usuario?.email ?? '',
-    domicilio: '',
+    domicilio: domicilioDe(usuario),
     password: '',
     passwordConfirmacion: '',
     roles: [],
-    matriculas: {},
   };
 }
 
@@ -119,19 +144,33 @@ export function UsuarioFormModal({
   onOpenChange,
   modo,
   usuario,
+  hospitales,
+  hospitalActivoId,
+  esSuperAdminGlobal = false,
+  rolesPermitidos = ROLES_ASIGNABLES as unknown as RolAsignable[],
+  especialidades = [],
   isSubmitting = false,
   errores = {},
+  aviso,
   onSubmit,
 }: Props) {
   const formRef = useRef<HTMLFormElement>(null);
   const [values, setValues] = useState<Values>(() => valoresIniciales(usuario));
   const [locales, setLocales] = useState<Record<string, string>>({});
+  const [documento, setDocumento] = useState('');
+  const [disponibilidad, setDisponibilidad] =
+    useState<DisponibilidadUsuario | null>(null);
+  const [checkError, setCheckError] = useState<string | null>(null);
+  const [errorDocumento, setErrorDocumento] = useState<string | null>(null);
+  const consultar = useDisponibilidadUsuario();
 
   const esAlta = modo === 'alta';
-  // Un rol por cada profesion tildada: cada una lleva su propia matricula.
-  const rolesProfesionales = values.roles.filter(esRolProfesional);
+  const fase = !esAlta || disponibilidad ? 'datos' : 'documento';
+  const cuentaBloqueada =
+    disponibilidad?.estado === 'usuario_activo' ||
+    disponibilidad?.estado === 'usuario_inactivo';
+  const personaVinculada = disponibilidad?.estado === 'persona_sin_usuario';
 
-  // Primero el error local (validacion del formulario), si no el del server.
   const error = (campo: string): string | undefined =>
     locales[campo] ?? errores[campo];
 
@@ -149,15 +188,40 @@ export function UsuarioFormModal({
     limpiarError(campo);
   };
 
-  const alternarRol = (rol: RolAsignable) => {
-    setValues((prev) => ({
-      ...prev,
-      roles: prev.roles.includes(rol)
-        ? prev.roles.filter((item) => item !== rol)
-        : [...prev.roles, rol],
-    }));
-    limpiarError('roles');
-  };
+  function alternarRol(rol: RolAsignable) {
+    set(
+      'roles',
+      values.roles.some((item) => item.rol === rol)
+        ? values.roles.filter((item) => item.rol !== rol)
+        : [
+            ...values.roles,
+            {
+              rol,
+              idHospital: esSuperAdminGlobal ? '' : (hospitalActivoId ?? ''),
+              numeroMatricula: '',
+              idEspecialidades: [],
+            },
+          ],
+    );
+  }
+
+  function actualizarRol(rol: RolAsignable, cambios: Partial<RolItem>) {
+    set(
+      'roles',
+      values.roles.map((item) =>
+        item.rol === rol ? { ...item, ...cambios } : item,
+      ),
+    );
+  }
+
+  function validarDocumento(): boolean {
+    if (!/^\d+$/.test(documento.trim())) {
+      setErrorDocumento('Ingresá un documento numérico.');
+      return false;
+    }
+    setErrorDocumento(null);
+    return true;
+  }
 
   function validar(): Record<string, string> {
     const found: Record<string, string> = {};
@@ -167,12 +231,6 @@ export function UsuarioFormModal({
     if (!values.apellido.trim()) found.apellido = 'Ingresá el apellido.';
 
     if (esAlta) {
-      const documento = values.numeroDocumento.trim();
-      if (!documento) {
-        found.numeroDocumento = 'Ingresá el número de documento.';
-      } else if (!/^\d+$/.test(documento)) {
-        found.numeroDocumento = 'El documento debe ser numérico.';
-      }
       if (!values.sexo) found.sexo = 'Seleccioná un sexo válido.';
       if (!email) {
         found.email = 'Ingresá el email.';
@@ -185,13 +243,16 @@ export function UsuarioFormModal({
       if (values.password !== values.passwordConfirmacion) {
         found.passwordConfirmacion = 'Las contraseñas no coinciden.';
       }
-      if (values.roles.length === 0) {
+      if (values.roles.length === 0 && !esSuperAdminGlobal) {
         found.roles = 'Seleccioná al menos un rol.';
       }
-      for (const rol of rolesProfesionales) {
-        if (!(values.matriculas[rol] ?? '').trim()) {
-          found[`matriculas.${rol}`] =
-            `Ingresá la matrícula de ${ETIQUETAS_ROL[rol].toLowerCase()}.`;
+      for (const item of values.roles) {
+        if (!esRolGlobal(item.rol) && !item.idHospital) {
+          found[`hospital:${item.rol}`] =
+            'Seleccioná un hospital para este rol.';
+        }
+        if (esRolProfesional(item.rol) && !item.numeroMatricula.trim()) {
+          found[`matricula:${item.rol}`] = 'Ingresá el número de matrícula.';
         }
       }
     } else if (email && !EMAIL_RE.test(email)) {
@@ -201,228 +262,496 @@ export function UsuarioFormModal({
     return found;
   }
 
+  async function verificarDocumento() {
+    setCheckError(null);
+    if (!validarDocumento()) return;
+
+    try {
+      const resultado = await consultar.mutateAsync({
+        numeroDocumento: documento.trim(),
+        hospitalId: hospitalActivoId ?? undefined,
+      });
+      if (resultado.estado === 'persona_sin_usuario' && resultado.persona) {
+        const persona = resultado.persona;
+        setValues((prev) => ({
+          ...prev,
+          nombre: persona.nombre,
+          apellido: persona.apellido,
+          fechaNacimiento: persona.fechaNacimiento ?? '',
+          sexo: persona.sexo as Sexo,
+          telefono: persona.telefono ?? '',
+          email: persona.email ?? '',
+          domicilio: persona.domicilio ?? '',
+        }));
+      }
+      setDisponibilidad(resultado);
+    } catch (error) {
+      setCheckError(
+        error instanceof ApiError
+          ? error.message
+          : 'No se pudo verificar el documento. Intentá de nuevo.',
+      );
+    }
+  }
+
   function handleSubmit(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
+    void confirmar();
+  }
+
+  async function confirmar() {
+    if (fase === 'documento') {
+      await verificarDocumento();
+      return;
+    }
+    if (cuentaBloqueada) return;
+
     const found = validar();
     setLocales(found);
     if (Object.keys(found).length > 0) return;
 
-    if (esAlta) {
-      // Solo las matriculas de las profesiones tildadas; la validacion ya
-      // garantiza que cada una tenga valor.
-      const matriculas: Partial<Record<RolProfesional, string>> = {};
-      for (const rol of rolesProfesionales) {
-        matriculas[rol] = (values.matriculas[rol] ?? '').trim();
-      }
-
+    if (!esAlta) {
       onSubmit({
-        modo: 'alta',
+        modo: 'edicion',
         data: {
           nombre: values.nombre.trim(),
           apellido: values.apellido.trim(),
-          numeroDocumento: values.numeroDocumento.trim(),
-          fechaNacimiento: sinEspacios(values.fechaNacimiento),
-          sexo: values.sexo as Sexo,
-          telefono: sinEspacios(values.telefono),
           email: values.email.trim(),
-          domicilio: sinEspacios(values.domicilio),
-          password: values.password,
-          passwordConfirmacion: values.passwordConfirmacion,
-          roles: values.roles,
-          matriculas: rolesProfesionales.length > 0 ? matriculas : undefined,
+          sexo: (values.sexo || undefined) as Sexo | undefined,
+          fechaNacimiento: sinEspacios(values.fechaNacimiento) ?? null,
+          telefono: values.telefono.trim(),
+          domicilio: values.domicilio.trim(),
         },
       });
       return;
     }
 
-    onSubmit({
-      modo: 'edicion',
-      // Solo lo que el formulario puede precargar. `GET /usuarios/:id` no
-      // devuelve telefono ni domicilio, asi que mandarlos vacios los borraria.
-      data: {
-        nombre: values.nombre.trim(),
-        apellido: values.apellido.trim(),
-        email: values.email.trim(),
-      },
-    });
+    const roles = values.roles.map((item) => ({
+      rol: item.rol,
+      idHospital: esRolGlobal(item.rol)
+        ? null
+        : esSuperAdminGlobal
+          ? item.idHospital || null
+          : (hospitalActivoId ?? null),
+      ...(esRolProfesional(item.rol)
+        ? { numeroMatricula: item.numeroMatricula.trim() }
+        : {}),
+      ...(item.rol === 'MEDICO'
+        ? { idEspecialidades: item.idEspecialidades }
+        : {}),
+    }));
+
+    const data: CrearUsuarioRequest = {
+      nombre: values.nombre.trim(),
+      apellido: values.apellido.trim(),
+      numeroDocumento: documento.trim(),
+      fechaNacimiento: sinEspacios(values.fechaNacimiento),
+      sexo: values.sexo as Sexo,
+      telefono: sinEspacios(values.telefono),
+      email: values.email.trim(),
+      domicilio: sinEspacios(values.domicilio),
+      password: values.password,
+      passwordConfirmacion: values.passwordConfirmacion,
+      ...(roles.length > 0 ? { roles } : {}),
+      ...(personaVinculada ? { reutilizarPersona: true } : {}),
+    };
+
+    onSubmit({ modo: 'alta', data });
+  }
+
+  function cambiarDocumento() {
+    setDisponibilidad(null);
+    setCheckError(null);
+    setErrorDocumento(null);
+    setValues(valoresIniciales(usuario));
+    setLocales({});
   }
 
   return (
     <Modal
       isOpen={isOpen}
       onOpenChange={onOpenChange}
-      title={esAlta ? 'Nuevo usuario' : 'Editar usuario'}
+      title={esAlta ? 'Nueva cuenta de usuario' : 'Editar cuenta'}
       description={
         esAlta
-          ? 'Datos de la persona, credenciales y roles del hospital.'
+          ? 'El documento define si creamos la persona o vinculamos una ficha existente.'
           : `Actualizá los datos de ${usuario?.nombre ?? ''} ${usuario?.apellido ?? ''}.`
       }
-      isLoading={isSubmitting}
-      onConfirm={() => formRef.current?.requestSubmit()}
-      confirmLabel={esAlta ? 'Crear usuario' : 'Guardar cambios'}
+      isLoading={isSubmitting || consultar.isPending}
+      onConfirm={() => void confirmar()}
+      confirmLabel={
+        fase === 'documento'
+          ? 'Verificar documento'
+          : esAlta
+            ? 'Crear cuenta'
+            : 'Guardar cambios'
+      }
+      confirmDisabled={cuentaBloqueada}
     >
-      {/* `noValidate`: sin esto la validacion nativa del navegador bloquea el
-          submit antes de que corra `handleSubmit`, y los mensajes de `validar()`
-          nunca se ven. */}
       <form
         ref={formRef}
         onSubmit={handleSubmit}
         noValidate
         className="space-y-4"
       >
-        <div className="grid gap-4 sm:grid-cols-2">
+        {aviso}
+
+        {checkError ? (
+          <p role="alert" className="text-sm text-red-600">
+            {checkError}
+          </p>
+        ) : null}
+
+        {fase === 'documento' ? (
           <TextCampo
-            name="nombre"
-            label="Nombre"
-            value={values.nombre}
-            onChange={(valor) => set('nombre', valor)}
+            name="numeroDocumento"
+            label="Número de documento"
+            value={documento}
+            onChange={(valor) => {
+              setDocumento(valor);
+              setErrorDocumento(null);
+              setCheckError(null);
+            }}
             isRequired
-            errorMessage={error('nombre')}
+            description="Lo buscamos antes de pedirte los datos."
+            errorMessage={errorDocumento ?? undefined}
           />
-          <TextCampo
-            name="apellido"
-            label="Apellido"
-            value={values.apellido}
-            onChange={(valor) => set('apellido', valor)}
-            isRequired
-            errorMessage={error('apellido')}
-          />
-        </div>
+        ) : null}
 
-        {esAlta ? (
-          <>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <TextCampo
-                name="numeroDocumento"
-                label="Número de documento"
-                value={values.numeroDocumento}
-                onChange={(valor) => set('numeroDocumento', valor)}
-                isRequired
-                errorMessage={error('numeroDocumento')}
-              />
-              <TextCampo
-                name="fechaNacimiento"
-                label="Fecha de nacimiento"
-                type="date"
-                value={values.fechaNacimiento}
-                onChange={(valor) => set('fechaNacimiento', valor)}
-              />
-            </div>
-
-            <Select
-              name="sexo"
-              label="Sexo"
-              value={values.sexo}
-              onChange={(valor) => set('sexo', valor as Sexo)}
-              placeholder="Seleccioná un sexo"
-              errorMessage={error('sexo')}
-              options={SEXOS.map((sexo) => ({ value: sexo, label: sexo }))}
-            />
-
-            <TextCampo
-              name="email"
-              label="Email"
-              type="email"
-              value={values.email}
-              onChange={(valor) => set('email', valor)}
-              isRequired
-              errorMessage={error('email')}
-            />
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <TextCampo
-                name="telefono"
-                label="Teléfono"
-                value={values.telefono}
-                onChange={(valor) => set('telefono', valor)}
-              />
-              <TextCampo
-                name="domicilio"
-                label="Domicilio"
-                value={values.domicilio}
-                onChange={(valor) => set('domicilio', valor)}
-              />
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <TextCampo
-                name="password"
-                label="Contraseña"
-                type="password"
-                value={values.password}
-                onChange={(valor) => set('password', valor)}
-                isRequired
-                errorMessage={error('password')}
-              />
-              <TextCampo
-                name="passwordConfirmacion"
-                label="Confirmar contraseña"
-                type="password"
-                value={values.passwordConfirmacion}
-                onChange={(valor) => set('passwordConfirmacion', valor)}
-                isRequired
-                errorMessage={error('passwordConfirmacion')}
-              />
-            </div>
-
-            <fieldset>
-              <legend className="text-sm font-medium">Roles</legend>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {ROLES_ASIGNABLES.map((rol) => {
-                  const seleccionado = values.roles.includes(rol);
-                  return (
-                    <Button
-                      key={rol}
-                      type="button"
-                      size="sm"
-                      variant={seleccionado ? 'primary' : 'outline'}
-                      onPress={() => alternarRol(rol)}
-                      aria-pressed={seleccionado}
-                    >
-                      {ETIQUETAS_ROL[rol]}
-                    </Button>
-                  );
-                })}
+        {disponibilidad ? (
+          <div className="space-y-2 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                {/* La cuenta manda: si ya existe, no decimos que no hay ficha
+                    aunque el server haya ocultado los datos por alcance. */}
+                {cuentaBloqueada ? (
+                  <p>
+                    {disponibilidad.estado === 'usuario_activo'
+                      ? 'Ya existe una cuenta activa con este documento. Gestioná sus roles desde la tabla.'
+                      : 'La cuenta está dada de baja. Reactivala desde la lista de usuarios.'}
+                  </p>
+                ) : (
+                  <>
+                    {disponibilidad.persona ? (
+                      <>
+                        <p className="font-medium">
+                          {disponibilidad.persona.nombre}{' '}
+                          {disponibilidad.persona.apellido}
+                        </p>
+                        <p>
+                          Documento {disponibilidad.persona.numeroDocumento}
+                        </p>
+                      </>
+                    ) : (
+                      <p>No encontramos una ficha con ese documento.</p>
+                    )}
+                    <p className="mt-1">
+                      {disponibilidad.estado === 'persona_sin_usuario'
+                        ? 'La persona existe sin cuenta: completamos sus datos y creamos el acceso.'
+                        : 'Completá los datos para crear la cuenta.'}
+                    </p>
+                  </>
+                )}
               </div>
-              {error('roles') ? (
-                <p role="alert" className="mt-1 text-sm text-red-600">
-                  {error('roles')}
-                </p>
-              ) : null}
-            </fieldset>
+              {cuentaBloqueada ? null : (
+                <button
+                  type="button"
+                  className="shrink-0 text-sm underline"
+                  onClick={cambiarDocumento}
+                >
+                  Cambiar documento
+                </button>
+              )}
+            </div>
+          </div>
+        ) : null}
 
-            {rolesProfesionales.map((rol) => (
-              <TextCampo
-                key={rol}
-                name={`matriculas.${rol}`}
-                label={`Matrícula de ${ETIQUETAS_ROL[rol]}`}
-                value={values.matriculas[rol] ?? ''}
-                onChange={(valor) => {
-                  set('matriculas', { ...values.matriculas, [rol]: valor });
-                  limpiarError(`matriculas.${rol}`);
-                }}
-                isRequired
-                errorMessage={error(`matriculas.${rol}`)}
-              />
-            ))}
-          </>
-        ) : (
+        {fase === 'datos' && !cuentaBloqueada ? (
           <>
-            <TextCampo
-              name="email"
-              label="Email"
-              type="email"
-              value={values.email}
-              onChange={(valor) => set('email', valor)}
-              errorMessage={error('email')}
-            />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <TextCampo
+                name="nombre"
+                label="Nombre"
+                value={values.nombre}
+                onChange={(valor) => set('nombre', valor)}
+                isRequired
+                errorMessage={error('nombre')}
+              />
+              <TextCampo
+                name="apellido"
+                label="Apellido"
+                value={values.apellido}
+                onChange={(valor) => set('apellido', valor)}
+                isRequired
+                errorMessage={error('apellido')}
+              />
+            </div>
 
-            <p className="text-sm text-primary-dark/60">
-              Telefono y domicilio se cargan en el alta y no se editan desde
-              aca.
-            </p>
+            {esAlta ? (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <TextCampo
+                    name="fechaNacimiento"
+                    label="Fecha de nacimiento"
+                    type="date"
+                    value={values.fechaNacimiento}
+                    onChange={(valor) => set('fechaNacimiento', valor)}
+                  />
+                  <Select
+                    name="sexo"
+                    label="Sexo"
+                    value={values.sexo}
+                    onChange={(valor) => set('sexo', valor as Sexo)}
+                    placeholder="Seleccioná un sexo"
+                    errorMessage={error('sexo')}
+                    options={SEXOS.map((sexo) => ({
+                      value: sexo,
+                      label: sexo,
+                    }))}
+                  />
+                </div>
+
+                <TextCampo
+                  name="email"
+                  label="Email"
+                  type="email"
+                  value={values.email}
+                  onChange={(valor) => set('email', valor)}
+                  isRequired
+                  errorMessage={error('email')}
+                />
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <TextCampo
+                    name="telefono"
+                    label="Teléfono"
+                    value={values.telefono}
+                    onChange={(valor) => set('telefono', valor)}
+                  />
+                  <TextCampo
+                    name="domicilio"
+                    label="Domicilio"
+                    value={values.domicilio}
+                    onChange={(valor) => set('domicilio', valor)}
+                  />
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <TextCampo
+                    name="password"
+                    label="Contraseña"
+                    type="password"
+                    value={values.password}
+                    onChange={(valor) => set('password', valor)}
+                    isRequired
+                    errorMessage={error('password')}
+                  />
+                  <TextCampo
+                    name="passwordConfirmacion"
+                    label="Confirmar contraseña"
+                    type="password"
+                    value={values.passwordConfirmacion}
+                    onChange={(valor) => set('passwordConfirmacion', valor)}
+                    isRequired
+                    errorMessage={error('passwordConfirmacion')}
+                  />
+                </div>
+
+                <fieldset className="space-y-3 rounded-lg border border-border p-3">
+                  <legend className="text-sm font-medium">
+                    Roles a otorgar
+                  </legend>
+                  <p className="text-xs text-primary-dark/60">
+                    Solo podés otorgar roles de tu jerarquía o inferior. El
+                    backend valida el alcance por hospital.
+                  </p>
+                  <div className="flex flex-wrap gap-x-4 gap-y-2">
+                    {rolesPermitidos.map((rol) => (
+                      <label
+                        key={rol}
+                        className="flex items-center gap-2 text-sm"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={values.roles.some(
+                            (item) => item.rol === rol,
+                          )}
+                          onChange={() => alternarRol(rol)}
+                        />
+                        {ETIQUETAS_ROL[rol]}
+                      </label>
+                    ))}
+                  </div>
+                  {error('roles') ? (
+                    <p role="alert" className="text-sm text-red-600">
+                      {error('roles')}
+                    </p>
+                  ) : null}
+
+                  {values.roles.map((item) => (
+                    <div
+                      key={item.rol}
+                      className="space-y-3 rounded-md bg-primary-lighter/30 p-3"
+                    >
+                      <p className="text-sm font-medium">
+                        {ETIQUETAS_ROL[item.rol]}
+                      </p>
+                      {!esRolGlobal(item.rol) ? (
+                        esSuperAdminGlobal ? (
+                          <Select
+                            name={`hospital:${item.rol}`}
+                            label="Hospital"
+                            value={item.idHospital}
+                            onChange={(valor) =>
+                              actualizarRol(item.rol, { idHospital: valor })
+                            }
+                            placeholder="Seleccioná un hospital"
+                            errorMessage={error(`hospital:${item.rol}`)}
+                            options={hospitales.map((hospital) => ({
+                              value: hospital.id,
+                              label: hospital.nombre,
+                            }))}
+                          />
+                        ) : (
+                          <p className="text-sm text-primary-dark/70">
+                            Hospital:{' '}
+                            {hospitales.find(
+                              (hospital) => hospital.id === hospitalActivoId,
+                            )?.nombre ?? 'Hospital de la vista activa'}
+                          </p>
+                        )
+                      ) : (
+                        <p className="text-sm text-primary-dark/60">
+                          Alcance global.
+                        </p>
+                      )}
+
+                      {esRolProfesional(item.rol) ? (
+                        <TextCampo
+                          name={`matricula:${item.rol}`}
+                          label="Número de matrícula"
+                          value={item.numeroMatricula}
+                          onChange={(valor) =>
+                            actualizarRol(item.rol, {
+                              numeroMatricula: valor,
+                            })
+                          }
+                          isRequired
+                          errorMessage={error(`matricula:${item.rol}`)}
+                        />
+                      ) : null}
+
+                      {item.rol === 'MEDICO' ? (
+                        <fieldset className="space-y-2">
+                          <legend className="text-sm">Especialidades</legend>
+                          {especialidades.length === 0 ? (
+                            <p className="text-sm text-primary-dark/60">
+                              No hay especialidades en el catálogo.
+                            </p>
+                          ) : (
+                            <div className="flex flex-wrap gap-x-4 gap-y-2">
+                              {especialidades.map((especialidad) => (
+                                <label
+                                  key={especialidad.id}
+                                  className="flex items-center gap-2 text-sm"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={item.idEspecialidades.includes(
+                                      especialidad.id,
+                                    )}
+                                    onChange={() =>
+                                      actualizarRol(item.rol, {
+                                        idEspecialidades:
+                                          item.idEspecialidades.includes(
+                                            especialidad.id,
+                                          )
+                                            ? item.idEspecialidades.filter(
+                                                (id) => id !== especialidad.id,
+                                              )
+                                            : [
+                                                ...item.idEspecialidades,
+                                                especialidad.id,
+                                              ],
+                                      })
+                                    }
+                                  />
+                                  {especialidad.nombre}
+                                </label>
+                              ))}
+                            </div>
+                          )}
+                        </fieldset>
+                      ) : null}
+                    </div>
+                  ))}
+
+                  {esSuperAdminGlobal && values.roles.length === 0 ? (
+                    <p className="text-sm text-primary-dark/60">
+                      Podés crear la cuenta sin rol y asignarlo después desde la
+                      ficha.
+                    </p>
+                  ) : null}
+                </fieldset>
+              </>
+            ) : (
+              <>
+                <TextCampo
+                  name="email"
+                  label="Email"
+                  type="email"
+                  value={values.email}
+                  onChange={(valor) => set('email', valor)}
+                  errorMessage={error('email')}
+                />
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <TextCampo
+                    name="fechaNacimiento"
+                    label="Fecha de nacimiento"
+                    type="date"
+                    value={values.fechaNacimiento}
+                    onChange={(valor) => set('fechaNacimiento', valor)}
+                    errorMessage={error('fechaNacimiento')}
+                  />
+                  <Select
+                    name="sexo"
+                    label="Sexo"
+                    value={values.sexo}
+                    onChange={(valor) => set('sexo', valor as Sexo)}
+                    placeholder="Seleccioná un sexo"
+                    errorMessage={error('sexo')}
+                    options={SEXOS.map((sexo) => ({
+                      value: sexo,
+                      label: sexo,
+                    }))}
+                  />
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <TextCampo
+                    name="telefono"
+                    label="Teléfono"
+                    value={values.telefono}
+                    onChange={(valor) => set('telefono', valor)}
+                  />
+                  <TextCampo
+                    name="domicilio"
+                    label="Domicilio"
+                    value={values.domicilio}
+                    onChange={(valor) => set('domicilio', valor)}
+                  />
+                </div>
+
+                <p className="text-sm text-primary-dark/60">
+                  El documento no se edita. Los roles y el alcance por hospital
+                  se administran desde la ficha, separados de los datos
+                  personales.
+                </p>
+              </>
+            )}
           </>
-        )}
+        ) : null}
       </form>
     </Modal>
   );

@@ -7,14 +7,21 @@ export type Vista = {
   nombre: string;
   idHospital: string | null;
   hospitalNombre: string | null;
+  /** URL opaca del logo del hospital de la vista; `null` si es global. */
+  hospitalLogoUrl: string | null;
 };
 
 export type VistaContextValue = {
   vistas: Vista[];
   vistaActiva: Vista | null;
-  setVistaActiva: (vista: Vista) => void;
+  /** Hay más de una asignación y todavía no se eligió contexto. */
+  requiereSeleccion: boolean;
+  /** Cambio de contexto en curso (sesión, caché y navegación). */
+  cambiando: boolean;
+  /** Último error al cambiar de contexto; la vista anterior se conserva. */
+  errorCambio: string | null;
   esVistaStaff: boolean;
-  cambiarVista: (id: string) => void;
+  cambiarVista: (id: string) => Promise<void>;
 };
 
 const VistaContext = createContext<VistaContextValue | null>(null);

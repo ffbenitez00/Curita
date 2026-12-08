@@ -112,6 +112,11 @@ export const PERMISOS_SEED = [
       'Buscar paciente por DNI e iniciar la visita respetando la tolerancia.',
   },
   {
+    nombre: 'turnos.asignar',
+    descripcion:
+      'Asignar manualmente un turno libre a un paciente ya registrado (o dado de alta en el momento).',
+  },
+  {
     nombre: 'turnos.atender',
     descripcion:
       'Ejecutar la atencion: cambiar el estado, cargar el reporte y finalizar.',
@@ -141,7 +146,8 @@ export const PERMISOS_SEED = [
   // Recetas
   {
     nombre: 'recetas.ver',
-    descripcion: 'Ver las recetas emitidas al propio paciente.',
+    descripcion:
+      'Ver recetas: el paciente las propias y el médico las que emitió.',
   },
   {
     nombre: 'recetas.ver_todos',
@@ -173,13 +179,22 @@ export const PERMISOS_SEED = [
   {
     nombre: 'historial.ver',
     descripcion:
-      'Ver el historial del paciente (visitas, condiciones y estudios) tras la recepcion.',
+      'Ver el historial clínico general de un paciente (datos personales, turnos y visitas, condiciones y estudios, recetas y retiros).',
+  },
+  {
+    nombre: 'historial.propio',
+    descripcion: 'Ver el propio historial clínico general.',
   },
 
   // Pacientes
   {
     nombre: 'pacientes.ver',
     descripcion: 'Ver las fichas de los pacientes.',
+  },
+  {
+    nombre: 'pacientes.crear',
+    descripcion:
+      'Dar de alta una persona sin usuario desde el flujo de recepción de turnos.',
   },
   {
     nombre: 'pacientes.gestionar',
@@ -236,7 +251,6 @@ export const ASIGNACIONES_ROL_SEED = {
     'usuarios.ver',
     'usuarios.crear',
     'usuarios.editar',
-    'usuarios.dar_de_baja',
     'usuarios.gestionar_roles',
     'hospitales.ver',
     'hospitales.configurar',
@@ -245,10 +259,15 @@ export const ASIGNACIONES_ROL_SEED = {
     'turnos.ver_todos',
     'turnos.programar',
     'turnos.gestionar',
+    'turnos.recepcionar',
+    'turnos.asignar',
     'turnos.cancelar',
     'atenciones.ver',
     'estudios.ver',
     'estudios.verificar',
+    'historial.ver',
+    'condiciones.ver',
+    'condiciones.gestionar',
     'pacientes.ver',
     'pacientes.gestionar',
     'profesionales.ver',
@@ -268,8 +287,11 @@ export const ASIGNACIONES_ROL_SEED = {
     'pacientes.ver',
     'historial.ver',
     'estudios.ver',
+    'estudios.verificar',
     'condiciones.ver',
     'recetas.emitir',
+    // El médico ve en la vista independiente solo las recetas que emitió.
+    'recetas.ver',
     'farmacos.ver',
     'profesionales.ver',
     'lotes.ver',
@@ -302,9 +324,16 @@ export const ASIGNACIONES_ROL_SEED = {
   RECEPCIONISTA: [
     'turnos.ver',
     'turnos.ver_todos',
+    // Recepción también carga tandas y publica los turnos inactivos: es el
+    // flujo operativo del mostrador, sin depender del administrador.
+    'turnos.programar',
+    'turnos.gestionar',
     'turnos.recepcionar',
+    'turnos.asignar',
     'atenciones.ver',
     'pacientes.ver',
+    'pacientes.crear',
+    'pacientes.gestionar',
   ],
 
   AUDITOR: [
@@ -333,5 +362,6 @@ export const ASIGNACIONES_ROL_SEED = {
     'recetas.ver',
     'estudios.ver',
     'estudios.subir',
+    'historial.propio',
   ],
 } satisfies Record<string, string[]>;

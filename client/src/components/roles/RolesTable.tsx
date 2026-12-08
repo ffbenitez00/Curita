@@ -1,6 +1,7 @@
-import { Button, Chip } from '@heroui/react';
+import { Chip } from '@heroui/react';
 import { ShieldCheck } from 'lucide-react';
 
+import { ActionMenu } from '@/components/ui/ActionMenu';
 import { DataTable } from '@/components/ui/DataTable';
 import {
   etiquetaDePermiso,
@@ -29,6 +30,7 @@ export function RolesTable({
     {
       key: 'nombre',
       header: 'Rol',
+      sortValue: (rol: RolConPermisos) => rol.nombre,
       render: (rol: RolConPermisos) => (
         <div className="min-w-40">
           <p className="font-medium">{etiquetaDeRol(rol.nombre)}</p>
@@ -39,6 +41,7 @@ export function RolesTable({
     {
       key: 'descripcion',
       header: 'Descripción',
+      sortValue: (rol: RolConPermisos) => rol.descripcion,
       render: (rol: RolConPermisos) => (
         <p className="text-sm text-primary-dark/80">{rol.descripcion ?? '—'}</p>
       ),
@@ -46,6 +49,7 @@ export function RolesTable({
     {
       key: 'permisos',
       header: 'Permisos',
+      sortValue: (rol: RolConPermisos) => rol.permisos.length,
       render: (rol: RolConPermisos) => (
         <div className="flex flex-wrap items-center gap-1">
           <Chip size="sm" className="bg-primary-dark/5 text-primary-dark">
@@ -82,15 +86,17 @@ export function RolesTable({
       actions={{
         header: 'Acciones',
         render: (rol) => (
-          <Button
-            variant="ghost"
-            size="sm"
-            onPress={() => onGestionarPermisos(rol)}
-            aria-label={`Ver los permisos de ${rol.nombre}`}
-          >
-            <ShieldCheck className="size-4" aria-hidden="true" />
-            Permisos
-          </Button>
+          <ActionMenu
+            ariaLabel={`Acciones de ${rol.nombre}`}
+            items={[
+              {
+                id: 'permisos',
+                label: 'Permisos',
+                icon: <ShieldCheck className="size-4" />,
+                onAction: () => onGestionarPermisos(rol),
+              },
+            ]}
+          />
         ),
       }}
     />

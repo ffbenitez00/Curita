@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 
 import type { Executor } from '../../db.js';
 import { permiso, permisoRol, rol } from '../../db/schema/index.js';
+import { ordenarTexto } from '../../lib/orden.js';
 
 export type PermisoActivo = {
   id: string;
@@ -62,7 +63,7 @@ export function createPermisoRepository(executor: Executor): PermisoRepository {
         .select(columnas)
         .from(permiso)
         .where(isNull(permiso.fechaBaja))
-        .orderBy(permiso.nombre);
+        .orderBy(ordenarTexto(permiso.nombre, 'asc'));
     },
 
     /**

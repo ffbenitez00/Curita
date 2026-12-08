@@ -1,9 +1,11 @@
 // client/src/components/SessionPanel.tsx
 import { Button, Card } from '@heroui/react';
+import { HeartPulse } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 
+import { RegistrarPacienteModal } from '@/components/auth/RegistrarPacienteModal';
 import { useAuth } from '@/context/AuthContext';
-import type { ReactNode } from 'react';
 
 type Props = {
   title: string;
@@ -14,6 +16,10 @@ type Props = {
 export function SessionPanel({ title, description, children }: Props) {
   const navigate = useNavigate();
   const { session, signOut } = useAuth();
+  const [registroAbierto, setRegistroAbierto] = useState(false);
+  const sinRolPaciente = !session?.roles.some(
+    (rol) => rol.nombre === 'PACIENTE',
+  );
 
   const handleSignOut = () => {
     signOut();
@@ -45,16 +51,30 @@ export function SessionPanel({ title, description, children }: Props) {
             </div>
           ) : null}
           {children}
+          {sinRolPaciente ? (
+            <Button
+              variant="primary"
+              className="w-full"
+              onPress={() => setRegistroAbierto(true)}
+            >
+              <HeartPulse className="size-4" aria-hidden="true" />
+              Registrarse como paciente
+            </Button>
+          ) : null}
           <Button
             variant="secondary"
             className="w-full"
-            onPress={() => navigate('/cuenta')}
+            onPress={() => navigate('/dashboard/configuracion')}
           >
             Configurar mi cuenta
           </Button>
           <Button variant="ghost" className="w-full" onPress={handleSignOut}>
             Cerrar sesión
           </Button>
+          <RegistrarPacienteModal
+            isOpen={registroAbierto}
+            onOpenChange={setRegistroAbierto}
+          />
         </Card.Content>
       </Card>
     </main>

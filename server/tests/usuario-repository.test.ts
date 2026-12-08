@@ -4,9 +4,9 @@ import type { Executor } from '../src/db.js';
 import { createUsuarioRepository } from '../src/modules/usuario/usuario.repository.js';
 
 /**
- * Fake del executor para `listarPorHospital`. La cadena de drizzle resuelve en
- * orden de llamada: count, filas, y luego las consultas de subtipo/especialidad
- * que corre el `Promise.all` del enriquecimiento.
+ * Fake del executor para `listar`. La cadena de drizzle resuelve en orden de
+ * llamada: count, filas, asignaciones, y luego las cuatro consultas de
+ * subtipo/especialidad que corre el `Promise.all` del enriquecimiento.
  */
 function buildListadoExecutor(respuestas: unknown[][]) {
   let indice = 0;
@@ -20,13 +20,22 @@ function buildListadoExecutor(respuestas: unknown[][]) {
       finally: promesa.finally.bind(promesa),
       orderBy: () => sujeto,
       limit: () => sujeto,
+      offset: () => sujeto,
     };
     return sujeto;
   };
 
-  const where = () => thenable();
-  const innerJoin = () => ({ where, innerJoin });
-  const from = () => ({ where, innerJoin });
+  type Cadena = {
+    where: () => ReturnType<typeof thenable>;
+    innerJoin: () => Cadena;
+    leftJoin: () => Cadena;
+  };
+  const cadena: Cadena = {
+    where: thenable,
+    innerJoin: () => cadena,
+    leftJoin: () => cadena,
+  };
+  const from = () => cadena;
   const select = vi.fn(() => ({ from }));
 
   const executor = { select } as unknown as Executor;
@@ -87,6 +96,28 @@ describe('createUsuarioRepository.listarPorHospital', () => {
     const { executor } = buildListadoExecutor([
       [{ count: 4 }],
       FILAS,
+      [
+        {
+          id: 'a1',
+          idUsuario: 'u1',
+          idRol: 'r1',
+          rolNombre: 'MEDICO',
+          idHospital: 'h1',
+          hospitalNombre: 'Hospital 1',
+          fechaAlta: new Date('2025-01-01'),
+          fechaBaja: null,
+        },
+        {
+          id: 'a2',
+          idUsuario: 'u2',
+          idRol: 'r2',
+          rolNombre: 'ENFERMERO',
+          idHospital: 'h1',
+          hospitalNombre: 'Hospital 1',
+          fechaAlta: new Date('2025-01-01'),
+          fechaBaja: null,
+        },
+      ],
       [{ idPersona: 'pA' }, { idPersona: 'pC' }],
       [{ idPersona: 'pB' }],
       [{ idPersona: 'pC' }],
