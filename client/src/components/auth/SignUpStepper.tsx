@@ -3,6 +3,8 @@ type StepState = 'completed' | 'current' | 'upcoming';
 type Props = {
   steps: readonly string[];
   currentStep: number;
+  /** Los pasos ya completados siguen siendo navegables hacia atrás. */
+  onStepClick?: (step: number) => void;
 };
 
 function stepState(index: number, currentStep: number): StepState {
@@ -33,7 +35,7 @@ const connectorClasses: Record<StepState, string> = {
   upcoming: 'bg-pale-grey',
 };
 
-export function SignUpStepper({ steps, currentStep }: Props) {
+export function SignUpStepper({ steps, currentStep, onStepClick }: Props) {
   return (
     <ol className="flex w-full items-start" aria-label="Pasos del registro">
       {steps.map((label, index) => {
@@ -54,12 +56,15 @@ export function SignUpStepper({ steps, currentStep }: Props) {
                 aria-hidden="true"
                 className={`h-0.5 flex-1 transition-colors duration-300 ${index === 0 ? 'bg-transparent' : connectorClasses[leftSegment]}`}
               />
-              <span
-                aria-hidden="true"
-                className={`z-10 flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold transition-colors duration-300 ${badgeClasses[state]}`}
+              <button
+                type="button"
+                aria-label={`Paso ${index + 1}: ${label}`}
+                disabled={index >= currentStep || !onStepClick}
+                onClick={() => onStepClick?.(index)}
+                className={`z-10 flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold transition-colors duration-300 disabled:cursor-default ${badgeClasses[state]}`}
               >
                 {index + 1}
-              </span>
+              </button>
               <span
                 aria-hidden="true"
                 className={`h-0.5 flex-1 transition-colors duration-300 ${index === steps.length - 1 ? 'bg-transparent' : connectorClasses[rightSegment]}`}

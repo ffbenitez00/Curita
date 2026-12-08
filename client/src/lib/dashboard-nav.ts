@@ -283,6 +283,20 @@ export function filtrarNavGrupos(
   }).filter((grupo) => grupo.items.length > 0);
 }
 
+/**
+ * Roles de la vista para una ruta del dashboard, tomados del item de nav.
+ * `undefined` = acceso general (cualquier rol con el permiso). Es la fuente
+ * única para que la guarda de ruta no diverja del menú: hay permisos
+ * compartidos con otras funciones y ocultar el link no protege la URL.
+ */
+export function rolesDeVista(to: string): string[] | undefined {
+  const item = NAV_GROUPS.flatMap((grupo) => grupo.items).find(
+    (item) => item.to === to,
+  );
+  if (!item || item.roles.includes('*')) return undefined;
+  return item.roles;
+}
+
 export function labelForPath(pathname: string): string {
   if (pathname === '/dashboard' || pathname === '/dashboard/') {
     return 'Dashboard';

@@ -11,6 +11,7 @@ import { createHospitalRepository } from '../hospital/hospital.repository.js';
 import { createPacienteRepository } from '../paciente/paciente.repository.js';
 import { createPermisoRepository } from '../permiso/permiso.repository.js';
 import { createPersonaRepository } from '../persona/persona.repository.js';
+import { createProfesionalRepository } from '../profesional/profesional.repository.js';
 import { createRolRepository } from '../rol/rol.repository.js';
 import { createUsuarioRolRepository } from '../usuario/usuarioRol.repository.js';
 import { createUsuarioRepository } from '../usuario/usuario.repository.js';
@@ -41,8 +42,10 @@ export const authDependencies: AuthDependencies = {
   personaRepository: createPersonaRepository(db),
   usuarioRepository,
   usuarioRolRepository,
+  pacienteRepository: createPacienteRepository(db),
   permisoRepository: createPermisoRepository(db),
   hospitalRepository: createHospitalRepository(db),
+  profesionalRepository: createProfesionalRepository(db),
   tokenService,
   expiresInSeconds: durationToSeconds(env.jwtExpiresIn),
 };

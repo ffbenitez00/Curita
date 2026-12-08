@@ -60,3 +60,11 @@ export function actualizarPerfil(
     body: JSON.stringify(payload),
   });
 }
+
+/** Alta autoservicio del rol PACIENTE para la cuenta autenticada. */
+export function agregarPaciente(numeroDocumento: string): Promise<void> {
+  return apiFetch<void>('/auth/paciente', {
+    method: 'POST',
+    body: JSON.stringify({ numeroDocumento }),
+  });
+}

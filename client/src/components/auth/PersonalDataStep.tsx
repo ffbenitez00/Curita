@@ -1,11 +1,4 @@
-import {
-  Description,
-  Input,
-  Label,
-  Radio,
-  RadioGroup,
-  TextField,
-} from '@heroui/react';
+import { Input, Label, Radio, RadioGroup, TextField } from '@heroui/react';
 
 import type { FieldErrors, PersonalData, Sexo } from '@/types/auth';
 
@@ -31,6 +24,12 @@ function ErrorText({ message }: { message?: string }) {
 export function PersonalDataStep({ values, errors, onChange }: Props) {
   return (
     <div className="space-y-4">
+      <div>
+        <h2 className="text-lg font-semibold">Tus datos personales</h2>
+        <p className="mt-1 text-sm text-gray-500">
+          Revisá los datos de tu ficha y completá lo que falte.
+        </p>
+      </div>
       <TextField isRequired isInvalid={Boolean(errors.nombre)}>
         <Label>Nombre</Label>
         <Input
@@ -49,19 +48,6 @@ export function PersonalDataStep({ values, errors, onChange }: Props) {
           onChange={(event) => onChange('apellido', event.target.value)}
         />
         <ErrorText message={errors.apellido} />
-      </TextField>
-
-      <TextField isRequired isInvalid={Boolean(errors.numeroDocumento)}>
-        <Label>Número de documento</Label>
-        <Input
-          inputMode="numeric"
-          maxLength={8}
-          value={values.numeroDocumento}
-          placeholder="30123456"
-          onChange={(event) => onChange('numeroDocumento', event.target.value)}
-        />
-        <Description>Sin puntos ni espacios, 8 dígitos.</Description>
-        <ErrorText message={errors.numeroDocumento} />
       </TextField>
 
       <TextField isRequired isInvalid={Boolean(errors.fechaNacimiento)}>

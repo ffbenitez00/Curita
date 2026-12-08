@@ -15,13 +15,16 @@ import {
  * produccion seria un `DELETE` de la fila en `permiso_rol`), y el middleware
  * responde 403 `PERMISO_INSUFICIENTE` sin llegar al controller.
  */
-export function requirePermisoCon(permisos: string[]): RequirePermiso {
+export function requirePermisoCon(
+  permisos: string[],
+  rolNombre = 'MEDICO',
+): RequirePermiso {
   return createRequirePermiso({
     usuarioRolRepository: {
       listarAsignacionesActivas: vi
         .fn()
         .mockResolvedValue([
-          { idRol: 'rol-r1', rolNombre: 'MEDICO', idHospital: 'h1' },
+          { idRol: 'rol-r1', rolNombre, idHospital: 'h1' },
         ]),
     },
     permisoRepository: {

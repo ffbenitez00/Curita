@@ -100,6 +100,15 @@ export type SignUpInput = z.infer<typeof signUpSchema>;
 export const availabilitySchema = z
   .object({
     numeroDocumento: numeroDocumentoSchema.optional(),
+    // Segundo factor del onboarding: si coincide con la ficha de recepción,
+    // el endpoint devuelve los datos editables para precargar el formulario.
+    fechaNacimiento: z
+      .string()
+      .trim()
+      .refine(isValidBirthDate, {
+        message: 'Ingresá una fecha válida (no puede ser futura).',
+      })
+      .optional(),
     email: emailSchema.optional(),
   })
   .refine(
@@ -154,7 +163,21 @@ export const actualizarPerfilSchema = z.object({
   // el inicio de sesion: con espacios alrededor y en cualquier caja.
   email: emailSchema.optional().or(z.literal('')),
   telefono: z.string().trim().max(20).optional().or(z.literal('')),
+  // Solo para cuentas con rol PACIENTE. `null` limpia la obra social; el
+  // servidor decide si el rol habilita este campo, nunca el cliente.
+  obraSocial: z.string().trim().max(100).nullish(),
 });
 
 export type CambiarPasswordInput = z.infer<typeof cambiarPasswordSchema>;
 export type ActualizarPerfilInput = z.infer<typeof actualizarPerfilSchema>;
+
+/**
+ * Alta autoservicio del rol `PACIENTE` para una cuenta que ya existe (por
+ * ejemplo, un médico que también quiere usar el portal del paciente). Exige
+ * sesión iniciada y confirmar el DNI de la propia cuenta.
+ */
+export const agregarPacienteSchema = z.object({
+  numeroDocumento: numeroDocumentoSchema,
+});
+
+export type AgregarPacienteInput = z.infer<typeof agregarPacienteSchema>;

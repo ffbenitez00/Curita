@@ -24,12 +24,35 @@ export type SignUpResponse = {
 
 export type AvailabilityRequest = {
   numeroDocumento?: string;
+  /** Segundo factor del onboarding: verifica la ficha antes de precargarla. */
+  fechaNacimiento?: string;
   email?: string;
+};
+
+export type DocumentoEstado = 'disponible' | 'registrable' | 'registrado';
+
+/** Datos editables de una ficha de recepción ya verificada por fecha. */
+export type PrefillOnboarding = {
+  nombre: string;
+  apellido: string;
+  fechaNacimiento: string | null;
+  sexo: Sexo;
+  telefono: string | null;
+  domicilio: string | null;
+  email: string | null;
 };
 
 export type AvailabilityResponse = {
   numeroDocumentoDisponible?: boolean;
   emailDisponible?: boolean;
+  estadoDocumento?: DocumentoEstado;
+  estadoEmail?: DocumentoEstado;
+  /** Con la cuenta ya registrada: si además tiene el rol global `PACIENTE`. */
+  tieneRolPaciente?: boolean;
+  /** `false` si la ficha detectada no tiene fecha para verificar. */
+  verificable?: boolean;
+  prefill?: PrefillOnboarding;
+  prefillMascarado?: { nombre: string; apellido: string };
 };
 
 export type PersonalData = {
@@ -72,7 +95,15 @@ export type SessionRol = {
 export type SessionHospital = {
   id: string;
   nombre: string;
+  logoUrl: string | null;
   roles: string[];
+};
+
+export type SubtipoProfesionalSesion = 'medico' | 'enfermero' | 'farmaceuta';
+
+export type MatriculaSesion = {
+  subtipo: SubtipoProfesionalSesion;
+  numeroMatricula: string;
 };
 
 export type Session = {
@@ -87,6 +118,15 @@ export type Session = {
     nombre: string;
     apellido: string;
     email: string | null;
+    numeroDocumento: number | null;
+    telefono: string | null;
+    fechaNacimiento: string | null;
+    sexo: 'Masculino' | 'Femenino' | 'Otro';
+    domicilio: string | null;
+    /** Presente solo con el rol PACIENTE asignado. */
+    obraSocial?: string | null;
+    /** Solo matrículas de los subtipos que corresponden a roles asignados. */
+    matriculas: MatriculaSesion[];
   };
   roles: SessionRol[];
   hospitales: SessionHospital[];
@@ -99,9 +139,11 @@ export type CambiarPasswordRequest = {
   passwordConfirmacion: string;
 };
 
-/** Cuerpo de `PATCH /auth/perfil`. Email y teléfono son opcionales. */
+/** Cuerpo de `PATCH /auth/perfil`. Solo estos tres campos son editables. */
 export type ActualizarPerfilRequest = {
   passwordActual: string;
   email?: string;
   telefono?: string;
+  /** Solo con rol PACIENTE; `null` limpia la obra social. */
+  obraSocial?: string | null;
 };

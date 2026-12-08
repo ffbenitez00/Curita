@@ -223,6 +223,12 @@ export type ActorOpciones = {
    * alcance en el service: el middleware solo deja pasar, no autoriza.
    */
   permitirAlcanceGlobal?: boolean;
+  /**
+   * Permite que la ruta no indique hospital. En ese caso el actor queda con el
+   * hospital de su vista activa (puede ser `null` para un rol global, como el
+   * portal del paciente que consulta todos los hospitales).
+   */
+  hospitalIdOpcional?: boolean;
 };
 
 export type Actor = ActorHospital;
@@ -261,6 +267,7 @@ export function createRequireActor(deps: ActorDependencies) {
     hospitalIdQuery,
     hospitalIdBody,
     permitirAlcanceGlobal = false,
+    hospitalIdOpcional = false,
   }: ActorOpciones): RequestHandler => {
     return async (req, res, next) => {
       const usuarioId = authUsuarioId(res);
@@ -319,17 +326,23 @@ export function createRequireActor(deps: ActorDependencies) {
 
       if (hospitalIdParam || hospitalIdQuery || hospitalIdBody) {
         if (!hospitalSolicitado) {
-          next(forbidden());
-          return;
+          if (!hospitalIdOpcional) {
+            next(forbidden());
+            return;
+          }
+          // Sin hospital explicito el alcance es el de la vista: un rol global
+          // (PACIENTE) queda con `null` y el service resuelve el agregado.
+          idHospitalActivo = vista.idHospital;
+        } else {
+          const tieneAcceso =
+            (permitirAlcanceGlobal && esGlobal) || // el super admin global no tiene asignacion por hospital
+            vista.idHospital === hospitalSolicitado;
+          if (!tieneAcceso) {
+            next(forbidden());
+            return;
+          }
+          idHospitalActivo = hospitalSolicitado;
         }
-        const tieneAcceso =
-          (permitirAlcanceGlobal && esGlobal) || // el super admin global no tiene asignacion por hospital
-          vista.idHospital === hospitalSolicitado;
-        if (!tieneAcceso) {
-          next(forbidden());
-          return;
-        }
-        idHospitalActivo = hospitalSolicitado;
       } else {
         idHospitalActivo = vista.idHospital;
       }
@@ -348,7 +361,16 @@ export function createRequireActor(deps: ActorDependencies) {
 }
 
 /** Fábrica de middleware de permiso: `requirePermiso(['usuarios.ver'])`. */
-export type RequirePermiso = (nombres: string[]) => RequestHandler;
+export type RequirePermiso = (
+  nombres: string[],
+  /**
+   * Roles que pueden abrir la vista, además de tener el permiso. Replica la
+   * guarda de rol del cliente para permisos compartidos con otras funciones
+   * (p. ej. `profesionales.ver` lo usa el médico en "Mis emisiones" pero la
+   * vista "Profesionales" es solo de administración).
+   */
+  roles?: string[],
+) => RequestHandler;
 
 export type PermisoDependencies = {
   usuarioRolRepository: Pick<UsuarioRolRepository, 'listarAsignacionesActivas'>;
@@ -375,16 +397,25 @@ function permisoInsuficiente(nombres: string[], tiene: string[]): AppError {
 }
 
 /**
- * Autorizacion por permiso: exige que el rol de la vista activa (`X-Rol-Activo`)
- * tenga TODOS los permisos de `nombres`. Los permisos directos (`usuario_permiso`)
- * y los de otros roles asignados no se consideran.
+ * Autorizacion por permiso y, opcionalmente, por rol de la vista activa
+ * (`X-Rol-Activo`). Exige que el rol tenga TODOS los permisos de `nombres` y,
+ * si se indica `roles`, que su nombre este en esa lista. Los permisos directos
+ * (`usuario_permiso`) y los de otros roles asignados no se consideran.
+ *
+ * `roles` es la guarda de vista que replica la nav del cliente: hay permisos
+ * compartidos entre una vista y otra funcion (por ejemplo `profesionales.ver`
+ * lo usa el medico en "Mis emisiones" y tambien habilita la vista
+ * "Profesionales", que es solo de administracion). El permiso autoriza la
+ * operacion; `roles` acota que vista puede abrirse con el rol activo.
  *
  * - Sin vista activa (o vista que no es asignacion del usuario) y algun rol
  *   asignado cubre los permisos → 403 `ROL_NO_SELECCIONADO` con
  *   `details.rolesSugeridos` (`field: 'rolSugerido'`, `message` = idVista).
- * - Vista activa que no cubre los permisos pero otro rol asignado sí → 403
- *   `ROL_NO_SELECCIONADO` con las sugerencias de ese rol.
+ * - Vista activa que no cubre los permisos o el rol permitido pero otro rol
+ *   asignado sí → 403 `ROL_NO_SELECCIONADO` con las sugerencias de ese rol.
  * - Ningun rol cubre los permisos → 403 `PERMISO_INSUFICIENTE`.
+ * - El rol tiene el permiso pero no esta en `roles` y ningun otro rol lo
+ *   habilita → 403 `FORBIDDEN`.
  *
  * Se apila despues de `authenticate` (y en rutas de hospital, despues de
  * `requireActor`, sin reemplazarlo). Publica en `res.locals.permisos` solo los
@@ -393,10 +424,75 @@ function permisoInsuficiente(nombres: string[], tiene: string[]): AppError {
  *
  * Sin cache entre requests: son las mismas queries baratas de `/auth/me`.
  */
+type ContextoPermisos = {
+  asignaciones: Awaited<
+    ReturnType<AuthRepository['listarAsignacionesActivas']>
+  >;
+  permisosPorRol: Map<string, string[]>;
+  vista: VistaActiva | null;
+};
+
+/** Consulta unica de permisos por request, compartida por los dos middlewares. */
+async function cargarContextoPermisos(
+  req: Request,
+  res: Response,
+  usuarioId: string,
+  deps: PermisoDependencies,
+): Promise<ContextoPermisos> {
+  const asignaciones =
+    await deps.usuarioRolRepository.listarAsignacionesActivas(usuarioId);
+  const idsRol = [...new Set(asignaciones.map((a) => a.idRol))];
+  const permisosPorRol =
+    await deps.permisoRepository.listarNombresAgrupadosPorRol(idsRol);
+  const vista = await resolverVistaActiva(
+    req,
+    res,
+    usuarioId,
+    deps.usuarioRolRepository,
+  );
+  return { asignaciones, permisosPorRol, vista };
+}
+
+/**
+ * Publica `res.locals.permisos` del rol activo sin exigir ningun permiso.
+ *
+ * Lo usa el asistente de IA: responde segun los permisos efectivos del actor,
+ * pero no tiene un permiso propio (`ia.*` no existe). La vista activa sigue
+ * siendo obligatoria: sin ella no hay permisos que aplicar.
+ */
+export function createRequirePermisosActivos(
+  deps: PermisoDependencies,
+): RequestHandler {
+  return async (req, res, next) => {
+    const usuarioId = authUsuarioId(res);
+    if (!usuarioId) {
+      next(forbidden());
+      return;
+    }
+    const { asignaciones, vista, permisosPorRol } =
+      await cargarContextoPermisos(req, res, usuarioId, deps);
+    if (!vista) {
+      next(rolNoSeleccionado());
+      return;
+    }
+    res.locals.permisos = permisosPorRol.get(vista.idRol) ?? [];
+    // El asistente necesita saber si la acción pedida la habilita otro rol
+    // asignado que no está activo. Se publica desde la BD, nunca desde el
+    // cliente: aquí se resuelve la vista y los permisos efectivos.
+    res.locals.idVistaActivaIA = idVistaServer(vista.idRol, vista.idHospital);
+    res.locals.rolesAsignadosIA = asignaciones.map((asignacion) => ({
+      rolNombre: asignacion.rolNombre,
+      idVista: idVistaServer(asignacion.idRol, asignacion.idHospital),
+      permisos: permisosPorRol.get(asignacion.idRol) ?? [],
+    }));
+    next();
+  };
+}
+
 export function createRequirePermiso(
   deps: PermisoDependencies,
 ): RequirePermiso {
-  return (nombres) => {
+  return (nombres, roles) => {
     return async (req, res, next) => {
       if (nombres.length === 0) {
         next();
@@ -408,22 +504,17 @@ export function createRequirePermiso(
         return;
       }
 
-      const asignaciones =
-        await deps.usuarioRolRepository.listarAsignacionesActivas(usuarioId);
-      const idsRol = [...new Set(asignaciones.map((a) => a.idRol))];
-      const permisosPorRol =
-        await deps.permisoRepository.listarNombresAgrupadosPorRol(idsRol);
+      const { asignaciones, permisosPorRol, vista } =
+        await cargarContextoPermisos(req, res, usuarioId, deps);
+
+      const cubrePermisos = (lista: string[]) =>
+        nombres.every((nombre) => lista.includes(nombre));
+      const cubreRol = (rolNombre: string) =>
+        !roles || roles.includes(rolNombre);
 
       const idsQueCubren = [...permisosPorRol.entries()]
-        .filter(([, lista]) => nombres.every((n) => lista.includes(n)))
+        .filter(([, lista]) => cubrePermisos(lista))
         .map(([idRol]) => idRol);
-
-      const vista = await resolverVistaActiva(
-        req,
-        res,
-        usuarioId,
-        deps.usuarioRolRepository,
-      );
 
       if (vista) {
         const permisosDelRol = permisosPorRol.get(vista.idRol) ?? [];
@@ -431,28 +522,40 @@ export function createRequirePermiso(
         // nombres exigidos en la ruta) para el alcance de fila: `X.ver` es el
         // ambito propio y `X.ver_todos` el amplio.
         res.locals.permisos = permisosDelRol;
-        const faltaUno = nombres.some((n) => !permisosDelRol.includes(n));
-        if (!faltaUno) {
+        if (cubrePermisos(permisosDelRol) && cubreRol(vista.rolNombre)) {
           next();
           return;
         }
         const sugerencias = asignaciones
           .filter(
-            (a) => idsQueCubren.includes(a.idRol) && a.idRol !== vista.idRol,
+            (a) =>
+              idsQueCubren.includes(a.idRol) &&
+              a.idRol !== vista.idRol &&
+              cubreRol(a.rolNombre),
           )
           .map((a) => idVistaServer(a.idRol, a.idHospital));
         if (sugerencias.length > 0) {
           next(rolNoSeleccionado(sugerencias));
           return;
         }
-        next(permisoInsuficiente(nombres, permisosDelRol));
+        // El permiso puede estar presente pero la vista no habilitada para el
+        // rol activo (permiso compartido con otra funcion). No se revela el
+        // permiso faltante: es una restriccion de vista.
+        if (!cubrePermisos(permisosDelRol)) {
+          next(permisoInsuficiente(nombres, permisosDelRol));
+          return;
+        }
+        next(forbidden());
         return;
       }
 
-      // Sin vista activa resoluble: si algun rol asignado cubre los permisos es
-      // un "rol no seleccionado" con sugerencias; si no, permiso insuficiente.
+      // Sin vista activa resoluble: si algun rol asignado cubre los permisos y
+      // la restriccion de rol es un "rol no seleccionado" con sugerencias; si
+      // no, permiso insuficiente.
       const sugerencias = asignaciones
-        .filter((a) => idsQueCubren.includes(a.idRol))
+        .filter(
+          (a) => idsQueCubren.includes(a.idRol) && cubreRol(a.rolNombre),
+        )
         .map((a) => idVistaServer(a.idRol, a.idHospital));
       if (sugerencias.length > 0) {
         next(rolNoSeleccionado(sugerencias));

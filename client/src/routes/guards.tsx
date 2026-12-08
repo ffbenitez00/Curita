@@ -1,9 +1,10 @@
 import { Spinner } from '@heroui/react';
-import { Navigate, Outlet, useParams } from 'react-router';
+import { Navigate, Outlet, useParams, useSearchParams } from 'react-router';
 
 import { useAuth } from '@/context/AuthContext';
 import { useVista } from '@/context/VistaContextValue';
 import { resolveLanding } from '@/lib/landing';
+import { VISTAS_POR_ORIGEN_RECETA, resolverOrigenReceta } from '@/lib/recetas';
 import { idVista } from '@/lib/vista-utils';
 import { RolNoSeleccionado } from '@/components/dashboard/RolNoSeleccionado';
 import type { Session } from '@/types/auth';
@@ -70,15 +71,23 @@ export function RequireArea({ area }: { area: Area }) {
  *
  * Evalua los permisos del rol de la vista activa (`SessionRol.permisos`): los
  * de otro rol asignado no habilitan la ruta (por eso las rutas corren dentro de
- * `DashboardLayout`/`VistaProvider`).
+ * `DashboardLayout`/`VistaProvider`). `roles`, cuando se indica, acota además
+ * qué roles pueden entrar aunque compartan el permiso (caso de vistas con
+ * acciones de administración y de recepción en la misma pantalla).
  *
- * - Rol activo con el permiso → renderiza la ruta (`Outlet`).
+ * - Rol activo con el permiso (y en `roles`, si se indicó) → renderiza la ruta (`Outlet`).
  * - Otro rol asignado lo tiene → banner en-ruta `RolNoSeleccionado` con el CTA
  *   "Cambiar a `<rol>`" (es el mismo caso que el 403 `ROL_NO_SELECCIONADO` del
  *   server: operar con la vista equivocada).
  * - Ningún rol lo tiene → home del usuario, igual que `RequireArea`.
  */
-export function RequirePermiso({ permiso }: { permiso: string }) {
+export function RequirePermiso({
+  permiso,
+  roles,
+}: {
+  permiso: string;
+  roles?: string[];
+}) {
   const { session } = useAuth();
   const { vistaActiva } = useVista();
 
@@ -88,11 +97,15 @@ export function RequirePermiso({ permiso }: { permiso: string }) {
   const rolDeLaVista = session.roles.find(
     (rol) => rol.id === vistaActiva?.idRol,
   );
-  if (rolDeLaVista?.permisos.includes(permiso)) {
+  const cumpleRoles = (nombre: string) => !roles || roles.includes(nombre);
+  if (
+    rolDeLaVista?.permisos.includes(permiso) &&
+    cumpleRoles(rolDeLaVista.nombre)
+  ) {
     return <Outlet />;
   }
-  const rolesQueCubren = session.roles.filter((rol) =>
-    rol.permisos.includes(permiso),
+  const rolesQueCubren = session.roles.filter(
+    (rol) => rol.permisos.includes(permiso) && cumpleRoles(rol.nombre),
   );
   if (rolesQueCubren.length > 0) {
     return (
@@ -104,6 +117,22 @@ export function RequirePermiso({ permiso }: { permiso: string }) {
     );
   }
   return <Navigate to={resolveLanding(session)} replace />;
+}
+
+/**
+ * La vista imprimible comparte ruta (`/dashboard/recetas/:id`) con los tres
+ * listados. La guarda se elige según el `origen` (o el rol activo, si no viene),
+ * para que un PACIENTE no pueda colarse en "Recetas" cambiando la URL.
+ */
+export function RequireRecetaImpresion() {
+  const [searchParams] = useSearchParams();
+  const { vistaActiva } = useVista();
+  const origen = resolverOrigenReceta(
+    searchParams.get('origen'),
+    vistaActiva?.nombre,
+  );
+  const roles = VISTAS_POR_ORIGEN_RECETA[origen].roles;
+  return <RequirePermiso permiso="recetas.ver" roles={roles} />;
 }
 
 export function HospitalGuard() {

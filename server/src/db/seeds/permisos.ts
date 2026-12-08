@@ -200,6 +200,10 @@ export const PERMISOS_SEED = [
     nombre: 'pacientes.gestionar',
     descripcion: 'Registrar y modificar pacientes.',
   },
+  {
+    nombre: 'pacientes.propio',
+    descripcion: 'Ver la propia ficha de paciente desde el portal.',
+  },
 
   // Profesionales
   {
@@ -355,7 +359,7 @@ export const ASIGNACIONES_ROL_SEED = {
   ],
 
   PACIENTE: [
-    'pacientes.ver',
+    'pacientes.propio',
     'turnos.ver',
     'turnos.solicitar',
     'turnos.cancelar',
