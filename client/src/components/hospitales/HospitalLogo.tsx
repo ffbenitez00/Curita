@@ -4,7 +4,12 @@ import { urlLogo } from '@/lib/logo';
 
 type Tamanos = { contenedor: string; imagen: string; iniciales: string };
 
-const TAMANOS: Record<'sm' | 'md' | 'lg', Tamanos> = {
+const TAMANOS: Record<'xs' | 'sm' | 'md' | 'lg', Tamanos> = {
+  xs: {
+    contenedor: 'size-6 rounded-md',
+    imagen: 'size-6 rounded-md',
+    iniciales: 'text-[0.625rem]',
+  },
   sm: {
     contenedor: 'size-9 rounded-lg',
     imagen: 'size-9 rounded-lg',
@@ -23,11 +28,11 @@ const TAMANOS: Record<'sm' | 'md' | 'lg', Tamanos> = {
 };
 
 type Props = {
-  /** Id del hospital: define el nombre del archivo (`{idHospital}.png`). */
-  idHospital: string;
+  /** URL opaca del logo devuelta por la API; `null` si no tiene. */
+  logoUrl: string | null;
   /** Nombre del hospital, usado para las iniciales del fallback. */
   nombre: string;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
   /**
    * Qué mostrar cuando el archivo no existe o no carga: iniciales del nombre
    * (`iniciales`) o nada (`ocultar`).
@@ -37,21 +42,25 @@ type Props = {
 };
 
 /**
- * Logo institucional de un hospital (`/api/logos/{idHospital}.png`). Si el
- * archivo no existe, el `onError` del `img` deja que el fallback decida:
+ * Logo institucional de un hospital (`/api/logos/<token>/hospital-logo.png`).
+ * Si el archivo no existe, el `onError` del `img` deja que el fallback decida:
  * iniciales en un bloque suave, u ocultarlo por completo.
  */
 export function HospitalLogo({
-  idHospital,
+  logoUrl,
   nombre,
   size = 'md',
   fallback = 'iniciales',
   className,
 }: Props) {
-  const [fallo, setFallo] = useState(false);
+  // Guardar la URL que falló (y no un booleano) hace que el fallback se
+  // recupere solo si cambia la URL, por ejemplo al cargar el primer logo.
+  const [urlFallida, setUrlFallida] = useState<string | null>(null);
+  const src = urlLogo(logoUrl);
+  const fallo = Boolean(src && urlFallida === src);
   const t = TAMANOS[size];
 
-  if (!idHospital || fallo) {
+  if (!src || fallo) {
     if (fallback === 'ocultar') {
       return null;
     }
@@ -72,10 +81,10 @@ export function HospitalLogo({
 
   return (
     <img
-      src={urlLogo(idHospital)}
+      src={src}
       alt={`Logo de ${nombre}`}
       loading="lazy"
-      onError={() => setFallo(true)}
+      onError={() => setUrlFallida(src)}
       className={`shrink-0 object-contain ${t.imagen} ${className ?? ''}`}
     />
   );

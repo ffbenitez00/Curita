@@ -14,6 +14,8 @@ import type {
 export function listar(filtros?: {
   q?: string;
   estado?: FiltroHospitalEstado;
+  orden?: string;
+  direccion?: 'asc' | 'desc';
 }): Promise<ListarHospitalesResponse> {
   const params = new URLSearchParams({ porPagina: '100' });
   if (filtros?.q) {
@@ -21,6 +23,12 @@ export function listar(filtros?: {
   }
   if (filtros?.estado && filtros.estado !== 'activos') {
     params.set('estado', filtros.estado);
+  }
+  if (filtros?.orden) {
+    params.set('orden', filtros.orden);
+  }
+  if (filtros?.direccion) {
+    params.set('direccion', filtros.direccion);
   }
   return apiFetch<ListarHospitalesResponse>(`/hospitales?${params.toString()}`);
 }

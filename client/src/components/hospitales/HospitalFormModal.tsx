@@ -264,7 +264,7 @@ export function HospitalFormModal({
             <h3 className="mb-3 text-sm font-semibold">Logo institucional</h3>
             <div className="flex flex-wrap items-center gap-3">
               <HospitalLogo
-                idHospital={hospital.id}
+                logoUrl={hospital.logoUrl}
                 nombre={hospital.nombre}
                 size="md"
                 fallback="iniciales"

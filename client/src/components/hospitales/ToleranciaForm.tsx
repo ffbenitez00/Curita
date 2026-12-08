@@ -1,4 +1,5 @@
 import { Button, Input, Spinner } from '@heroui/react';
+import { Save } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { FormField } from '@/components/ui/FormField';
@@ -18,8 +19,9 @@ type Props = {
 };
 
 /**
- * Tolerancia de llegada a un turno, en minutos. Complementa al picker de
- * hospital: se guarda con `hospitales.configurar` sobre el hospital activo.
+ * Tolerancia de llegada a un turno, en minutos. Se arma como un campo más de
+ * los filtros: el guardado es el icono dentro del propio input, con `hospitales.configurar`
+ * sobre el hospital activo.
  */
 export function ToleranciaForm({
   hospitalId,
@@ -66,43 +68,47 @@ export function ToleranciaForm({
   const deshabilitado = isLoading || isSubmitting;
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      noValidate
-      className="flex flex-col gap-2"
-      key={hospitalId}
-    >
+    <form onSubmit={handleSubmit} noValidate key={hospitalId}>
       <FormField
         name={`tolerancia-${hospitalId}`}
-        label="Tolerancia de turnos (min)"
+        label="Tolerancia (min)"
         description="0 desactiva la espera."
         isRequired
         errorMessage={errorLocal ?? errorMessage}
-        className="w-48"
       >
-        <Input
-          type="number"
-          inputMode="numeric"
-          min={0}
-          max={MAX}
-          step={1}
-          value={valor}
-          onChange={(evento) => {
-            setValor(evento.target.value);
-            setErrorLocal(undefined);
-          }}
-          disabled={deshabilitado}
-          placeholder="Sin configurar"
-        />
+        <div className="relative">
+          <Input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={MAX}
+            step={1}
+            value={valor}
+            onChange={(evento) => {
+              setValor(evento.target.value);
+              setErrorLocal(undefined);
+            }}
+            disabled={deshabilitado}
+            placeholder="Sin configurar"
+            className="pr-10"
+          />
+          <Button
+            type="submit"
+            variant="ghost"
+            size="sm"
+            isIconOnly
+            className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-md p-1 text-primary-dark/50 hover:text-primary-dark"
+            isDisabled={deshabilitado || !hospitalId}
+            aria-label="Guardar tolerancia"
+          >
+            {isSubmitting ? (
+              <Spinner size="sm" color="current" />
+            ) : (
+              <Save className="size-4" aria-hidden="true" />
+            )}
+          </Button>
+        </div>
       </FormField>
-      <Button
-        type="submit"
-        variant="primary"
-        isDisabled={deshabilitado || !hospitalId}
-      >
-        {isSubmitting ? <Spinner size="sm" color="current" /> : null}
-        Guardar
-      </Button>
     </form>
   );
 }

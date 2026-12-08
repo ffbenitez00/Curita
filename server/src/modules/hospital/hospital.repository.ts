@@ -12,6 +12,8 @@ import {
 
 import type { Executor } from '../../db.js';
 import { hospital } from '../../db/schema/index.js';
+import { ordenarTexto } from '../../lib/orden.js';
+import { urlLogo } from './hospital.logo.js';
 
 /** Estado con el que se filtra el listado de hospitales. */
 export type HospitalEstado = 'activos' | 'baja' | 'todos';
@@ -36,19 +38,24 @@ export type HospitalBasico = {
   /** 0 cuando no esta configurado (default del negocio). */
   minutosTolerancia: number;
   /**
-   * URL pública del logo (`/logos/{id}.png`). La presencia real del archivo
-   * no se chequea en el listado: el client decide el fallback por vista.
+   * URL pública del logo (`/logos/{token}/hospital-logo.png`) o `null` si el
+   * hospital no tiene uno. La presencia real del archivo no se chequea en el
+   * listado: el client decide el fallback por vista.
    */
-  logoUrl: string;
+  logoUrl: string | null;
   /** Timestamp de la baja lógica; `null` = hospital activo. */
   fechaBaja: Date | null;
 };
 
 /**
  * Filas minimas para la sesion de un usuario (dashboard y selector de ambito).
- * El logo se resuelve por `id` (`{id}.png`), asi que no hace falta el CUIT.
+ * El logo viaja como URL opaca: no hace falta el CUIT ni el id para resolverlo.
  */
-export type HospitalNombre = { id: string; nombre: string };
+export type HospitalNombre = {
+  id: string;
+  nombre: string;
+  logoUrl: string | null;
+};
 
 export type ConfiguracionHospital = {
   id: string;
@@ -112,11 +119,17 @@ export interface HospitalRepository {
    * el hospital no existe o ya está activo.
    */
   reactivar(id: string): Promise<boolean>;
-  /**
-   * `true` si el hospital existe y está activo. Lo usan las rutas de logo para
-   * resolver el archivo (`{id}.png`) con el `id` del parámetro.
-   */
+  /** `true` si el hospital existe y está activo. */
   existeActivo(id: string): Promise<boolean>;
+  /**
+   * Token opaco del logo de un hospital activo. `undefined` si no existe o
+   * está dado de baja; `logoToken: null` si todavía no tiene logo.
+   */
+  obtenerLogoToken(
+    id: string,
+  ): Promise<{ id: string; logoToken: string | null } | undefined>;
+  /** Fija o limpia el token del logo de un hospital activo. */
+  actualizarLogoToken(id: string, logoToken: string | null): Promise<boolean>;
 }
 
 export function createHospitalRepository(
@@ -127,13 +140,18 @@ export function createHospitalRepository(
       if (ids.length === 0) {
         return [];
       }
-      return executor
+      const filas = await executor
         .select({
           id: hospital.id,
           nombre: hospital.nombre,
+          logoToken: hospital.logoToken,
         })
         .from(hospital)
         .where(and(inArray(hospital.id, ids), isNull(hospital.fechaBaja)));
+      return filas.map(({ logoToken, ...fila }) => ({
+        ...fila,
+        logoUrl: urlLogo(logoToken),
+      }));
     },
 
     async listar({ q, estado }) {
@@ -150,7 +168,7 @@ export function createHospitalRepository(
         );
       }
 
-      return executor
+      const filas = await executor
         .select({
           id: hospital.id,
           nombre: hospital.nombre,
@@ -161,12 +179,17 @@ export function createHospitalRepository(
           ciudad: hospital.ciudad,
           provincia: hospital.provincia,
           minutosTolerancia: sql<number>`coalesce(${hospital.minutosTolerancia}, 0)`,
-          logoUrl: sql<string>`'/logos/' || ${hospital.id} || '.png'`,
+          logoToken: hospital.logoToken,
           fechaBaja: hospital.fechaBaja,
         })
         .from(hospital)
         .where(condiciones.length > 0 ? and(...condiciones) : undefined)
-        .orderBy(hospital.nombre);
+        .orderBy(ordenarTexto(hospital.nombre, 'asc'));
+
+      return filas.map(({ logoToken, ...fila }) => ({
+        ...fila,
+        logoUrl: urlLogo(logoToken),
+      }));
     },
 
     async crear(input) {
@@ -269,6 +292,24 @@ export function createHospitalRepository(
         .from(hospital)
         .where(and(eq(hospital.id, id), isNull(hospital.fechaBaja)))
         .limit(1);
+      return filas.length > 0;
+    },
+
+    async obtenerLogoToken(id) {
+      const [fila] = await executor
+        .select({ id: hospital.id, logoToken: hospital.logoToken })
+        .from(hospital)
+        .where(and(eq(hospital.id, id), isNull(hospital.fechaBaja)))
+        .limit(1);
+      return fila;
+    },
+
+    async actualizarLogoToken(id, logoToken) {
+      const filas = await executor
+        .update(hospital)
+        .set({ logoToken, fechaActualizacion: new Date() })
+        .where(and(eq(hospital.id, id), isNull(hospital.fechaBaja)))
+        .returning({ id: hospital.id });
       return filas.length > 0;
     },
   };

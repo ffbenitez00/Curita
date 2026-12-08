@@ -8,7 +8,7 @@ const meta = {
   parameters: { layout: 'centered' },
   tags: ['autodocs'],
   args: {
-    idHospital: 'ho-1',
+    logoUrl: '/logos/11111111111111111111111111111111/hospital-logo.png',
     nombre: 'Hospital Central',
     size: 'md',
     fallback: 'iniciales',
@@ -18,15 +18,20 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof HospitalLogo>;
 
-/** Con archivo `{idHospital}.png` publicado el `img` muestra el logo. */
+/** Con archivo publicado el `img` muestra el logo. */
 export const Default: Story = {};
 
 /** Sin archivo, el `onError` muestra las iniciales del nombre. */
 export const FallbackIniciales: Story = {
-  args: { idHospital: 'ho-sin-archivo' },
+  args: {
+    logoUrl: '/logos/99999999999999999999999999999999/hospital-logo.png',
+  },
 };
 
 /** `fallback="ocultar"`: sin archivo no se renderiza nada. */
 export const FallbackOculto: Story = {
-  args: { idHospital: 'ho-sin-archivo', fallback: 'ocultar' },
+  args: {
+    logoUrl: '/logos/99999999999999999999999999999999/hospital-logo.png',
+    fallback: 'ocultar',
+  },
 };

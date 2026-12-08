@@ -27,10 +27,24 @@ export function useHospitalesMutations() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
 
-  const onOk = (titulo: string, exito: string, fallo: string) => ({
+  const onOk = (
+    titulo: string,
+    exito: string,
+    fallo: string,
+    invalidaSesion = false,
+  ) => ({
     onSuccess: () => {
       showToast({ type: 'success', title: titulo, description: exito });
-      return queryClient.invalidateQueries({ queryKey: [HOSPITALES_KEY] });
+      const invalidaciones = [
+        queryClient.invalidateQueries({ queryKey: [HOSPITALES_KEY] }),
+      ];
+      if (invalidaSesion) {
+        // El logo también vive en la sesión (header y selector de contexto).
+        invalidaciones.push(
+          queryClient.invalidateQueries({ queryKey: ['auth', 'me'] }),
+        );
+      }
+      return Promise.all(invalidaciones);
     },
     onError: (error: ApiError) => {
       showToast(toastDeError(fallo, error));
@@ -86,6 +100,7 @@ export function useHospitalesMutations() {
       'Logo actualizado',
       'El hospital ya usa su nuevo logo.',
       'No se pudo subir el logo',
+      true,
     ),
   });
 
@@ -95,6 +110,7 @@ export function useHospitalesMutations() {
       'Logo quitado',
       'El hospital vuelve al fallback por vista.',
       'No se pudo quitar el logo',
+      true,
     ),
   });
 
