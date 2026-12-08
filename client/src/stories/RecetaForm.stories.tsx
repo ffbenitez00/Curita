@@ -54,3 +54,18 @@ export const SinPaciente: Story = {
     paciente: null,
   },
 };
+
+/** Modo edición: precarga datos de una receta propia sin retiros. */
+export const Edicion: Story = {
+  args: {
+    modo: 'editar',
+    receta: {
+      idFarmaco: 'f1',
+      unidades: 20,
+      dosis: '1 comprimido cada 8 horas',
+      descripcion: 'Completar tratamiento.',
+      fechaVencimiento: '2027-01-10',
+    },
+    onSubmitEdicion: noop,
+  },
+};

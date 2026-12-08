@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { HospitalLogo } from '@/components/hospitales/HospitalLogo';
 import { formatearCuit } from '@/lib/cuit';
 import { formatearFechaHora, formatearFechaISO } from '@/lib/formatos';
+import { responsableCambioReceta } from '@/lib/recetas';
 import {
   ETIQUETAS_ESTADO_RECETA,
   type EstadoReceta,
@@ -16,8 +17,12 @@ type Props = {
   isLoading: boolean;
   isError: boolean;
   onRetry?: () => void;
-  /** Volver al listado sin imprimir. */
+  /** Volver al listado del que se abrió la receta (o al destino por defecto). */
   onVolver: () => void;
+  /** Texto del botón, p. ej. "Volver a mis emisiones". */
+  volverLabel?: string;
+  /** Aviso en pantalla cuando ningún rol habilita el listado de origen. */
+  avisoVolver?: ReactNode;
 };
 
 /**
@@ -32,13 +37,16 @@ export function RecetaImprimible({
   isError,
   onRetry,
   onVolver,
+  volverLabel = 'Volver a recetas',
+  avisoVolver,
 }: Props) {
   return (
     <div className="mx-auto max-w-3xl space-y-4">
+      {avisoVolver ? <div>{avisoVolver}</div> : null}
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <Button variant="ghost" onPress={onVolver}>
           <ArrowLeft className="size-4" aria-hidden="true" />
-          Volver a recetas
+          {volverLabel}
         </Button>
         <Button
           variant="primary"
@@ -69,9 +77,128 @@ export function RecetaImprimible({
           ) : null}
         </div>
       ) : (
-        <HojaReceta detalle={detalle} />
+        <>
+          <HojaReceta detalle={detalle} />
+          <HistorialEstados detalle={detalle} />
+        </>
       )}
     </div>
+  );
+}
+
+/**
+ * Historial de estados en pantalla. Queda fuera de la hoja para no alterar la
+ * impresión oficial de la receta.
+ */
+function HistorialEstados({ detalle }: { detalle: RecetaDetalle }) {
+  // El server entrega los cambios en orden cronológico, pero se ordena acá
+  // también para que la vista sea correcta aunque cambie el contrato: primero
+  // el más reciente (estado vigente) y al final la emisión.
+  const historial = [...detalle.historial].sort(
+    (a, b) => b.numero - a.numero || b.fecha.localeCompare(a.fecha),
+  );
+  const numeroReciente = historial[0]?.numero;
+  const numeroEmision = historial.at(-1)?.numero;
+
+  return (
+    <section className="rounded-xl border border-border bg-pure-white p-4 print:hidden">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold">Historial de estados</h2>
+          <p className="mt-0.5 text-xs text-primary-dark/55">
+            De más reciente a más antiguo. El círculo verde marca el estado
+            vigente.
+          </p>
+        </div>
+        <Chip size="sm" variant="soft">
+          {detalle.historial.length}{' '}
+          {detalle.historial.length === 1 ? 'registro' : 'registros'}
+        </Chip>
+      </div>
+
+      {detalle.historial.length === 0 ? (
+        <p className="mt-3 text-sm text-primary-dark/60">
+          Sin cambios registrados.
+        </p>
+      ) : (
+        <ol
+          aria-label="Cambios de estado de la receta"
+          className="mt-4 space-y-0"
+        >
+          {historial.map((cambio, indice) => {
+            const responsable = responsableCambioReceta(cambio);
+            const esEmision = cambio.numero === numeroEmision;
+            const esReciente = cambio.numero === numeroReciente;
+            const esMasAntiguo = indice === historial.length - 1;
+            return (
+              <li
+                key={cambio.numero}
+                className="relative flex gap-3 pb-4 last:pb-0"
+              >
+                {!esMasAntiguo ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-4 bottom-0 left-2 w-px bg-border"
+                  />
+                ) : null}
+                <span
+                  aria-hidden="true"
+                  aria-label={esReciente ? 'Estado vigente' : undefined}
+                  className="relative mt-1 size-4 shrink-0 rounded-full border-2 border-pure-white ring-1 ring-border"
+                  style={{
+                    // Solo el vigente es verde; el resto queda neutro para que
+                    // el marcador no se confunda con un estado "Disponible".
+                    backgroundColor: esReciente
+                      ? 'var(--color-success, #17c964)'
+                      : 'var(--color-pale-grey, #fafafa)',
+                  }}
+                />
+                <div className="min-w-0 flex-1 rounded-lg border border-border bg-pale-grey/50 p-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs text-primary-dark/45">
+                      #{cambio.numero}
+                    </span>
+                    <Chip
+                      size="sm"
+                      variant="soft"
+                      color={colorDe(cambio.estado)}
+                    >
+                      {ETIQUETAS_ESTADO_RECETA[cambio.estado]}
+                    </Chip>
+                    {esReciente ? (
+                      <Chip size="sm" variant="soft" color="accent">
+                        Vigente
+                      </Chip>
+                    ) : null}
+                    {esEmision ? (
+                      <span className="text-xs text-primary-dark/50">
+                        Emisión
+                      </span>
+                    ) : null}
+                  </div>
+                  <dl className="mt-2 grid gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
+                    <div>
+                      <dt className="text-primary-dark/50">
+                        {esEmision ? 'Emitida el' : 'Registrado el'}
+                      </dt>
+                      <dd className="font-medium text-primary-dark/80">
+                        {formatearFechaHora(cambio.fecha)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-primary-dark/50">Responsable</dt>
+                      <dd className="font-medium text-primary-dark/80">
+                        {responsable || 'Sin responsable registrado'}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
   );
 }
 
@@ -87,7 +214,7 @@ function HojaReceta({ detalle }: { detalle: RecetaDetalle }) {
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
         <div className="flex items-start gap-3">
           <HospitalLogo
-            idHospital={hospital.id}
+            logoUrl={hospital.logoUrl}
             nombre={hospital.nombre}
             size="lg"
             fallback="iniciales"

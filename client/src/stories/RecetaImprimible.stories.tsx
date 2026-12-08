@@ -27,7 +27,39 @@ export const SinLogo: Story = {
   args: {
     detalle: {
       ...RECETA_DETALLE_MOCK,
-      hospital: { ...RECETA_DETALLE_MOCK.hospital, cuit: '99999999999' },
+      hospital: {
+        ...RECETA_DETALLE_MOCK.hospital,
+        logoUrl: null,
+        cuit: '99999999999',
+      },
+    },
+  },
+};
+
+/** Vista abierta desde "Mis emisiones": el botón vuelve a ese listado. */
+export const DesdeMisEmisiones: Story = {
+  args: {
+    volverLabel: 'Volver a mis emisiones',
+  },
+};
+
+/** Historial con varios cambios, incluida la dispensación final. */
+export const ConHistorial: Story = {
+  args: {
+    detalle: {
+      ...RECETA_DETALLE_MOCK,
+      estado: 'consumida',
+      historial: [
+        ...RECETA_DETALLE_MOCK.historial,
+        {
+          numero: 2,
+          estado: 'consumida',
+          idUsuario: 'usu-1',
+          usuarioNombre: 'Ana',
+          usuarioApellido: 'Fernández',
+          fecha: '2026-03-14T09:30:00.000Z',
+        },
+      ],
     },
   },
 };
@@ -40,6 +72,7 @@ export const HospitalMinimo: Story = {
       hospital: {
         id: 'ho-2',
         nombre: 'Sanatorio del Sur',
+        logoUrl: null,
         cuit: '30712345698',
         telefono: null,
         direccion: null,
