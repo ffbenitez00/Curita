@@ -11,6 +11,9 @@ const busquedaBase: BusquedaFarmacos = {
   busqueda: 'paracetamol',
   onBusqueda: () => {},
   opciones: FARMACOS_MOCK,
+  pagina: 1,
+  totalPaginas: 1,
+  onPagina: () => {},
 };
 
 const meta = {
@@ -40,9 +43,19 @@ const meta = {
         busqueda: 'amoxi',
         onBusqueda: () => {},
         opciones: [FARMACOS_MOCK[0]],
+        pagina: 1,
+        totalPaginas: 1,
+        onPagina: () => {},
       },
-      base: busquedaBase,
-      con: { busqueda: '', onBusqueda: () => {}, opciones: [] },
+      base: { ...busquedaBase, pagina: 1, totalPaginas: 1, onPagina: () => {} },
+      con: {
+        busqueda: '',
+        onBusqueda: () => {},
+        opciones: [],
+        pagina: 1,
+        totalPaginas: 1,
+        onPagina: () => {},
+      },
     },
     puedeGestionar: true,
     onAgregarEn: () => {},

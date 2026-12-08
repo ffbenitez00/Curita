@@ -1,10 +1,8 @@
 import { Card } from '@heroui/react';
 import {
-  BarChart3,
   Building2,
   CalendarClock,
   ClipboardList,
-  MonitorSmartphone,
   ShieldCheck,
 } from 'lucide-react';
 
@@ -35,18 +33,18 @@ const FEATURES = [
     description:
       'Administrá hospitales, equipos y sedes desde un panel pensado para la operación diaria.',
   },
-  {
-    icon: BarChart3,
-    title: 'Métricas y reportes',
-    description:
-      'Indicadores de actividad y ocupación para decidir con información confiable.',
-  },
-  {
-    icon: MonitorSmartphone,
-    title: 'Acceso multiplataforma',
-    description:
-      'Usá Curita desde la web o el celular, con la misma experiencia y los mismos datos.',
-  },
+  // {
+  //   icon: BarChart3,
+  //   title: 'Métricas y reportes',
+  //   description:
+  //     'Indicadores de actividad y ocupación para decidir con información confiable.',
+  // },
+  // {
+  //   icon: MonitorSmartphone,
+  //   title: 'Acceso multiplataforma',
+  //   description:
+  //     'Usá Curita desde la web o el celular, con la misma experiencia y los mismos datos.',
+  // },
 ] as const;
 
 export function Features() {
@@ -69,7 +67,7 @@ export function Features() {
           </p>
         </div>
 
-        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-2">
           {FEATURES.map((feature) => (
             <Card key={feature.title} className="h-full">
               <Card.Content className="space-y-4 pt-6">

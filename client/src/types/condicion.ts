@@ -16,12 +16,23 @@ export type ContraindicadoCon = {
   nombreComercial: string;
 };
 
-/** Catálogo global de condiciones; sin hospital en la fila. */
+/** Contexto de la última escritura del catálogo global. */
+export type UltimaModificacionCondicion = {
+  idUsuario: string | null;
+  usuarioNombre: string | null;
+  usuarioApellido: string | null;
+  idHospital: string | null;
+  hospitalNombre: string | null;
+  fecha: string;
+};
+
+/** Catálogo global de condiciones; sin hospital propio en la fila. */
 export type Condicion = {
   id: string;
   nombre: string;
   tipo: string | null;
   descripcion: string | null;
+  ultimaModificacion: UltimaModificacionCondicion;
   /** Fármacos en los que está contraindicada. */
   contraindicadoEn: ContraindicadoEn[];
 };

@@ -1,7 +1,8 @@
-import { Button } from '@heroui/react';
 import { Pencil, Stethoscope, Trash2 } from 'lucide-react';
 
+import { ActionMenu, type ActionMenuItem } from '@/components/ui/ActionMenu';
 import { DataTable } from '@/components/ui/DataTable';
+import type { SortDescriptor } from '@/lib/tabla';
 import type { FarmacoListado } from '@/types/farmaco';
 
 type Props = {
@@ -14,6 +15,8 @@ type Props = {
   puedeAdministrar?: boolean;
   onEditar?: (farmaco: FarmacoListado) => void;
   onDarDeBaja?: (farmaco: FarmacoListado) => void;
+  sortDescriptor?: SortDescriptor | null;
+  onSortChange?: (descriptor: SortDescriptor | null) => void;
   className?: string;
 };
 
@@ -26,12 +29,15 @@ export function FarmacosTable({
   puedeAdministrar = false,
   onEditar,
   onDarDeBaja,
+  sortDescriptor,
+  onSortChange,
   className,
 }: Props) {
   const columnas = [
     {
       key: 'nombreComercial',
       header: 'Nombre comercial',
+      sortValue: (farmaco: FarmacoListado) => farmaco.nombreComercial,
       render: (farmaco: FarmacoListado) => (
         <div className="min-w-48">
           <p className="font-medium">{farmaco.nombreComercial}</p>
@@ -44,8 +50,16 @@ export function FarmacosTable({
       ),
     },
     {
+      key: 'gtin',
+      header: 'GTIN',
+      render: (farmaco: FarmacoListado) => (
+        <p className="font-mono text-sm">{farmaco.gtin}</p>
+      ),
+    },
+    {
       key: 'presentacion',
       header: 'Presentación',
+      sortValue: (farmaco: FarmacoListado) => farmaco.presentacion,
       render: (farmaco: FarmacoListado) => (
         <p className="text-sm">{farmaco.presentacion ?? '—'}</p>
       ),
@@ -53,6 +67,7 @@ export function FarmacosTable({
     {
       key: 'contenido',
       header: 'Contenido',
+      sortValue: (farmaco: FarmacoListado) => farmaco.cantidad,
       render: (farmaco: FarmacoListado) => (
         <p className="text-sm">
           {farmaco.cantidad !== null && farmaco.cantidad !== undefined
@@ -67,6 +82,9 @@ export function FarmacosTable({
     <DataTable<FarmacoListado>
       className={className}
       ariaLabel="Catálogo de fármacos"
+      sorting="server"
+      sortDescriptor={sortDescriptor}
+      onSortChange={onSortChange}
       columns={columnas}
       items={farmacos}
       rowKey={(farmaco) => farmaco.id}
@@ -78,41 +96,39 @@ export function FarmacosTable({
       onRetry={onRetry}
       actions={{
         header: 'Acciones',
-        render: (farmaco: FarmacoListado) => (
-          <div className="flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              onPress={() => onVerFicha(farmaco)}
-              aria-label={`Ver ficha de ${farmaco.nombreComercial}`}
-            >
-              <Stethoscope className="size-4" aria-hidden="true" />
-              Ver ficha
-            </Button>
-            {puedeAdministrar && onEditar ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                onPress={() => onEditar(farmaco)}
-                aria-label={`Editar ${farmaco.nombreComercial}`}
-              >
-                <Pencil className="size-4" aria-hidden="true" />
-                Editar
-              </Button>
-            ) : null}
-            {puedeAdministrar && onDarDeBaja ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                onPress={() => onDarDeBaja(farmaco)}
-                aria-label={`Dar de baja ${farmaco.nombreComercial}`}
-              >
-                <Trash2 className="size-4" aria-hidden="true" />
-                Dar de baja
-              </Button>
-            ) : null}
-          </div>
-        ),
+        render: (farmaco: FarmacoListado) => {
+          const acciones: ActionMenuItem[] = [
+            {
+              id: 'ficha',
+              label: 'Ver ficha',
+              icon: <Stethoscope className="size-4" />,
+              onAction: () => onVerFicha(farmaco),
+            },
+          ];
+          if (puedeAdministrar && onEditar) {
+            acciones.push({
+              id: 'editar',
+              label: 'Editar',
+              icon: <Pencil className="size-4" />,
+              onAction: () => onEditar(farmaco),
+            });
+          }
+          if (puedeAdministrar && onDarDeBaja) {
+            acciones.push({
+              id: 'baja',
+              label: 'Dar de baja',
+              icon: <Trash2 className="size-4" />,
+              variant: 'danger',
+              onAction: () => onDarDeBaja(farmaco),
+            });
+          }
+          return (
+            <ActionMenu
+              items={acciones}
+              ariaLabel={`Acciones de ${farmaco.nombreComercial}`}
+            />
+          );
+        },
       }}
     />
   );

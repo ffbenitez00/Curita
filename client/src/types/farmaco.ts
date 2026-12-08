@@ -4,6 +4,8 @@ import type { ContraindicadoCon } from '@/types/condicion';
 export type FarmacoListado = {
   id: string;
   nombreComercial: string;
+  /** GTIN-14 inventado en el seed; identifica el envase en la captura GS1. */
+  gtin: string;
   descripcion: string | null;
   presentacion: string | null;
   cantidad: number | null;
@@ -62,6 +64,7 @@ export type ComponenteFormRow = ComponenteAlta & {
 /** Body de `POST /farmacos`. Inferido de `crearFarmacoBodySchema` del server. */
 export type CrearFarmacoRequest = {
   nombreComercial: string;
+  gtin: string;
   descripcion?: string | null;
   presentacion?: string | null;
   cantidad?: number | null;

@@ -8,6 +8,7 @@ import { useVista } from '@/context';
 import { useDashboardResumen } from '@/hooks/useDashboardResumen';
 import { useTienePermiso } from '@/hooks/useTienePermiso';
 import { filtrarNavGrupos } from '@/lib/dashboard-nav';
+import { leerRolActivo } from '@/lib/rol-activo';
 
 const INDICADORES = [
   { key: 'hospitalesActivos', label: 'Hospitales' },
@@ -25,9 +26,12 @@ function DashboardOverview() {
   // vista (los mismos items de la nav filtrados por rol + permiso).
   const esSuperAdminGlobal =
     vistaActiva?.nombre === 'SUPER_ADMIN' && vistaActiva.idHospital === null;
+  const rolActivoSincronizado =
+    vistaActiva !== null && leerRolActivo() === vistaActiva.id;
 
-  const { data, isPending, isError, refetch } =
-    useDashboardResumen(esSuperAdminGlobal);
+  const { data, isPending, isError, refetch } = useDashboardResumen(
+    esSuperAdminGlobal && rolActivoSincronizado,
+  );
 
   const accesoRapido = useMemo(() => {
     if (!vistaActiva) return [];

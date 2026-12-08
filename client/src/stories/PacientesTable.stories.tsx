@@ -22,6 +22,16 @@ type Story = StoryObj<typeof PacientesTable>;
 /** Listado con pacientes de todos los hospitales. */
 export const Default: Story = {};
 
+/** Menú de fila con las acciones habilitadas por permisos. */
+export const ConAcciones: Story = {
+  args: {
+    onEditar: () => {},
+    onVerTurnos: () => {},
+    onVerEstudios: () => {},
+    onVerHistorial: () => {},
+  },
+};
+
 /** Espera de `GET /pacientes`. */
 export const Cargando: Story = {
   args: { isLoading: true, pacientes: [] },

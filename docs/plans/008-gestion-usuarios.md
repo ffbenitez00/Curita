@@ -258,7 +258,7 @@ Esto arregla el bug actual: un `SUPER_ADMIN` que hoy recibe 403 en `GET /lotes?h
 | `UsuarioRolRepository` | `listarPorUsuario`, `listarPorHospital`, `darDeBajaAsignacion`, `listarAsignacionesPorIds` |
 | `RolRepository` | `listarActivos` |
 
-`listarPorHospital` filtra por `usuario_rol.id_hospital`, no por una columna de `usuario`, porque `usuario` no tiene `id_hospital`. Un usuario con un rol global (`PACIENTE`) no aparece nunca en este listado, que es exactamente lo que se quiere: la pantalla es de staff.
+`listarPorHospital` filtra por `usuario_rol.id_hospital`, no por una columna de `usuario`, porque `usuario` no tiene `id_hospital`. Un usuario que sólo tiene un rol global (`PACIENTE`) no aparece en este listado, que es exactamente lo que se quiere: la pantalla es de staff.
 
 #### Bloque 3: módulo usuario
 
@@ -290,14 +290,14 @@ type Paginado<T> = {
 
 Query de `GET /usuarios`: `hospitalId` (requerido), `q`, `rol`, `estado` (`activos` | `bajas` | `todos`), `pagina`, `porPagina`. Orden por apellido y nombre.
 
-**Alta.** Una transacción con hasta cinco inserts: `persona`, `usuario`, `usuario_rol` por cada rol, y `profesional` + subtipo si algún rol es profesional. Va con el `TransactionRunner` de `auth.dependencies.ts`, no con `db` directo. El usuario se crea con `must_change_password = true` (default de la migración).
+**Alta.** Una transacción con hasta cinco inserts: `persona`, `usuario`, `usuario_rol` por cada rol, y `profesional` + subtipo si algún rol es profesional. Si el rol inicial es `PACIENTE`, también asegura la fila de `paciente` (plan 017). Va con el `TransactionRunner` de `auth.dependencies.ts`, no con `db` directo. El usuario se crea con `must_change_password = true` (default de la migración).
 
-**Roles asignables por API:** `HOSPITAL_ADMIN`, `MEDICO`, `ENFERMERO`, `FARMACEUTA`, `RECEPCIONISTA`, `AUDITOR`.
+**Roles asignables por API:** `HOSPITAL_ADMIN`, `MEDICO`, `ENFERMERO`, `FARMACEUTA`, `RECEPCIONISTA`, `AUDITOR` y `PACIENTE` (este último sólo por un `SUPER_ADMIN` global; ver plan 017).
 
 | Regla | Comportamiento | Motivo |
 | --- | --- | --- |
 | Alcance del actor | Si `actor.rolesGlobal` no incluye `SUPER_ADMIN`, el `hospitalId` debe estar en las asignaciones del actor. Si no, 403 | Requisito del usuario. Re-validación en el service, no solo en el middleware |
-| Roles fuera del catálogo | `SUPER_ADMIN` y `PACIENTE` dan 422 | `SUPER_ADMIN` se promueve por consola con `db:seed:super-admin`; `PACIENTE` se autoregistra. Asignarlos por API abre escalada de privilegios |
+| Roles globales | `SUPER_ADMIN` y `PACIENTE` sólo los asigna un `SUPER_ADMIN` global; `HOSPITAL_ADMIN` recibe 403 | `SUPER_ADMIN` se promueve por consola con `db:seed:super-admin`; `PACIENTE` mantiene el alta pública y, desde el plan 017, también puede asignarse desde una cuenta global autorizada |
 | Múltiples roles | Se acepta un array. El índice único parcial `(id_usuario, id_rol, id_hospital)` deduplica | Requisito del usuario: una persona puede ser varias cosas |
 | Rol profesional | `MEDICO`, `ENFERMERO` y `FARMACEUTA` exigen `numeroMatricula` y crean `profesional` + `medico`/`enfermero`/`farmaceuta` en la misma transacción | Son tablas separadas con `numero_matricula` único |
 | Email o documento repetidos | 409 con mensaje que sugiera "el usuario ya existe, agregale el rol" | Cubre el caso de promover un paciente ya registrado |
@@ -404,7 +404,7 @@ Persistencia en `localStorage` bajo `curita.vista.activa` guardando el `idRol`, 
 
 **Alta.** El formulario pide los datos de `persona` más email, contraseña, confirmación, roles y, si algún rol es profesional, `numeroMatricula`. `sexo` es `NOT NULL` sin default (`persona.ts:23`), así que el formulario lo exige. `numeroDocumento` se manda como string y el backend responde 422 con mensaje de campo si no parsea.
 
-**El super admin no ve el selector de roles con `SUPER_ADMIN` ni `PACIENTE`**, porque el endpoint devuelve el catálogo asignable. El admin de hospital **sí ve `HOSPITAL_ADMIN`** (puede crear otro admin de su mismo hospital).
+**El super admin ve `SUPER_ADMIN` y `PACIENTE` en el catálogo asignable** (plan 017). Un actor no global no ve ninguno de los dos: el backend también rechaza la asignación. El admin de hospital **sí ve `HOSPITAL_ADMIN`** (puede crear otro admin de su mismo hospital).
 
 **Stories obligatorias:** `UsuariosTable.stories.tsx`, `UsuarioFormModal.stories.tsx`, `UsuarioRolesModal.stories.tsx`, `BajaConfirmModal.stories.tsx`. Cada story cubre: formulario vacío, con datos precargados (edición), validación de errores, y estados de loading/submit.
 

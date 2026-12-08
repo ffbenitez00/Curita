@@ -1,6 +1,7 @@
 import { db, withTransaction } from '../../db.js';
 import { argon2PasswordHasher } from '../../lib/password.js';
 import { createRequireActor } from '../../middleware/authorize.js';
+import { createHospitalRepository } from '../hospital/hospital.repository.js';
 import { createPacienteRepository } from '../paciente/paciente.repository.js';
 import { createPersonaRepository } from '../persona/persona.repository.js';
 import { createProfesionalRepository } from '../profesional/profesional.repository.js';
@@ -52,13 +53,15 @@ export const usuarioService = createUsuarioService({
   usuarioRolRepository: createUsuarioRolRepository(db),
   personaRepository: createPersonaRepository(db),
   rolRepository: createRolRepository(db),
-  profesionalRepository: createProfesionalRepository(db),
+  hospitalRepository: createHospitalRepository(db),
   hasher: argon2PasswordHasher,
 });
 
 /**
  * Middleware para operaciones de usuarios que requieren hospital.
- * Permite a SUPER_ADMIN global operar sobre cualquier hospital.
+ * Permite a SUPER_ADMIN global operar sobre cualquier hospital y a AUDITOR
+ * consultar el listado/ficha de su hospital; las mutaciones siguen protegidas
+ * por sus permisos y por las reglas del service.
  */
 export const usuarioRequireHospital = createRequireActor({
   usuarioRolRepository: createUsuarioRolRepository(db),
@@ -66,8 +69,25 @@ export const usuarioRequireHospital = createRequireActor({
   personaRepository: createPersonaRepository(db),
   pacienteRepository: createPacienteRepository(db),
 })({
-  roles: [ROLES.SUPER_ADMIN, ROLES.HOSPITAL_ADMIN],
+  roles: [ROLES.SUPER_ADMIN, ROLES.HOSPITAL_ADMIN, ROLES.AUDITOR],
   hospitalIdQuery: 'hospitalId',
   hospitalIdBody: 'hospitalId',
   permitirAlcanceGlobal: true,
+  // Sin hospital en el request el alcance lo fija la vista activa. Un
+  // SUPER_ADMIN global queda con `null` y puede listar todas las cuentas.
+  hospitalIdOpcional: true,
+});
+
+/**
+ * Habilitar/deshabilitar cuentas es una operacion global. El rol activo debe
+ * ser SUPER_ADMIN sin hospital: un HOSPITAL_ADMIN no puede hacerlo ni aunque
+ * la matriz de permisos cambie.
+ */
+export const usuarioRequireSuperAdminGlobal = createRequireActor({
+  usuarioRolRepository: createUsuarioRolRepository(db),
+  usuarioRepository: createUsuarioRepository(db),
+  personaRepository: createPersonaRepository(db),
+  pacienteRepository: createPacienteRepository(db),
+})({
+  rolGlobal: [ROLES.SUPER_ADMIN],
 });

@@ -2,6 +2,7 @@ import { Button, Input } from '@heroui/react';
 import { Plus, X } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 
+import { useRegistrarFormularioIA } from '@/context/ia-formularios';
 import { FormField } from '@/components/ui/FormField';
 import { Modal } from '@/components/ui/Modal';
 import { SearchField } from '@/components/ui/SearchField';
@@ -21,6 +22,10 @@ export type BusquedaFarmacos = {
   busqueda: string;
   onBusqueda: (valor: string) => void;
   opciones: FarmacoListado[];
+  pagina: number;
+  totalPaginas: number;
+  onPagina: (pagina: number) => void;
+  isLoading?: boolean;
 };
 
 /** Fila de composición tal como vive en el formulario (strings de inputs). */
@@ -29,6 +34,7 @@ type FilaExcipienteForm = FilaPa & { funcion: string };
 
 type Values = {
   nombreComercial: string;
+  gtin: string;
   presentacion: string;
   descripcion: string;
   laboratorio: string;
@@ -68,6 +74,7 @@ function numeroOCantidad(entrada: string): number | null {
 function valoresIniciales(): Values {
   return {
     nombreComercial: '',
+    gtin: '',
     presentacion: '',
     descripcion: '',
     laboratorio: '',
@@ -84,6 +91,7 @@ function valoresIniciales(): Values {
 function valoresDesdeDetalle(detalle: FarmacoDetalle): Values {
   return {
     nombreComercial: detalle.nombreComercial,
+    gtin: detalle.gtin,
     presentacion: detalle.presentacion ?? '',
     descripcion: detalle.descripcion ?? '',
     laboratorio: detalle.laboratorio ?? '',
@@ -176,6 +184,58 @@ export function FarmacoFormModal({
     });
   };
 
+  useRegistrarFormularioIA(
+    'farmaco',
+    isOpen,
+    (valores) => {
+      const campos = [
+        'nombreComercial',
+        'gtin',
+        'presentacion',
+        'descripcion',
+        'laboratorio',
+        'cantidad',
+        'unidad',
+      ] as const;
+      const cambios: Record<string, string> = {};
+      for (const campo of campos) {
+        if (valores[campo] !== undefined) cambios[campo] = valores[campo];
+      }
+      if (Object.keys(cambios).length === 0) return;
+      setValues((prev) => ({ ...prev, ...cambios }) as Values);
+      setErroresForm((prev) => {
+        const copia = { ...prev };
+        for (const campo of Object.keys(cambios)) delete copia[campo];
+        return copia;
+      });
+    },
+    {
+      clave: JSON.stringify(values),
+      estado: () => ({
+        paso: 'datos',
+        valores: {
+          nombreComercial: values.nombreComercial,
+          gtin: values.gtin,
+          presentacion: values.presentacion,
+          descripcion: values.descripcion,
+          laboratorio: values.laboratorio,
+          cantidad: values.cantidad,
+          unidad: values.unidad,
+        },
+        faltan: [
+          ...(values.nombreComercial.trim() ? [] : ['nombreComercial']),
+          ...(/^\d{14}$/.test(values.gtin.trim()) ? [] : ['gtin']),
+        ],
+        accionesDisponibles: ['confirmar'],
+      }),
+      ejecutar: (accion) => {
+        if (accion !== 'confirmar') return false;
+        formRef.current?.requestSubmit();
+        return true;
+      },
+    },
+  );
+
   const setFila =
     (campo: 'pa' | 'excipientes', indice: number) =>
     (cambios: Partial<FilaPa>) => {
@@ -237,6 +297,9 @@ export function FarmacoFormModal({
     } else if (values.nombreComercial.trim().length > LIMITES.nombreComercial) {
       errores_.nombreComercial = `Máximo ${LIMITES.nombreComercial} caracteres.`;
     }
+    if (!/^\d{14}$/.test(values.gtin.trim())) {
+      errores_.gtin = 'Ingresá un GTIN de 14 dígitos.';
+    }
     if (values.presentacion.length > LIMITES.presentacion) {
       errores_.presentacion = `Máximo ${LIMITES.presentacion} caracteres.`;
     }
@@ -281,6 +344,7 @@ export function FarmacoFormModal({
 
     onSubmit({
       nombreComercial: validos.nombreComercial.trim(),
+      gtin: validos.gtin.trim(),
       descripcion: validos.descripcion.trim() || null,
       presentacion: validos.presentacion.trim() || null,
       laboratorio: validos.laboratorio.trim() || null,
@@ -390,6 +454,23 @@ export function FarmacoFormModal({
             onChange={(e) => set('nombreComercial', e.target.value)}
             placeholder="Ibuprofeno 600"
             maxLength={LIMITES.nombreComercial}
+          />
+        </FormField>
+
+        <FormField
+          name="gtin"
+          label="GTIN"
+          isRequired
+          description="14 dígitos, único por fármaco. Se usa para identificar el envase desde una foto."
+          errorMessage={erroresForm.gtin || errores.gtin}
+        >
+          <Input
+            value={values.gtin}
+            onChange={(e) => set('gtin', e.target.value)}
+            placeholder="77900000000001"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={14}
           />
         </FormField>
 
@@ -666,33 +747,70 @@ export function FarmacoFormModal({
           <div className="space-y-2 rounded-lg border border-border bg-pure-white p-3">
             <SearchField
               value={busquedaCon.busqueda}
-              onChange={busquedaCon.onBusqueda}
+              onChange={(v) => {
+                busquedaCon.onBusqueda(v);
+                busquedaCon.onPagina(1);
+              }}
               placeholder="Buscar fármacos…"
             />
-            <div className="flex items-end gap-2">
-              <Select
-                name="farmaco-con"
-                label="Fármaco"
-                value=""
-                onChange={(id) => {
-                  if (id) {
-                    setValues((prev) => ({
-                      ...prev,
-                      contraindicadoCon: [...prev.contraindicadoCon, id],
-                    }));
-                  }
-                }}
-                options={busquedaCon.opciones
+            <div className="max-h-40 divide-y divide-border overflow-y-auto rounded-lg border border-border">
+              {busquedaCon.isLoading ? (
+                <p className="px-3 py-2 text-sm text-primary-dark/60">
+                  Cargando…
+                </p>
+              ) : busquedaCon.opciones.filter(
+                  (o) => !seleccionadosCon.has(o.id),
+                ).length === 0 ? (
+                <p className="px-3 py-2 text-sm text-primary-dark/60">
+                  No hay fármacos disponibles.
+                </p>
+              ) : (
+                busquedaCon.opciones
                   .filter((opcion) => !seleccionadosCon.has(opcion.id))
-                  .map((opcion) => ({
-                    value: opcion.id,
-                    label: etiquetaFarmaco(opcion),
-                  }))}
-                placeholder="Seleccioná un fármaco"
-                isDisabled={isSubmitting}
-                className="flex-1"
-              />
+                  .map((opcion) => (
+                    <button
+                      key={opcion.id}
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={() =>
+                        setValues((prev) => ({
+                          ...prev,
+                          contraindicadoCon: [
+                            ...prev.contraindicadoCon,
+                            opcion.id,
+                          ],
+                        }))
+                      }
+                      className="hover:bg-primary/5 w-full px-3 py-2 text-left text-sm"
+                    >
+                      {etiquetaFarmaco(opcion)}
+                    </button>
+                  ))
+              )}
             </div>
+            {busquedaCon.totalPaginas > 1 ? (
+              <div className="flex items-center justify-between text-xs text-primary-dark/60">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  isDisabled={busquedaCon.pagina <= 1}
+                  onPress={() => busquedaCon.onPagina(busquedaCon.pagina - 1)}
+                >
+                  Anterior
+                </Button>
+                <span>
+                  Página {busquedaCon.pagina} de {busquedaCon.totalPaginas}
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  isDisabled={busquedaCon.pagina >= busquedaCon.totalPaginas}
+                  onPress={() => busquedaCon.onPagina(busquedaCon.pagina + 1)}
+                >
+                  Siguiente
+                </Button>
+              </div>
+            ) : null}
             {values.contraindicadoCon.length > 0 ? (
               <div className="flex flex-wrap gap-1">
                 {values.contraindicadoCon.map((id) => {

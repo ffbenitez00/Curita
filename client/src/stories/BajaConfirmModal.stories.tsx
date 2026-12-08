@@ -30,6 +30,8 @@ const USUARIO: Usuario = {
   email: 'lucia.fernandez@curita.com',
   fechaBaja: null,
   roles: ['MEDICO', 'AUDITOR'],
+  asignaciones: [],
+  hospitales: [],
 };
 
 const SIN_EMAIL: Usuario = { ...USUARIO, email: null };

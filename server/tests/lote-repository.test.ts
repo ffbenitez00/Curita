@@ -53,18 +53,29 @@ function una(consultas: Consulta[], patron: RegExp): Consulta {
   return consulta;
 }
 
-/** `select "id", "id_hospital", ... from "lote"` en el orden de `columnasLote`. */
-const filaLote = [LOTE, HOSPITAL, FARMACO, null, null, 100, 90] as unknown[];
+/** `select "id", "codigo_lote", "id_hospital", "id_farmaco", "nombre_comercial", ... from "lote"`
+ * en el orden de `columnasLote`. El nombre comercial llega por join con `farmaco`. */
+const filaLote = [
+  LOTE,
+  'LOTE-001',
+  HOSPITAL,
+  FARMACO,
+  'Amoxicilina',
+  null,
+  null,
+  100,
+  90,
+] as unknown[];
 
 /** `select "id", "fecha_vencimiento", "cantidad_disponible" from "lote"` (stock). */
-const filaStock = [LOTE, null, 40] as unknown[];
+const filaStock = [LOTE, 'LOTE-001', null, 40] as unknown[];
 
 /** `select "numero", "estado", "id_usuario", "fecha_alta"`. */
 const filaEstadoLote = [2, 'vencido', USUARIO, FECHA] as unknown[];
 
 /** `select "id", "id_hospital", "id_paciente", ... from "receta"`. Las ultimas
- * cuatro columnas (paciente y farmaco) llegan por joins en `listarRecetas`, y
- * `unidadesPendientes` por la expresion contra los retiros. */
+ * cinco columnas (paciente, farmaco y hospital) llegan por joins en
+ * `listarRecetas`, y `unidadesPendientes` por la expresion contra los retiros. */
 const filaReceta = [
   RECETA,
   HOSPITAL,
@@ -81,12 +92,35 @@ const filaReceta = [
   'María',
   'González',
   'Amoxicilina',
+  'Hospital Central',
   // `unidadesPendientes`: 30 - 5 retirados.
   25,
 ] as unknown[];
 
+/** Estado del listado: `idReceta`, numero, estado, autor, fecha y nombre. */
+const filaEstadoReceta = [
+  RECETA,
+  1,
+  'consumida',
+  USUARIO,
+  FECHA,
+  'Ana',
+  'Pérez',
+] as unknown[];
+
+/** Estado del historial: numero, estado, autor, nombre y fecha. */
+const filaHistorialReceta = [
+  1,
+  'consumida',
+  USUARIO,
+  'Ana',
+  'Pérez',
+  FECHA,
+] as unknown[];
+
 const CREAR_LOTE = {
   idHospital: HOSPITAL,
+  codigoLote: 'LOTE-001',
   idFarmaco: FARMACO,
   fechaFabricacion: new Date('2026-01-01T00:00:00Z'),
   fechaVencimiento: new Date('2027-01-01T00:00:00Z'),
@@ -220,6 +254,31 @@ describe('createLoteRepository.listar', () => {
     ]);
   });
 
+  it('trae el nombre del farmaco por join con farmaco', async () => {
+    const { consultas, repository } = capturando((c) => {
+      if (c.sql.includes('select count(*)')) return [[1]];
+      if (c.sql.includes('from "lote"')) return [filaLote];
+      return [[LOTE, 1, 'disponible', null, FECHA]];
+    });
+
+    const resultado = await repository.listar({
+      idHospital: HOSPITAL,
+      limit: 20,
+      offset: 0,
+    });
+
+    // El nombre viaja en el `select` (alias `farmacoNombre`) y no se resuelve
+    // en el cliente. El join por sí solo no alcanza: si la columna no está en
+    // la selección, la fila llega sin nombre.
+    const consulta = una(consultas, /from "lote".*join/).sql;
+    expect(consulta).toContain('"farmaco"."nombre_comercial"');
+    expect(consulta).toContain('"farmaco"');
+    expect(resultado.filas[0]).toMatchObject({
+      idFarmaco: FARMACO,
+      farmacoNombre: 'Amoxicilina',
+    });
+  });
+
   it('no consulta los estados si la pagina viene vacia', async () => {
     const { consultas, repository } = capturando((c) =>
       c.sql.includes('select count(*)') ? [[0]] : [],
@@ -271,6 +330,44 @@ describe('createLoteRepository.listar', () => {
 
     expect(resultado.filas[0]?.estado).toBeNull();
   });
+
+  it('aplica el orden pedido con NULLS LAST y desempate por id', async () => {
+    const { consultas, repository } = capturando((c) =>
+      c.sql.includes('select count(*)') ? [[0]] : [],
+    );
+
+    await repository.listar({
+      idHospital: HOSPITAL,
+      orden: 'vencimiento',
+      direccion: 'desc',
+      limit: 20,
+      offset: 0,
+    });
+
+    const consulta = una(consultas, /from "lote".*order by/);
+    expect(consulta.sql).toMatch(
+      /"lote"\."fecha_vencimiento" desc NULLS LAST/i,
+    );
+    expect(consulta.sql).toMatch(/"lote"\."id" asc NULLS LAST/i);
+  });
+
+  it('ordena por el estado vigente con una subconsulta', async () => {
+    const { consultas, repository } = capturando((c) =>
+      c.sql.includes('select count(*)') ? [[0]] : [],
+    );
+
+    await repository.listar({
+      idHospital: HOSPITAL,
+      orden: 'estado',
+      direccion: 'asc',
+      limit: 20,
+      offset: 0,
+    });
+
+    const consulta = una(consultas, /from "lote".*order by/);
+    expect(consulta.sql).toMatch(/from estado_lote e/i);
+    expect(consulta.sql).toMatch(/"lote"\."id" asc NULLS LAST/i);
+  });
 });
 
 describe('createLoteRepository.listarStock', () => {
@@ -290,9 +387,15 @@ describe('createLoteRepository.listarStock', () => {
     const consulta = una(consultas, /from "lote".*order by/);
     expect(consulta.sql).toContain('"lote"."fecha_baja" is null');
     expect(consulta.sql).toContain('"lote"."cantidad_disponible" > $');
-    expect(consulta.params).toEqual([HOSPITAL, FARMACO, 0]);
+    expect(consulta.params.slice(0, 3)).toEqual([HOSPITAL, FARMACO, 0]);
+    expect(consulta.params[3]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(resultado.lotes).toEqual([
-      { id: LOTE, fechaVencimiento: null, cantidadDisponible: 40 },
+      {
+        id: LOTE,
+        codigoLote: 'LOTE-001',
+        fechaVencimiento: null,
+        cantidadDisponible: 40,
+      },
     ]);
     expect(resultado.totalDisponible).toBe(40);
   });
@@ -334,11 +437,33 @@ describe('createLoteRepository.listarRecetas', () => {
     expect(consulta.params).toEqual([HOSPITAL, FARMACO, PACIENTE, 20]);
   });
 
+  it('ignora tildes al ordenar por apellido y nombre', async () => {
+    const { consultas, repository } = capturando((c) =>
+      c.sql.includes('select count(*)') ? [[0]] : [],
+    );
+
+    await repository.listarRecetas({
+      idHospital: HOSPITAL,
+      orden: 'apellido',
+      direccion: 'asc',
+      limit: 20,
+      offset: 0,
+    });
+
+    const consulta = una(consultas, /from "receta"[\s\S]*order by/);
+    expect(consulta.sql).toContain(
+      'lower(translate("persona_paciente"."apellido",',
+    );
+    expect(consulta.sql).toContain(
+      'lower(translate("persona_paciente"."nombre",',
+    );
+  });
+
   it('trae el estado vigente de cada receta de la pagina', async () => {
     const { consultas, repository } = capturando((c) => {
       if (c.sql.includes('select count(*)')) return [[1]];
       if (c.sql.includes('from "receta"')) return [filaReceta];
-      return [[RECETA, 1, 'consumida', USUARIO, FECHA]];
+      return [filaEstadoReceta];
     });
 
     const resultado = await repository.listarRecetas({
@@ -353,8 +478,31 @@ describe('createLoteRepository.listarRecetas', () => {
     expect(resultado.filas[0]).toMatchObject({
       id: RECETA,
       estado: 'consumida',
+      hospitalNombre: 'Hospital Central',
       unidadesPendientes: 25,
+      ultimoCambioEstado: {
+        numero: 1,
+        estado: 'consumida',
+        usuarioNombre: 'Ana',
+        usuarioApellido: 'Pérez',
+        fecha: FECHA,
+      },
     });
+  });
+
+  it('sin hospital en el filtro lista las recetas de todos los hospitales', async () => {
+    const { consultas, repository } = capturando((c) =>
+      c.sql.includes('select count(*)') ? [[0]] : [],
+    );
+
+    await repository.listarRecetas({
+      idPaciente: PACIENTE,
+      limit: 20,
+      offset: 0,
+    });
+
+    const consulta = una(consultas, /from "receta"[\s\S]*order by/);
+    expect(consulta.params).toEqual([PACIENTE, 20]);
   });
 
   it('filtra por estado vigente con un subquery escalar', async () => {
@@ -437,17 +585,18 @@ describe('createLoteRepository.registrarEstadoLote', () => {
 describe('createLoteRepository.obtenerReceta', () => {
   it('trae la receta con su estado vigente', async () => {
     const { consultas, repository } = capturando((c) =>
-      c.sql.includes('from "receta"') ? [filaReceta] : [['consumida']],
+      c.sql.includes('from "receta"') ? [filaReceta] : [filaHistorialReceta],
     );
 
     await expect(repository.obtenerReceta(RECETA)).resolves.toMatchObject({
       id: RECETA,
       idHospital: HOSPITAL,
       estado: 'consumida',
+      ultimoCambioEstado: { estado: 'consumida', usuarioNombre: 'Ana' },
     });
 
     expect(una(consultas, /from "estado_receta"/).sql).toMatch(
-      /order by .* desc/,
+      /order by .* asc/,
     );
   });
 
@@ -601,5 +750,134 @@ describe('createLoteRepository.dispensarReceta', () => {
 
     expect(consultas).toHaveLength(1);
     expect(del(consultas, /update "lote"/)).toHaveLength(0);
+  });
+});
+
+describe('createLoteRepository.crearRecetas', () => {
+  it('inserta las recetas y sus estados iniciales en una transacci�n', async () => {
+    const { consultas, repository } = capturando((c) => {
+      if (
+        c.sql.includes('insert into "receta"') &&
+        c.sql.includes('returning')
+      ) {
+        return [[RECETA], ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa']];
+      }
+      return [];
+    });
+
+    await expect(
+      repository.crearRecetas({
+        idHospital: HOSPITAL,
+        idPaciente: PACIENTE,
+        idPersona: MEDICO,
+        recetas: [
+          {
+            idFarmaco: FARMACO,
+            unidades: 10,
+            dosis: '1 cada 8 h',
+            descripcion: null,
+            fechaVencimiento: null,
+          },
+          {
+            idFarmaco: FARMACO,
+            unidades: null,
+            dosis: null,
+            descripcion: 'Uso continuo',
+            fechaVencimiento: '2027-01-01',
+          },
+        ],
+      }),
+    ).resolves.toEqual({
+      ids: [RECETA, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'],
+    });
+
+    expect(consultas).toHaveLength(2);
+    expect(consultas[0].sql).toContain('insert into "receta"');
+    expect(consultas[1].sql).toContain('insert into "estado_receta"');
+    // Un estado inicial por receta creada.
+    expect(consultas[1].params).toEqual([
+      RECETA,
+      null,
+      'disponible',
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      null,
+      'disponible',
+    ]);
+  });
+});
+
+describe('createLoteRepository.actualizarReceta', () => {
+  it('actualiza la receta activa y devuelve su id', async () => {
+    const { consultas, repository } = capturando((c) =>
+      c.sql.includes('update "receta"') ? [[RECETA]] : [],
+    );
+
+    await expect(
+      repository.actualizarReceta({
+        idReceta: RECETA,
+        idFarmaco: FARMACO,
+        unidades: 20,
+        dosis: 'Nueva dosis',
+        descripcion: null,
+        fechaVencimiento: '2027-02-01',
+      }),
+    ).resolves.toEqual({ id: RECETA });
+
+    const consulta = una(consultas, /update "receta"/);
+    expect(consulta.sql).toContain('"fecha_baja" is null');
+    expect(consulta.params).toEqual(
+      expect.arrayContaining([
+        RECETA,
+        FARMACO,
+        20,
+        'Nueva dosis',
+        '2027-02-01',
+      ]),
+    );
+  });
+
+  it('devuelve undefined si la receta no existe o est� dada de baja', async () => {
+    const { repository } = capturando(() => []);
+    await expect(
+      repository.actualizarReceta({
+        idReceta: RECETA,
+        idFarmaco: FARMACO,
+        unidades: null,
+        dosis: null,
+        descripcion: null,
+        fechaVencimiento: null,
+      }),
+    ).resolves.toBeUndefined();
+  });
+});
+
+describe('createLoteRepository.darDeBajaReceta', () => {
+  it('marca fecha_baja y devuelve el id', async () => {
+    const { consultas, repository } = capturando((c) =>
+      c.sql.includes('update "receta"') ? [[RECETA]] : [],
+    );
+
+    await expect(repository.darDeBajaReceta(RECETA)).resolves.toEqual({
+      id: RECETA,
+    });
+
+    const consulta = una(consultas, /update "receta"/);
+    expect(consulta.sql).toContain('"fecha_baja"');
+    expect(consulta.sql).toContain('"fecha_baja" is null');
+    expect(consulta.params).toContain(RECETA);
+  });
+
+  it('devuelve undefined si ya estaba dada de baja', async () => {
+    const { repository } = capturando(() => []);
+    await expect(repository.darDeBajaReceta(RECETA)).resolves.toBeUndefined();
+  });
+});
+
+describe('createLoteRepository.obtenerReceta (campos nuevos)', () => {
+  it('selecciona unidadesRetiradas en la consulta', async () => {
+    const { consultas, repository } = capturando(() => []);
+    await repository.obtenerReceta(RECETA);
+    const consulta = una(consultas, /from "receta"/);
+    expect(consulta.sql).toMatch(/cantidad_retirada/i);
   });
 });

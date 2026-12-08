@@ -1,9 +1,10 @@
 import { Button } from '@heroui/react';
-import { Menu, X, LayoutDashboard } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
 import { Logo } from '@/components/Logo';
+import { UserMenu } from '@/components/dashboard/UserMenu';
 import { Container } from '@/components/layout/Container';
 import { useAuth } from '@/context/AuthContext';
 import { resolveLanding } from '@/lib/landing';
@@ -75,22 +76,12 @@ export function Header() {
           </nav>
 
           <div className="hidden items-center gap-2 md:flex">
-            {isAuthenticated ? (
-              <>
-                <Link
-                  to={{ pathname: '/dashboard' }}
-                  className="flex items-center gap-1 rounded-3xl px-2.5 py-2 text-sm font-medium text-primary-dark/80 transition-colors hover:bg-primary-lighter hover:text-darkest-primary focus-visible:ring-2 focus-visible:ring-primary-dark focus-visible:outline-none"
-                >
-                  <LayoutDashboard className="size-4" />
-                  <span className="text-sm text-primary-dark/80">
-                    {/* {session?.persona?.nombre} {session?.persona?.apellido} */}
-                    Ir a panel
-                  </span>
-                </Link>
-                <Button variant="ghost" size="sm" onPress={handleSignOut}>
-                  Cerrar sesión
-                </Button>
-              </>
+            {isAuthenticated && session ? (
+              <UserMenu
+                persona={session.persona}
+                onSignOut={handleSignOut}
+                incluirDashboard
+              />
             ) : (
               <>
                 <Button
@@ -145,14 +136,12 @@ export function Header() {
               </Link>
             ))}
             <div className="mt-2 flex flex-col gap-2">
-              {isAuthenticated ? (
-                <Button
-                  variant="ghost"
-                  className="w-full"
-                  onPress={handleSignOut}
-                >
-                  Cerrar sesión
-                </Button>
+              {isAuthenticated && session ? (
+                <UserMenu
+                  persona={session.persona}
+                  onSignOut={handleSignOut}
+                  incluirDashboard
+                />
               ) : (
                 <>
                   <Button

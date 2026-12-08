@@ -1,4 +1,12 @@
-import { pgEnum, pgTable, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
+import {
+  date,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+  varchar,
+} from 'drizzle-orm/pg-core';
 
 import { hospital } from './hospital.js';
 import { paciente } from './paciente.js';
@@ -12,6 +20,7 @@ export const estadoEstudioEnum = pgEnum('estado_estudio_enum', [
   'pendiente',
   'en_revision',
   'aceptado',
+  'rechazado',
 ]);
 
 export const estudio = pgTable('estudio', {
@@ -24,6 +33,10 @@ export const estudio = pgTable('estudio', {
     onDelete: 'set null',
   }),
   descripcion: varchar('descripcion', { length: 255 }).notNull(),
+  fechaEstudio: date('fecha_estudio'),
+  observaciones: text('observaciones'),
+  // Compatibilidad con adjuntos externos previos. Los archivos nuevos viven en
+  // `estudio_adjunto`.
   adjuntoUrl: varchar('adjunto_url', { length: 1024 }),
   fechaBaja: timestamp('fecha_baja', { withTimezone: true }),
   fechaAlta: timestamp('fecha_alta', { withTimezone: true })

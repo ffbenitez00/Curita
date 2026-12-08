@@ -1,5 +1,5 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises';
-import { describe, expect, it, vi } from 'vitest';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createHospitalService } from '../src/modules/hospital/hospital.service.js';
 import type {
@@ -22,10 +22,16 @@ vi.mock('../src/env.js', () => ({
 vi.mock('node:fs/promises', () => ({
   mkdir: vi.fn().mockResolvedValue(undefined),
   writeFile: vi.fn().mockResolvedValue(undefined),
+  rename: vi.fn().mockResolvedValue(undefined),
   rm: vi.fn().mockResolvedValue(undefined),
 }));
 
 const HOSPITAL = '11111111-1111-4111-8111-111111111111';
+const TOKEN = 'a'.repeat(32);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 const HOSPITALES: HospitalBasico[] = [
   {
@@ -38,7 +44,7 @@ const HOSPITALES: HospitalBasico[] = [
     ciudad: null,
     provincia: null,
     minutosTolerancia: 0,
-    logoUrl: '/logos/11111111-1111-4111-8111-111111111111.png',
+    logoUrl: '/logos/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/hospital-logo.png',
     fechaBaja: null,
   },
   {
@@ -51,7 +57,7 @@ const HOSPITALES: HospitalBasico[] = [
     ciudad: 'Neuquén',
     provincia: 'Neuquén',
     minutosTolerancia: 15,
-    logoUrl: '/logos/h2.png',
+    logoUrl: null,
     fechaBaja: null,
   },
 ];
@@ -84,6 +90,8 @@ function buildRepository(
     marcarBaja: vi.fn().mockResolvedValue(true),
     reactivar: vi.fn().mockResolvedValue(true),
     existeActivo: vi.fn().mockResolvedValue(false),
+    obtenerLogoToken: vi.fn().mockResolvedValue(undefined),
+    actualizarLogoToken: vi.fn().mockResolvedValue(true),
     ...overrides,
   };
 }
@@ -135,6 +143,23 @@ describe('createHospitalService.listar', () => {
     });
 
     expect(resultado.items[0]).toEqual(HOSPITALES[0]);
+  });
+
+  it('ordena todo el conjunto filtrado antes de paginar', async () => {
+    const repository = buildRepository();
+    const service = createHospitalService({ repository });
+
+    const resultado = await service.listar({
+      pagina: 1,
+      porPagina: 1,
+      estado: 'activos',
+      orden: 'tolerancia',
+      direccion: 'desc',
+    });
+
+    // La página 1 debe salir del conjunto ya ordenado, no del orden original.
+    expect(resultado.total).toBe(2);
+    expect(resultado.items).toEqual([HOSPITALES[1]]);
   });
 });
 
@@ -368,23 +393,54 @@ describe('createHospitalService.actualizarConfiguracion', () => {
 });
 
 describe('createHospitalService.guardarLogo', () => {
-  it('guarda el buffer como `{id}.png` en el dir de uploads', async () => {
+  it('guarda el PNG en una carpeta opaca y persiste el token', async () => {
     const repository = buildRepository({
-      existeActivo: vi.fn().mockResolvedValue(true),
+      obtenerLogoToken: vi
+        .fn()
+        .mockResolvedValue({ id: HOSPITAL, logoToken: null }),
+      actualizarLogoToken: vi.fn().mockResolvedValue(true),
     });
     const service = createHospitalService({ repository });
     const buffer = bufferPng();
 
     await service.guardarLogo(HOSPITAL, buffer);
 
-    expect(repository.existeActivo).toHaveBeenCalledWith(HOSPITAL);
+    expect(repository.obtenerLogoToken).toHaveBeenCalledWith(HOSPITAL);
     expect(mkdir).toHaveBeenCalledWith(
       expect.stringContaining('__upload_logos__'),
       { recursive: true },
     );
+
+    const carpeta = vi.mocked(mkdir).mock.calls[0][0] as string;
+    expect(carpeta).not.toContain(HOSPITAL);
     expect(writeFile).toHaveBeenCalledWith(
-      expect.stringContaining(`${HOSPITAL}.png`),
+      expect.stringMatching(/\.tmp-/),
       buffer,
+    );
+    expect(rename).toHaveBeenCalledWith(
+      expect.stringMatching(/\.tmp-/),
+      expect.stringMatching(/hospital-logo\.png$/),
+    );
+    expect(repository.actualizarLogoToken).toHaveBeenCalledWith(
+      HOSPITAL,
+      expect.stringMatching(/^[a-f0-9]{32}$/),
+    );
+  });
+
+  it('conserva el token al reemplazar un logo existente', async () => {
+    const repository = buildRepository({
+      obtenerLogoToken: vi
+        .fn()
+        .mockResolvedValue({ id: HOSPITAL, logoToken: TOKEN }),
+    });
+    const service = createHospitalService({ repository });
+
+    await service.guardarLogo(HOSPITAL, bufferPng());
+
+    expect(repository.actualizarLogoToken).not.toHaveBeenCalled();
+    expect(rename).toHaveBeenCalledWith(
+      expect.stringMatching(/\.tmp-/),
+      expect.stringContaining(`${TOKEN}`),
     );
   });
 
@@ -403,7 +459,9 @@ describe('createHospitalService.guardarLogo', () => {
 
   it('400 cuando el buffer no es un PNG', async () => {
     const repository = buildRepository({
-      existeActivo: vi.fn().mockResolvedValue(true),
+      obtenerLogoToken: vi
+        .fn()
+        .mockResolvedValue({ id: HOSPITAL, logoToken: null }),
     });
     const service = createHospitalService({ repository });
 
@@ -418,18 +476,37 @@ describe('createHospitalService.guardarLogo', () => {
 });
 
 describe('createHospitalService.eliminarLogo', () => {
-  it('borra `{id}.png` sin fallar si no existe', async () => {
+  it('limpia el token y borra la carpeta opaca', async () => {
     const repository = buildRepository({
-      existeActivo: vi.fn().mockResolvedValue(true),
+      obtenerLogoToken: vi
+        .fn()
+        .mockResolvedValue({ id: HOSPITAL, logoToken: TOKEN }),
+      actualizarLogoToken: vi.fn().mockResolvedValue(true),
     });
     const service = createHospitalService({ repository });
 
     await service.eliminarLogo(HOSPITAL);
 
-    expect(rm).toHaveBeenCalledWith(
-      expect.stringContaining(`${HOSPITAL}.png`),
-      { force: true },
-    );
+    expect(repository.actualizarLogoToken).toHaveBeenCalledWith(HOSPITAL, null);
+    expect(rm).toHaveBeenCalledWith(expect.stringContaining(TOKEN), {
+      recursive: true,
+      force: true,
+    });
+    expect(vi.mocked(rm).mock.calls[0][0]).not.toContain(HOSPITAL);
+  });
+
+  it('no toca el disco si el hospital no tenía logo', async () => {
+    const repository = buildRepository({
+      obtenerLogoToken: vi
+        .fn()
+        .mockResolvedValue({ id: HOSPITAL, logoToken: null }),
+    });
+    const service = createHospitalService({ repository });
+
+    await service.eliminarLogo(HOSPITAL);
+
+    expect(repository.actualizarLogoToken).toHaveBeenCalledWith(HOSPITAL, null);
+    expect(rm).not.toHaveBeenCalled();
   });
 
   it('404 cuando el hospital no está activo', async () => {
@@ -446,8 +523,8 @@ describe('createHospitalService.eliminarLogo', () => {
 
 describe('createHospitalService.actualizar (logo)', () => {
   it('no toca el archivo del logo al cambiar el CUIT', async () => {
-    // El logo se nombra `{id}.png`, que no depende del CUIT: editar el CUIT
-    // no renombra ni borra nada.
+    // El logo vive en una carpeta opaca independiente del CUIT: editarlo no
+    // renombra ni borra nada.
     const repository = buildRepository();
     const service = createHospitalService({ repository });
 

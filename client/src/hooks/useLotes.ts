@@ -4,12 +4,14 @@ import { useToast } from '@/context/ToastContext';
 import { toastDeError } from '@/lib/toast-errores';
 import type { ApiError } from '@/lib/http';
 import {
+  actualizar as actualizarLoteRequest,
   crear as crearLoteRequest,
   listar,
   listarStock,
   registrarEstado,
 } from '@/services/lote.service';
 import type {
+  ActualizarLoteRequest,
   CrearLoteRequest,
   EstadoLote,
   ListarLotesQuery,
@@ -32,6 +34,7 @@ export function useLotes(query: ListarLotesQuery) {
   const total = result.data?.total ?? 0;
   const porPagina = query.porPagina || 1;
 
+  const enabled = query.hospitalId !== '';
   return {
     data: {
       filas: result.data?.filas ?? [],
@@ -40,8 +43,9 @@ export function useLotes(query: ListarLotesQuery) {
       porPagina,
       totalPaginas: Math.ceil(total / porPagina),
     },
-    isPending: result.isPending,
+    isPending: enabled ? result.isPending : false,
     isError: result.isError,
+    error: result.error,
     refetch: result.refetch,
   };
 }
@@ -65,11 +69,13 @@ export function useStockLoteFarmaco(
     enabled: hospitalId !== '' && Boolean(idFarmaco),
   });
 
+  const enabled = hospitalId !== '' && Boolean(idFarmaco);
   return {
     lotes: result.data?.lotes ?? [],
     totalDisponible: result.data?.totalDisponible ?? 0,
-    isPending: result.isPending,
+    isPending: enabled ? result.isPending : false,
     isError: result.isError,
+    error: result.error,
     refetch: result.refetch,
   };
 }
@@ -91,6 +97,32 @@ export function useAltaLote() {
     },
     onError: (error: ApiError) => {
       showToast(toastDeError('No se pudo recibir el lote', error));
+    },
+  });
+}
+
+export function useActualizarLote() {
+  const queryClient = useQueryClient();
+  const { showToast } = useToast();
+
+  return useMutation({
+    mutationFn: ({
+      id,
+      payload,
+    }: {
+      id: string;
+      payload: ActualizarLoteRequest;
+    }) => actualizarLoteRequest(id, payload),
+    onSuccess: () => {
+      showToast({
+        type: 'success',
+        title: 'Lote actualizado',
+        description: 'El código de lote fue actualizado.',
+      });
+      return invalidarLotes(queryClient);
+    },
+    onError: (error: ApiError) => {
+      showToast(toastDeError('No se pudo actualizar el lote', error));
     },
   });
 }

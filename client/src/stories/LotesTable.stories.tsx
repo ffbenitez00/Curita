@@ -3,12 +3,6 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { LotesTable } from '@/components/farmacia/LotesTable';
 import { LOTES_MOCK } from '@/stories/fixtures/farmacia';
 
-const NOMBRES = new Map([
-  ['fa-1', 'Amoxicilina 500 mg'],
-  ['fa-2', 'Ibuprofeno 400 mg'],
-  ['fa-3', 'Paracetamol 500 mg'],
-]);
-
 const meta = {
   title: 'Farmacia/LotesTable',
   component: LotesTable,
@@ -16,7 +10,6 @@ const meta = {
   tags: ['autodocs'],
   args: {
     lotes: LOTES_MOCK,
-    nombresFarmacos: NOMBRES,
     isLoading: false,
     isError: false,
     puedeDarDeBaja: true,
@@ -30,11 +23,6 @@ type Story = StoryObj<typeof LotesTable>;
 
 /** Stock con lotes en distintos estados. */
 export const Default: Story = {};
-
-/** Sin nombres conocidos para los fármacos: cae al id truncado. */
-export const SinNombres: Story = {
-  args: { nombresFarmacos: new Map() },
-};
 
 /** Espera de `GET /lotes`. */
 export const Cargando: Story = {

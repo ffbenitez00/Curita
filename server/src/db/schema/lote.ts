@@ -6,7 +6,9 @@ import {
   pgEnum,
   pgTable,
   timestamp,
+  uniqueIndex,
   uuid,
+  varchar,
 } from 'drizzle-orm/pg-core';
 
 import { farmaco } from './farmaco.js';
@@ -26,6 +28,8 @@ export const lote = pgTable(
   'lote',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    /** Identificador externo del lote, ingresado por el usuario. */
+    codigoLote: varchar('codigo_lote', { length: 64 }).notNull(),
     idHospital: uuid('id_hospital')
       .notNull()
       .references(() => hospital.id, { onDelete: 'cascade' }),
@@ -48,6 +52,10 @@ export const lote = pgTable(
   },
   (table) => [
     index('lote_hospital_farmaco_idx').on(table.idHospital, table.idFarmaco),
+    uniqueIndex('lote_hospital_codigo_lote_uidx').on(
+      table.idHospital,
+      table.codigoLote,
+    ),
     check(
       'lote_cantidad_coherente_check',
       sql`${table.cantidadDisponible} >= 0 AND ${table.cantidadDisponible} <= ${table.cantidad}`,

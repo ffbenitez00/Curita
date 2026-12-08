@@ -107,6 +107,7 @@ describe('hospital repository', () => {
       {
         id: 'hospital-1',
         nombre: 'Hospital Neuquén',
+        logoToken: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       },
     ]);
     const repo = createHospitalRepository(fake.executor);
@@ -115,6 +116,7 @@ describe('hospital repository', () => {
       {
         id: 'hospital-1',
         nombre: 'Hospital Neuquén',
+        logoUrl: '/logos/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/hospital-logo.png',
       },
     ]);
     await expect(repo.listarPorIds([])).resolves.toEqual([]);

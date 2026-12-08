@@ -12,6 +12,7 @@ export const FARMACOS_MOCK: FarmacoListado[] = [
   {
     id: 'fa-1',
     nombreComercial: 'Amoxicilina 500 mg',
+    gtin: '77900000000003',
     descripcion: 'Antibiótico betalactámico de amplio espectro.',
     presentacion: 'cápsulas',
     cantidad: 20,
@@ -22,6 +23,7 @@ export const FARMACOS_MOCK: FarmacoListado[] = [
   {
     id: 'fa-2',
     nombreComercial: 'Ibuprofeno 400 mg',
+    gtin: '77900000000002',
     descripcion: null,
     presentacion: 'comprimidos',
     cantidad: 20,
@@ -32,6 +34,7 @@ export const FARMACOS_MOCK: FarmacoListado[] = [
   {
     id: 'fa-3',
     nombreComercial: 'Paracetamol 500 mg',
+    gtin: '77900000000001',
     descripcion: 'Analgésico y antipirético.',
     presentacion: 'comprimidos',
     cantidad: 30,
@@ -84,8 +87,10 @@ export const EXCIPIENTES_MOCK: ExcipienteListado[] = [
 export const LOTES_MOCK: Lote[] = [
   {
     id: 'lo-1',
+    codigoLote: 'AMOX-2026-001',
     idHospital: 'ho-1',
     idFarmaco: 'fa-1',
+    farmacoNombre: 'Amoxicilina 500 mg',
     fechaFabricacion: '2026-03-01T00:00:00.000Z',
     fechaVencimiento: '2027-03-01T00:00:00.000Z',
     cantidad: 120,
@@ -94,8 +99,10 @@ export const LOTES_MOCK: Lote[] = [
   },
   {
     id: 'lo-2',
+    codigoLote: 'IBU-2026-001',
     idHospital: 'ho-1',
     idFarmaco: 'fa-2',
+    farmacoNombre: 'Ibuprofeno 400 mg',
     fechaFabricacion: '2026-02-10T00:00:00.000Z',
     fechaVencimiento: '2026-10-10T00:00:00.000Z',
     cantidad: 60,
@@ -104,8 +111,10 @@ export const LOTES_MOCK: Lote[] = [
   },
   {
     id: 'lo-3',
+    codigoLote: 'PARA-2025-001',
     idHospital: 'ho-1',
     idFarmaco: 'fa-3',
+    farmacoNombre: 'Paracetamol 500 mg',
     fechaFabricacion: '2025-11-20T00:00:00.000Z',
     fechaVencimiento: '2026-06-30T00:00:00.000Z',
     cantidad: 30,
@@ -114,8 +123,10 @@ export const LOTES_MOCK: Lote[] = [
   },
   {
     id: 'lo-4',
+    codigoLote: 'AMOX-2025-002',
     idHospital: 'ho-1',
     idFarmaco: 'fa-1',
+    farmacoNombre: 'Amoxicilina 500 mg',
     fechaFabricacion: null,
     fechaVencimiento: null,
     cantidad: 40,

@@ -124,6 +124,7 @@ const RELACIONADO = '77777777-7777-4777-8777-777777777777';
 
 const CREAR = {
   nombreComercial: 'Paracetamol 500 mg',
+  gtin: '77900000000001',
   descripcion: null,
   presentacion: null,
   cantidad: 500,
@@ -293,16 +294,17 @@ describe('createFarmacoRepository.buscarPorTexto', () => {
       }
     });
 
-    it('busca con ilike en nombre comercial, descripcion y laboratorio', async () => {
+    it('busca con ilike en nombre comercial, GTIN, descripcion y laboratorio', async () => {
       const sqls = await buscarCon('para');
       const consulta = sqls[0].sql;
 
       expect(consulta).toContain('"farmaco"."nombre_comercial" ilike');
+      expect(consulta).toContain('"farmaco"."gtin" ilike');
       expect(consulta).toContain('"farmaco"."descripcion" ilike');
       expect(consulta).toContain('"farmaco"."laboratorio" ilike');
-      // Los tres se unen con `or`, no con `and`: basta con que uno coincida.
+      // Los cuatro se unen con `or`, no con `and`: basta con que uno coincida.
       expect(consulta).toMatch(
-        /"farmaco"."nombre_comercial" ilike \$\d+ or "farmaco"."descripcion" ilike \$\d+ or "farmaco"."laboratorio" ilike \$\d+/,
+        /"farmaco"."nombre_comercial" ilike \$\d+ or "farmaco"."gtin" ilike \$\d+ or "farmaco"."descripcion" ilike \$\d+ or "farmaco"."laboratorio" ilike \$\d+/,
       );
       // Y por dentro del `and` con `fecha_baja is null`.
       expect(consulta).toMatch(/"fecha_baja" is null and \(/);
@@ -410,6 +412,34 @@ describe('createFarmacoRepository.listarContraindicaciones', () => {
         con: [{ idFarmaco: RELACIONADO, nombreComercial: 'Ibuprofeno' }],
       },
     );
+  });
+
+  it('busca la pareja en los dos sentidos de contraindicado_con', async () => {
+    // La relacion es simetrica: el farmaco consultado puede estar en
+    // `id_farmaco` o en `id_farmaco_relacionado`. El executor fake no expone
+    // el `where`, asi que se captura el SQL real.
+    const sqls: { sql: string; params: unknown[] }[] = [];
+    const db = drizzle(async (sql: string, params: unknown[]) => {
+      sqls.push({ sql, params });
+      return { rows: [] };
+    });
+    const repository = createFarmacoRepository(
+      db as unknown as Executor,
+      (fn) => fn(db as unknown as Executor),
+    );
+
+    await repository.listarContraindicaciones(FARMACO);
+
+    const consulta =
+      sqls.find(({ sql }) => sql.includes('contraindicado_con'))?.sql ?? '';
+
+    expect(consulta).toMatch(
+      /"contraindicado_con"\."id_farmaco" = \$\d+ and "farmaco"\."id" = "contraindicado_con"\."id_farmaco_relacionado"/,
+    );
+    expect(consulta).toMatch(
+      /"contraindicado_con"\."id_farmaco_relacionado" = \$\d+ and "farmaco"\."id" = "contraindicado_con"\."id_farmaco"/,
+    );
+    expect(consulta).toContain('"contraindicado_con"."fecha_baja" is null');
   });
 });
 

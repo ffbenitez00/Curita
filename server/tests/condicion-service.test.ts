@@ -5,6 +5,7 @@ import { createCondicionService } from '../src/modules/condicion/condicion.servi
 
 const CONDICION = '11111111-1111-4111-8111-111111111111';
 const FARMACO = '22222222-2222-4222-8222-222222222222';
+const CONTEXTO = { idUsuario: 'u1', idHospital: 'h1' };
 
 /**
  * Error de Postgres envuelto en dos niveles de `cause`, como lo reporta `pg`:
@@ -30,6 +31,7 @@ function buildRepository(
     editar: vi.fn().mockResolvedValue(true),
     darDeBaja: vi.fn().mockResolvedValue(true),
     existeFarmaco: vi.fn().mockResolvedValue(true),
+    existeContraindicadoCon: vi.fn().mockResolvedValue(false),
     agregarContraindicadoEn: vi.fn().mockResolvedValue({ id: 'ce1' }),
     quitarContraindicadoEn: vi.fn().mockResolvedValue(true),
     agregarContraindicadoCon: vi.fn().mockResolvedValue({ id: 'cc1' }),
@@ -50,6 +52,14 @@ describe('createCondicionService.listar', () => {
         nombre: 'Asma',
         tipo: null,
         descripcion: null,
+        ultimaModificacion: {
+          idUsuario: null,
+          usuarioNombre: null,
+          usuarioApellido: null,
+          idHospital: null,
+          hospitalNombre: null,
+          fecha: new Date('2026-01-01T00:00:00Z'),
+        },
         contraindicadoEn: [],
       },
     ];
@@ -66,14 +76,17 @@ describe('createCondicionService.crear', () => {
   it('crea la condicion con los campos nulos por defecto', async () => {
     const { service, repository } = buildService();
 
-    await expect(service.crear({ nombre: 'Asma' })).resolves.toEqual({
+    await expect(service.crear({ nombre: 'Asma' }, CONTEXTO)).resolves.toEqual({
       id: CONDICION,
     });
-    expect(repository.crear).toHaveBeenCalledWith({
-      nombre: 'Asma',
-      tipo: null,
-      descripcion: null,
-    });
+    expect(repository.crear).toHaveBeenCalledWith(
+      {
+        nombre: 'Asma',
+        tipo: null,
+        descripcion: null,
+      },
+      CONTEXTO,
+    );
   });
 
   it('nombre repetido entre activas responde 409', async () => {
@@ -85,7 +98,9 @@ describe('createCondicionService.crear', () => {
       }),
     );
 
-    await expect(service.crear({ nombre: 'Asma' })).rejects.toMatchObject({
+    await expect(
+      service.crear({ nombre: 'Asma' }, CONTEXTO),
+    ).rejects.toMatchObject({
       status: 409,
       code: 'CONDICION_DUPLICADA',
     });
@@ -96,10 +111,14 @@ describe('createCondicionService.editar', () => {
   it('mapea solo los campos enviados', async () => {
     const { service, repository } = buildService();
 
-    await service.editar(CONDICION, { nombre: 'Asma grave' });
-    expect(repository.editar).toHaveBeenCalledWith(CONDICION, {
-      nombre: 'Asma grave',
-    });
+    await service.editar(CONDICION, { nombre: 'Asma grave' }, CONTEXTO);
+    expect(repository.editar).toHaveBeenCalledWith(
+      CONDICION,
+      {
+        nombre: 'Asma grave',
+      },
+      CONTEXTO,
+    );
   });
 
   it('condicion inexistente o dada de baja responde 404', async () => {
@@ -108,7 +127,7 @@ describe('createCondicionService.editar', () => {
     );
 
     await expect(
-      service.editar(CONDICION, { nombre: 'Asma' }),
+      service.editar(CONDICION, { nombre: 'Asma' }, CONTEXTO),
     ).rejects.toMatchObject({ status: 404, code: 'CONDICION_NO_ENCONTRADA' });
   });
 
@@ -122,7 +141,7 @@ describe('createCondicionService.editar', () => {
     );
 
     await expect(
-      service.editar(CONDICION, { nombre: 'Fiebre' }),
+      service.editar(CONDICION, { nombre: 'Fiebre' }, CONTEXTO),
     ).rejects.toMatchObject({ status: 409, code: 'CONDICION_DUPLICADA' });
   });
 });
@@ -131,8 +150,10 @@ describe('createCondicionService.darDeBaja', () => {
   it('da de baja y devuelve', async () => {
     const { service, repository } = buildService();
 
-    await expect(service.darDeBaja(CONDICION)).resolves.toBeUndefined();
-    expect(repository.darDeBaja).toHaveBeenCalledWith(CONDICION);
+    await expect(
+      service.darDeBaja(CONDICION, CONTEXTO),
+    ).resolves.toBeUndefined();
+    expect(repository.darDeBaja).toHaveBeenCalledWith(CONDICION, CONTEXTO);
   });
 
   it('condicion inexistente o ya dada de baja responde 404', async () => {
@@ -140,7 +161,7 @@ describe('createCondicionService.darDeBaja', () => {
       buildRepository({ darDeBaja: vi.fn().mockResolvedValue(false) }),
     );
 
-    await expect(service.darDeBaja(CONDICION)).rejects.toMatchObject({
+    await expect(service.darDeBaja(CONDICION, CONTEXTO)).rejects.toMatchObject({
       status: 404,
       code: 'CONDICION_NO_ENCONTRADA',
     });
@@ -152,12 +173,19 @@ describe('createCondicionService.agregarContraindicadoEn', () => {
     const { service, repository } = buildService();
 
     await expect(
-      service.agregarContraindicadoEn(CONDICION, { idFarmaco: FARMACO }),
+      service.agregarContraindicadoEn(
+        CONDICION,
+        { idFarmaco: FARMACO },
+        CONTEXTO,
+      ),
     ).resolves.toEqual({ id: 'ce1' });
-    expect(repository.agregarContraindicadoEn).toHaveBeenCalledWith({
-      idCondicion: CONDICION,
-      idFarmaco: FARMACO,
-    });
+    expect(repository.agregarContraindicadoEn).toHaveBeenCalledWith(
+      {
+        idCondicion: CONDICION,
+        idFarmaco: FARMACO,
+      },
+      CONTEXTO,
+    );
   });
 
   it('condicion inexistente o dada de baja responde 404 sin tocar el repo', async () => {
@@ -166,7 +194,11 @@ describe('createCondicionService.agregarContraindicadoEn', () => {
     );
 
     await expect(
-      service.agregarContraindicadoEn(CONDICION, { idFarmaco: FARMACO }),
+      service.agregarContraindicadoEn(
+        CONDICION,
+        { idFarmaco: FARMACO },
+        CONTEXTO,
+      ),
     ).rejects.toMatchObject({ status: 404, code: 'CONDICION_NO_ENCONTRADA' });
     expect(repository.agregarContraindicadoEn).not.toHaveBeenCalled();
   });
@@ -177,7 +209,11 @@ describe('createCondicionService.agregarContraindicadoEn', () => {
     );
 
     await expect(
-      service.agregarContraindicadoEn(CONDICION, { idFarmaco: FARMACO }),
+      service.agregarContraindicadoEn(
+        CONDICION,
+        { idFarmaco: FARMACO },
+        CONTEXTO,
+      ),
     ).rejects.toMatchObject({ status: 404, code: 'FARMACO_NO_ENCONTRADO' });
     expect(repository.agregarContraindicadoEn).not.toHaveBeenCalled();
   });
@@ -194,7 +230,11 @@ describe('createCondicionService.agregarContraindicadoEn', () => {
     );
 
     await expect(
-      service.agregarContraindicadoEn(CONDICION, { idFarmaco: FARMACO }),
+      service.agregarContraindicadoEn(
+        CONDICION,
+        { idFarmaco: FARMACO },
+        CONTEXTO,
+      ),
     ).rejects.toMatchObject({ status: 409, code: 'ASIGNACION_DUPLICADA' });
   });
 
@@ -210,7 +250,11 @@ describe('createCondicionService.agregarContraindicadoEn', () => {
     );
 
     await expect(
-      service.agregarContraindicadoEn(CONDICION, { idFarmaco: FARMACO }),
+      service.agregarContraindicadoEn(
+        CONDICION,
+        { idFarmaco: FARMACO },
+        CONTEXTO,
+      ),
     ).rejects.toMatchObject({ status: 404, code: 'FARMACO_NO_ENCONTRADO' });
   });
 });
@@ -220,11 +264,12 @@ describe('createCondicionService.quitarContraindicadoEn', () => {
     const { service, repository } = buildService();
 
     await expect(
-      service.quitarContraindicadoEn(CONDICION, 'ce1'),
+      service.quitarContraindicadoEn(CONDICION, 'ce1', CONTEXTO),
     ).resolves.toBeUndefined();
     expect(repository.quitarContraindicadoEn).toHaveBeenCalledWith(
       CONDICION,
       'ce1',
+      CONTEXTO,
     );
   });
 
@@ -236,7 +281,7 @@ describe('createCondicionService.quitarContraindicadoEn', () => {
     );
 
     await expect(
-      service.quitarContraindicadoEn(CONDICION, 'ce1'),
+      service.quitarContraindicadoEn(CONDICION, 'ce1', CONTEXTO),
     ).rejects.toMatchObject({
       status: 404,
       code: 'CONTRAINDICACION_NO_ENCONTRADA',
@@ -245,16 +290,38 @@ describe('createCondicionService.quitarContraindicadoEn', () => {
 });
 
 describe('createCondicionService.agregarContraindicadoCon', () => {
-  it('agrega el par farmaco x farmaco', async () => {
+  it('agrega el par farmaco x farmaco en orden canonico', async () => {
     const { service, repository } = buildService();
 
     await expect(
       service.agregarContraindicadoCon(FARMACO, { idRelacionado: CONDICION }),
     ).resolves.toEqual({ id: 'cc1' });
+    // El par se guarda siempre con el UUID menor primero: A->B y B->A son la
+    // misma contraindicacion.
     expect(repository.agregarContraindicadoCon).toHaveBeenCalledWith({
-      idFarmaco: FARMACO,
-      idFarmacoRelacionado: CONDICION,
+      idFarmaco: CONDICION,
+      idFarmacoRelacionado: FARMACO,
     });
+  });
+
+  it('no duplica una pareja ya cargada en sentido inverso', async () => {
+    const { service, repository } = buildService(
+      buildRepository({
+        existeContraindicadoCon: vi.fn().mockResolvedValue(true),
+      }),
+    );
+
+    await expect(
+      service.agregarContraindicadoCon(FARMACO, { idRelacionado: CONDICION }),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: 'ASIGNACION_DUPLICADA',
+    });
+    expect(repository.existeContraindicadoCon).toHaveBeenCalledWith(
+      CONDICION,
+      FARMACO,
+    );
+    expect(repository.agregarContraindicadoCon).not.toHaveBeenCalled();
   });
 
   it('algun farmaco inexistente responde 404 sin insertar', async () => {

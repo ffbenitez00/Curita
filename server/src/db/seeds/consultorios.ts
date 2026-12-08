@@ -24,5 +24,5 @@ export const CONSULTORIOS_SEED = [
   { hospital: 'Hospital Bouquet Roldán', numero: 1 },
   { hospital: 'Hospital Horacio Heller', numero: 1 },
   { hospital: 'Policlínico Neuquén', numero: 1 },
-  { hospital: 'Sanatorio Colegio Médico de Neuquén', numero: 1 },
+  { hospital: 'Centro de Salud Almafuerte', numero: 1 },
 ] satisfies ConsultorioSeed[];

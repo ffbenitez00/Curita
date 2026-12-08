@@ -21,6 +21,7 @@ const VISTA_STAFF: Vista = {
   nombre: 'MEDICO',
   idHospital: 'hospital-norte',
   hospitalNombre: 'Hospital Norte',
+  hospitalLogoUrl: '/logos/11111111111111111111111111111111/hospital-logo.png',
 };
 
 const VISTA_ADMIN: Vista = {
@@ -29,6 +30,7 @@ const VISTA_ADMIN: Vista = {
   nombre: 'SUPER_ADMIN',
   idHospital: null,
   hospitalNombre: null,
+  hospitalLogoUrl: null,
 };
 
 export const VISTAS_MOCK: Vista[] = [VISTA_ADMIN, VISTA_STAFF];
@@ -36,18 +38,22 @@ export const VISTAS_MOCK: Vista[] = [VISTA_ADMIN, VISTA_STAFF];
 export const vistaContextMock: VistaContextValue = {
   vistas: VISTAS_MOCK,
   vistaActiva: VISTA_STAFF,
-  setVistaActiva: () => {},
+  requiereSeleccion: false,
+  cambiando: false,
+  errorCambio: null,
   esVistaStaff: true,
-  cambiarVista: () => {},
+  cambiarVista: async () => {},
 };
 
 /** Una sola vista: no hay ningún selector que mostrar. */
 export const vistaContextUnica: VistaContextValue = {
   vistas: [VISTA_STAFF],
   vistaActiva: VISTA_STAFF,
-  setVistaActiva: () => {},
+  requiereSeleccion: false,
+  cambiando: false,
+  errorCambio: null,
   esVistaStaff: true,
-  cambiarVista: () => {},
+  cambiarVista: async () => {},
 };
 
 const VISTA_FARMACEUTA: Vista = {
@@ -56,15 +62,18 @@ const VISTA_FARMACEUTA: Vista = {
   nombre: 'FARMACEUTA',
   idHospital: 'hospital-norte',
   hospitalNombre: 'Hospital Norte',
+  hospitalLogoUrl: '/logos/11111111111111111111111111111111/hospital-logo.png',
 };
 
 /** Dos roles del mismo hospital: solo se muestra el selector de rol. */
 export const vistaContextMismoHospital: VistaContextValue = {
   vistas: [VISTA_STAFF, VISTA_FARMACEUTA],
   vistaActiva: VISTA_STAFF,
-  setVistaActiva: () => {},
+  requiereSeleccion: false,
+  cambiando: false,
+  errorCambio: null,
   esVistaStaff: true,
-  cambiarVista: () => {},
+  cambiarVista: async () => {},
 };
 
 const VISTA_MEDICO_SUR: Vista = {
@@ -72,15 +81,18 @@ const VISTA_MEDICO_SUR: Vista = {
   id: idVista('rol-medico', 'hospital-sur'),
   idHospital: 'hospital-sur',
   hospitalNombre: 'Hospital Sur',
+  hospitalLogoUrl: '/logos/22222222222222222222222222222222/hospital-logo.png',
 };
 
 /** El mismo rol en dos hospitales: solo se muestra el selector de hospital. */
 export const vistaContextMultiHospital: VistaContextValue = {
   vistas: [VISTA_STAFF, VISTA_MEDICO_SUR],
   vistaActiva: VISTA_STAFF,
-  setVistaActiva: () => {},
+  requiereSeleccion: false,
+  cambiando: false,
+  errorCambio: null,
   esVistaStaff: true,
-  cambiarVista: () => {},
+  cambiarVista: async () => {},
 };
 
 /** Decorator parametrizable: permite probar distintos conjuntos de vistas. */
@@ -108,6 +120,12 @@ const SESION_MOCK: Session = {
     nombre: 'Ana',
     apellido: 'Pérez',
     email: 'ana@curita.com',
+    numeroDocumento: 30123456,
+    telefono: '299 555 0001',
+    fechaNacimiento: '1990-05-14',
+    sexo: 'Femenino',
+    domicilio: 'Av. Siempre Viva 742',
+    matriculas: [],
   },
   roles: [
     {
@@ -127,6 +145,7 @@ const SIN_SESION: AuthContextValue = {
     throw new Error('No disponible en Storybook.');
   },
   signOut: () => {},
+  refreshSession: async () => {},
 };
 
 const CON_SESION: AuthContextValue = {
@@ -134,6 +153,7 @@ const CON_SESION: AuthContextValue = {
   session: SESION_MOCK,
   signIn: async () => SESION_MOCK,
   signOut: () => {},
+  refreshSession: async () => {},
 };
 
 // El provider real consulta /auth/me, asi que las stories de componentes que
@@ -207,6 +227,7 @@ export const withVistaYSesion = (
         {
           id: 'hospital-norte',
           nombre: 'Hospital Norte',
+          logoUrl: '/logos/11111111111111111111111111111111/hospital-logo.png',
           roles: ['MEDICO'],
         },
       ],
@@ -241,9 +262,10 @@ export const sesionSuperAdmin: AuthContextValue = {
   },
   signIn: async () => SESION_MOCK,
   signOut: () => {},
+  refreshSession: async () => {},
 };
 
-/** Sesion con `must_change_password` en true: dispara el banner de /cuenta. */
+/** Sesion con `must_change_password` en true: dispara el banner de configuración. */
 export const sesionConClaveInicial: AuthContextValue = {
   status: 'authenticated',
   session: {
@@ -252,12 +274,13 @@ export const sesionConClaveInicial: AuthContextValue = {
   },
   signIn: async () => SESION_MOCK,
   signOut: () => {},
+  refreshSession: async () => {},
 };
 
 /**
- * La pagina `/cuenta` necesita router (links y navegacion), sesion, cliente de
- * queries (las mutaciones) y toasts. Cada story arma su propio QueryClient para
- * que una cache no se Filtren a la siguiente.
+ * La pagina de configuración de cuenta necesita sesion, cliente de queries
+ * (las mutaciones) y toasts. Cada story arma su propio QueryClient para que una
+ * cache no se filtre a la siguiente.
  */
 export const conCuenta = (value: AuthContextValue = CON_SESION): Decorator =>
   function ConCuenta(Story) {
@@ -265,7 +288,7 @@ export const conCuenta = (value: AuthContextValue = CON_SESION): Decorator =>
       () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
     );
     return (
-      <MemoryRouter initialEntries={['/cuenta']}>
+      <MemoryRouter initialEntries={['/dashboard/configuracion']}>
         <QueryClientProvider client={queryClient}>
           <AuthContext.Provider value={value}>
             <ToastProvider>
@@ -294,12 +317,14 @@ export const sesionAdminHospital: AuthContextValue = {
       {
         id: 'hospital-norte',
         nombre: 'Hospital Norte',
+        logoUrl: '/logos/11111111111111111111111111111111/hospital-logo.png',
         roles: ['HOSPITAL_ADMIN'],
       },
     ],
   },
   signIn: async () => SESION_MOCK,
   signOut: () => {},
+  refreshSession: async () => {},
 };
 
 /**

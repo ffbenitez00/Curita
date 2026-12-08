@@ -11,13 +11,20 @@ import {
 } from '../../middleware/validate.js';
 import { createLoteController } from './lote.controller.js';
 import {
+  actualizarLoteBodySchema,
+  actualizarRecetaBodySchema,
+  alertasRecetaQuerySchema,
   crearLoteBodySchema,
   crearRecetaBodySchema,
+  crearRecetasLoteBodySchema,
   dispensarRecetaBodySchema,
   estadoLoteQuerySchema,
   listarLotesQuerySchema,
+  listarMisEmisionesQuerySchema,
+  listarMisRecetasQuerySchema,
   listarRecetasQuerySchema,
   loteIdParamsSchema,
+  recetaHospitalQuerySchema,
   recetaIdParamsSchema,
   registrarEstadoLoteBodySchema,
   registrarEstadoRecetaBodySchema,
@@ -43,6 +50,11 @@ export function createLoteRouter(
   authenticate: RequestHandler,
   /** Acota la operacion al hospital indicado en query o body. */
   requireHospital: RequestHandler,
+  /**
+   * Listado de recetas: como requireHospital, pero permite omitir hospitalId
+   * para consultas cross-hospital validadas por el service.
+   */
+  requireRecetasTodas: RequestHandler,
   /** Exige un rol de administracion del hospital (alta de stock). */
   requireAdmin: RequestHandler,
   /** Exige el rol de medico: solo un medico prescribe. */
@@ -88,16 +100,48 @@ export function createLoteRouter(
     requirePermiso(['lotes.ver']),
     controller.listarStock,
   );
-  // La ruta exige el ambito propio (`recetas.ver`); quien solo tiene
-  // `recetas.ver_todos` tambien lo trae: los roles de ambito amplio reciben
-  // ambos (convencion del catalogo). El filtrado por alcance es del service.
+  // "Recetas" del sistema: solo staff con `recetas.ver_todos` (SUPER_ADMIN,
+  // FARMACEUTA, AUDITOR). El médico usa `/recetas/emitidas` y el paciente
+  // `/recetas/mias`; `recetas.ver` solo no habilita este listado.
   router.get(
     '/recetas',
     authenticate,
     validateQuery(listarRecetasQuerySchema),
-    requireHospital,
+    requireRecetasTodas,
     requirePermiso(['recetas.ver']),
     controller.listarRecetas,
+  );
+  // Portal del paciente: sus recetas de cualquier hospital. Va antes de
+  // `/recetas/:id` para que `mias` no se valide como UUID.
+  router.get(
+    '/recetas/mias',
+    authenticate,
+    validateQuery(listarMisRecetasQuerySchema),
+    requireReceta,
+    requirePermiso(['recetas.ver']),
+    controller.listarMisRecetas,
+  );
+  // Emisiones: el médico ve las suyas; con `recetas.ver_todos` se puede pedir
+  // el historial de un médico concreto con `idPersona`. Va antes de
+  // `/recetas/:id` para que `emitidas` no se valide como UUID.
+  router.get(
+    '/recetas/emitidas',
+    authenticate,
+    validateQuery(listarMisEmisionesQuerySchema),
+    requireReceta,
+    requirePermiso(['recetas.ver']),
+    controller.listarMisEmisiones,
+  );
+  // Alertas de seguridad al prescribir. Se consulta antes de emitir la receta;
+  // exige el mismo rol/permiso que la emisión.
+  router.get(
+    '/recetas/alertas',
+    authenticate,
+    validateQuery(alertasRecetaQuerySchema),
+    requireHospital,
+    requireMedico,
+    requirePermiso(['recetas.emitir']),
+    controller.obtenerAlertasReceta,
   );
   router.get(
     '/lotes/:id/estado',
@@ -119,6 +163,17 @@ export function createLoteRouter(
     requireAdmin,
     requirePermiso(['lotes.recibir']),
     controller.crear,
+  );
+
+  router.patch(
+    '/lotes/:id',
+    authenticate,
+    validateParams(loteIdParamsSchema),
+    validateBody(actualizarLoteBodySchema),
+    requireHospital,
+    requireAdmin,
+    requirePermiso(['lotes.recibir']),
+    controller.actualizar,
   );
 
   router.post(
@@ -144,6 +199,42 @@ export function createLoteRouter(
     requireMedico,
     requirePermiso(['recetas.emitir']),
     controller.crearReceta,
+  );
+  // Alta en tanda desde la consulta: todas las recetas de la atención se
+  // crean juntas en una transacción. Va antes de `/recetas/:id/...` para que
+  // `lote` no compita con un `:id` en rutas futuras.
+  router.post(
+    '/recetas/lote',
+    authenticate,
+    validateBody(crearRecetasLoteBodySchema),
+    requireHospital,
+    requireMedico,
+    requirePermiso(['recetas.emitir']),
+    controller.crearRecetas,
+  );
+  // Edición de una receta propia: el hospital viaja en el body y el service
+  // valida prescriptor, estado y retiros.
+  router.patch(
+    '/recetas/:id',
+    authenticate,
+    validateParams(recetaIdParamsSchema),
+    validateBody(actualizarRecetaBodySchema),
+    requireHospital,
+    requireMedico,
+    requirePermiso(['recetas.emitir']),
+    controller.actualizarReceta,
+  );
+  // Baja lógica de una receta propia y disponible. El hospital viaja en el
+  // query porque DELETE no lleva body.
+  router.delete(
+    '/recetas/:id',
+    authenticate,
+    validateParams(recetaIdParamsSchema),
+    validateQuery(recetaHospitalQuerySchema),
+    requireHospital,
+    requireMedico,
+    requirePermiso(['recetas.emitir']),
+    controller.darDeBajaReceta,
   );
   // Dispensacion (o vencimiento) de la receta: el unico permiso de escritura
   // sobre recetas en el catalogo.

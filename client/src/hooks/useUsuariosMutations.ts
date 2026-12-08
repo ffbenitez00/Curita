@@ -11,14 +11,16 @@ import {
   darDeBaja as darDeBajaRequest,
   quitarRol as quitarRolRequest,
   reactivar as reactivarRequest,
+  resetearPassword as resetearPasswordRequest,
 } from '@/services/usuario.service';
 import type {
   ActualizarUsuarioRequest,
   AgregarRolRequest,
   CrearUsuarioRequest,
+  ResetPasswordUsuarioRequest,
 } from '@/types/usuario';
 
-type Contexto = { idUsuario: string; hospitalId: string };
+type Contexto = { idUsuario: string; hospitalId?: string };
 
 /**
  * Mutaciones de usuarios. Todas invalidan `['usuarios']` para que la tabla y el
@@ -31,7 +33,12 @@ export function useUsuariosMutations() {
   const onOk = (titulo: string, exito: string, fallo: string) => ({
     onSuccess: () => {
       showToast({ type: 'success', title: titulo, description: exito });
-      return queryClient.invalidateQueries({ queryKey: [USUARIOS_KEY] });
+      // Los roles/estado de una cuenta pueden cambiar la sesión visible
+      // (incluida la del propio actor): además de la lista, se refresca `me`.
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: [USUARIOS_KEY] }),
+        queryClient.invalidateQueries({ queryKey: ['auth', 'me'] }),
+      ]);
     },
     onError: (error: ApiError) => {
       showToast(toastDeError(fallo, error));
@@ -43,12 +50,12 @@ export function useUsuariosMutations() {
       hospitalId,
       payload,
     }: {
-      hospitalId: string;
+      hospitalId?: string;
       payload: CrearUsuarioRequest;
     }) => crearRequest(hospitalId, payload),
     ...onOk(
       'Usuario creado',
-      'El usuario quedó activo con los roles seleccionados.',
+      'La cuenta quedó activa con su rol inicial.',
       'No se pudo crear el usuario',
     ),
   });
@@ -76,17 +83,21 @@ export function useUsuariosMutations() {
       agregarRolRequest(idUsuario, hospitalId, payload),
     ...onOk(
       'Rol agregado',
-      'El rol quedó asignado en este hospital.',
+      'La autorización quedó registrada.',
       'No se pudo agregar el rol',
     ),
   });
 
   const quitarRol = useMutation({
-    mutationFn: ({ idUsuario, hospitalId, rol }: Contexto & { rol: string }) =>
-      quitarRolRequest(idUsuario, hospitalId, rol),
+    mutationFn: ({
+      idUsuario,
+      hospitalId,
+      idAsignacion,
+    }: Contexto & { idAsignacion: string }) =>
+      quitarRolRequest(idUsuario, hospitalId, idAsignacion),
     ...onOk(
-      'Rol quitado',
-      'El rol se dio de baja en este hospital.',
+      'Rol revocado',
+      'La autorización quedó revocada y auditada.',
       'No se pudo quitar el rol',
     ),
   });
@@ -111,5 +122,27 @@ export function useUsuariosMutations() {
     ),
   });
 
-  return { crear, actualizar, agregarRol, quitarRol, darDeBaja, reactivar };
+  const resetearPassword = useMutation({
+    mutationFn: ({
+      idUsuario,
+      hospitalId,
+      payload,
+    }: Contexto & { payload: ResetPasswordUsuarioRequest }) =>
+      resetearPasswordRequest(idUsuario, hospitalId, payload),
+    ...onOk(
+      'Contraseña restablecida',
+      'El usuario deberá cambiarla en su próximo ingreso.',
+      'No se pudo restablecer la contraseña',
+    ),
+  });
+
+  return {
+    crear,
+    actualizar,
+    agregarRol,
+    quitarRol,
+    darDeBaja,
+    reactivar,
+    resetearPassword,
+  };
 }

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import { UsuarioRolesModal } from '@/components/usuarios/UsuarioRolesModal';
-import type { UsuarioDetalle } from '@/types/usuario';
+import type { AsignacionUsuario, UsuarioDetalle } from '@/types/usuario';
 
 const meta = {
   title: 'Usuarios/UsuarioRolesModal',
@@ -14,6 +14,7 @@ const meta = {
     isOpen: true,
     onOpenChange: () => {},
     usuario: null,
+    puedeGestionar: true,
     onQuitarRol: () => {},
     onAgregarRol: () => {},
   },
@@ -22,30 +23,100 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof UsuarioRolesModal>;
 
-const USUARIO: UsuarioDetalle = {
+const MEDICO: AsignacionUsuario = {
+  id: 'a1',
+  idUsuario: 'u1',
+  idRol: 'r1',
+  rolNombre: 'MEDICO',
+  idHospital: 'h1',
+  hospitalNombre: 'Hospital Norte',
+  fechaAlta: '2025-01-10T10:00:00.000Z',
+  fechaBaja: null,
+  asignadoPor: { id: 'p9', nombre: 'Ana', apellido: 'Pérez' },
+  revocadoPor: null,
+  estado: 'activa',
+};
+
+const AUDITOR: AsignacionUsuario = {
+  ...MEDICO,
+  id: 'a2',
+  idRol: 'r2',
+  rolNombre: 'AUDITOR',
+};
+
+const REVOCADA: AsignacionUsuario = {
+  ...AUDITOR,
+  id: 'a3',
+  idRol: 'r3',
+  rolNombre: 'ENFERMERO',
+  fechaBaja: '2026-02-01T10:00:00.000Z',
+  revocadoPor: { id: 'p9', nombre: 'Ana', apellido: 'Pérez' },
+  estado: 'revocada',
+};
+
+const BASE: UsuarioDetalle = {
   id: 'u1',
   personaId: 'p1',
   nombre: 'Lucia',
   apellido: 'Fernandez',
   email: 'lucia.fernandez@curita.com',
+  numeroDocumento: 29111222,
+  sexo: 'Femenino',
+  fechaNacimiento: '1990-04-20',
+  telefono: '11 5555-1234',
+  domicilio: 'Av. Siempre Viva 123',
+  fechaAlta: '2025-01-10T10:00:00.000Z',
   fechaBaja: null,
-  roles: [
-    { idRol: 'r1', rolNombre: 'MEDICO', idHospital: 'h1' },
-    { idRol: 'r2', rolNombre: 'AUDITOR', idHospital: 'h1' },
-  ],
+  mustChangePassword: false,
+  roles: ['MEDICO', 'AUDITOR'],
+  asignaciones: [MEDICO, AUDITOR, REVOCADA],
+  hospitales: [{ id: 'h1', nombre: 'Hospital Norte' }],
 };
 
-const SIN_ROLES: UsuarioDetalle = { ...USUARIO, roles: [] };
+const SIN_ROLES: UsuarioDetalle = {
+  ...BASE,
+  roles: [],
+  asignaciones: [],
+  hospitales: [],
+};
 
 const TODOS_LOS_ROLES: UsuarioDetalle = {
-  ...USUARIO,
+  ...BASE,
   roles: [
-    { idRol: 'r1', rolNombre: 'HOSPITAL_ADMIN', idHospital: 'h1' },
-    { idRol: 'r2', rolNombre: 'MEDICO', idHospital: 'h1' },
-    { idRol: 'r3', rolNombre: 'ENFERMERO', idHospital: 'h1' },
-    { idRol: 'r4', rolNombre: 'FARMACEUTA', idHospital: 'h1' },
-    { idRol: 'r5', rolNombre: 'RECEPCIONISTA', idHospital: 'h1' },
-    { idRol: 'r6', rolNombre: 'AUDITOR', idHospital: 'h1' },
+    'HOSPITAL_ADMIN',
+    'MEDICO',
+    'ENFERMERO',
+    'FARMACEUTA',
+    'RECEPCIONISTA',
+    'AUDITOR',
+  ],
+  asignaciones: [
+    MEDICO,
+    AUDITOR,
+    {
+      ...MEDICO,
+      id: 'a4',
+      idRol: 'r4',
+      rolNombre: 'HOSPITAL_ADMIN',
+    },
+    {
+      ...MEDICO,
+      id: 'a5',
+      idRol: 'r5',
+      rolNombre: 'ENFERMERO',
+    },
+    {
+      ...MEDICO,
+      id: 'a6',
+      idRol: 'r6',
+      rolNombre: 'FARMACEUTA',
+    },
+    {
+      ...MEDICO,
+      id: 'a7',
+      idRol: 'r7',
+      rolNombre: 'RECEPCIONISTA',
+    },
   ],
 };
 
@@ -59,7 +130,7 @@ export const SinUsuario: Story = {
 export const ConRoles: Story = {
   name: 'Con roles asignados',
   args: {
-    usuario: USUARIO,
+    usuario: BASE,
   },
 };
 
@@ -85,18 +156,26 @@ export const Cargando: Story = {
   },
 };
 
+export const SoloLectura: Story = {
+  name: 'Solo lectura',
+  args: {
+    usuario: BASE,
+    puedeGestionar: false,
+  },
+};
+
 export const QuitandoRol: Story = {
   name: 'Quitando un rol',
   args: {
-    usuario: USUARIO,
-    quittingRol: 'MEDICO',
+    usuario: BASE,
+    quittingId: 'a1',
   },
 };
 
 export const AgregandoRol: Story = {
   name: 'Agregando un rol',
   args: {
-    usuario: USUARIO,
+    usuario: BASE,
     isAdding: true,
   },
 };
@@ -104,9 +183,10 @@ export const AgregandoRol: Story = {
 export const ErrorAlAgregar: Story = {
   name: 'Error al agregar rol',
   args: {
-    usuario: USUARIO,
+    usuario: BASE,
+    errorMessage: 'El usuario ya tiene ese rol activo en el hospital.',
     errores: {
-      numeroMatricula: 'La matricula ya esta registrada.',
+      idHospital: 'Seleccioná un hospital.',
     },
   },
 };

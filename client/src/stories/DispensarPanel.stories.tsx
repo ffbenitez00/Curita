@@ -29,8 +29,18 @@ const OTRO_PACIENTE: Paciente = {
 const RECETA_DISPONIBLE = RECETAS_MOCK[0];
 
 const STOCK: StockLote[] = [
-  { id: 'lo-1', fechaVencimiento: '2027-03-01', cantidadDisponible: 90 },
-  { id: 'lo-4', fechaVencimiento: null, cantidadDisponible: 40 },
+  {
+    id: 'a1b2c3d4-0000-0000-0000-000000000001',
+    codigoLote: 'AMOX-2026-001',
+    fechaVencimiento: '2027-03-01',
+    cantidadDisponible: 90,
+  },
+  {
+    id: 'a1b2c3d4-0000-0000-0000-000000000004',
+    codigoLote: 'AMOX-2025-002',
+    fechaVencimiento: null,
+    cantidadDisponible: 40,
+  },
 ];
 
 const noop = () => {};

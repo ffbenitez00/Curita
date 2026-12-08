@@ -6,7 +6,9 @@ import type {
   AgregarRolBody,
   ActualizarUsuarioBody,
   CrearUsuarioBody,
+  DisponibilidadUsuarioQuery,
   ListarUsuariosQuery,
+  ResetPasswordUsuarioBody,
   UsuarioIdParams,
   UsuarioRolParams,
 } from './usuario.schemas.js';
@@ -22,7 +24,8 @@ export function createUsuarioController(service: UsuarioService) {
 
     async obtener(req: Request, res: Response): Promise<void> {
       const { id } = req.params as UsuarioIdParams;
-      const usuario = await service.obtener(id);
+      const actor = res.locals.actor as Actor;
+      const usuario = await service.obtener(actor, id);
       if (!usuario) {
         res.status(404).json({
           error: {
@@ -51,10 +54,21 @@ export function createUsuarioController(service: UsuarioService) {
           domicilio: body.domicilio ?? null,
         },
         password: body.password,
+        rolInicial: body.rolInicial,
         roles: body.roles,
-        matriculas: body.matriculas,
+        reutilizarPersona: body.reutilizarPersona,
       });
       res.status(201).json(resultado);
+    },
+
+    async disponibilidad(_req: Request, res: Response): Promise<void> {
+      const query = res.locals.query as DisponibilidadUsuarioQuery;
+      const actor = res.locals.actor as Actor;
+      const resultado = await service.disponibilidad(
+        actor,
+        query.numeroDocumento,
+      );
+      res.json(resultado);
     },
 
     async actualizar(req: Request, res: Response): Promise<void> {
@@ -66,11 +80,22 @@ export function createUsuarioController(service: UsuarioService) {
         persona: {
           nombre: body.nombre,
           apellido: body.apellido,
+          fechaNacimiento: body.fechaNacimiento,
+          sexo: body.sexo,
           telefono: body.telefono,
           email: body.email,
           domicilio: body.domicilio,
         },
       });
+      res.status(204).send();
+    },
+
+    async resetearPassword(req: Request, res: Response): Promise<void> {
+      const { id } = req.params as UsuarioIdParams;
+      const body = res.locals.body as ResetPasswordUsuarioBody;
+      const actor = res.locals.actor as Actor;
+
+      await service.resetearPassword(actor, id, { password: body.password });
       res.status(204).send();
     },
 
@@ -84,13 +109,10 @@ export function createUsuarioController(service: UsuarioService) {
     },
 
     async quitarRol(req: Request, res: Response): Promise<void> {
-      const { id, idRol } = req.params as UsuarioRolParams;
+      const { id, idAsignacion } = req.params as UsuarioRolParams;
       const actor = res.locals.actor as Actor;
 
-      // El hospital se pasa en el query para roles globales, o se usa el del actor
-      const idHospital = actor.idHospitalActivo;
-
-      await service.quitarRol(actor, id, idRol, idHospital);
+      await service.quitarRol(actor, id, idAsignacion);
       res.status(204).send();
     },
 

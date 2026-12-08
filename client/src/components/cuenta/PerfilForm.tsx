@@ -1,60 +1,75 @@
 import { Button, Card, Input } from '@heroui/react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 
 import { FormField } from '@/components/ui/FormField';
-import type { ActualizarPerfilRequest } from '@/types/auth';
+import type { ActualizarPerfilRequest, Session } from '@/types/auth';
 
 type Values = {
   email: string;
   telefono: string;
+  obraSocial: string;
   passwordActual: string;
 };
 
 type Props = {
-  /** Datos iniciales tomados de la sesion. */
-  emailInicial?: string | null;
-  telefonoInicial?: string;
+  /** Datos ya presentes en la sesión. Los no editables se muestran como placeholder. */
+  persona: Session['persona'];
   isSubmitting?: boolean;
   /** Errores del server mapeados por campo. */
   errores?: Record<string, string>;
-  onSubmit: (payload: ActualizarPerfilRequest) => void;
+  /** Debe resolver cuando el server confirma; si rechaza, el formulario sigue abierto. */
+  onSubmit: (payload: ActualizarPerfilRequest) => Promise<unknown> | void;
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function iniciales(props: {
-  emailInicial?: string | null;
-  telefonoInicial?: string;
-}): Values {
-  return {
-    email: props.emailInicial ?? '',
-    telefono: props.telefonoInicial ?? '',
-    passwordActual: '',
-  };
+const ETIQUETA_MATRICULA: Record<
+  Session['persona']['matriculas'][number]['subtipo'],
+  string
+> = {
+  medico: 'Matrícula de médico',
+  enfermero: 'Matrícula de enfermero',
+  farmaceuta: 'Matrícula de farmacéutico',
+};
+
+const VALORES_VACIOS: Values = {
+  email: '',
+  telefono: '',
+  obraSocial: '',
+  passwordActual: '',
+};
+
+/** Campo de solo lectura: el valor actual se ve como placeholder, nunca se envía. */
+function CampoNoEditable({
+  name,
+  label,
+  valor,
+}: {
+  name: string;
+  label: string;
+  valor: string | null | undefined;
+}) {
+  return (
+    <FormField name={name} label={label}>
+      <Input
+        disabled
+        value=""
+        placeholder={valor && valor.trim() ? valor : 'Sin datos'}
+      />
+    </FormField>
+  );
 }
 
 export function PerfilForm({
-  emailInicial = null,
-  telefonoInicial = '',
+  persona,
   isSubmitting = false,
   errores = {},
   onSubmit,
 }: Props) {
-  const [values, setValues] = useState<Values>(() =>
-    iniciales({ emailInicial, telefonoInicial }),
-  );
+  const [editando, setEditando] = useState(false);
+  const [values, setValues] = useState<Values>(VALORES_VACIOS);
   const [locales, setLocales] = useState<Record<string, string>>({});
 
-  // La sesion manda el email: si cambia (guardado o refresher), el campo se
-  // actualiza, pero no pisa lo que el usuario esta escribiendo.
-  const emailPrevio = useRef(emailInicial);
-  useEffect(() => {
-    if (emailPrevio.current === emailInicial) return;
-    emailPrevio.current = emailInicial;
-    setValues((prev) => ({ ...prev, email: emailInicial ?? '' }));
-  }, [emailInicial]);
-
-  // Primero el error local, si no el del server.
   const error = (campo: string): string | undefined =>
     locales[campo] ?? errores[campo];
 
@@ -68,6 +83,12 @@ export function PerfilForm({
     });
   };
 
+  function cancelar() {
+    setValues(VALORES_VACIOS);
+    setLocales({});
+    setEditando(false);
+  }
+
   function validar(): Record<string, string> {
     const found: Record<string, string> = {};
     const email = values.email.trim();
@@ -78,25 +99,37 @@ export function PerfilForm({
     if (email && !EMAIL_RE.test(email)) {
       found.email = 'Email inválido.';
     }
-    if (values.telefono.length > 20) {
+    if (values.telefono.trim().length > 20) {
       found.telefono = 'Máximo 20 caracteres.';
+    }
+    if (values.obraSocial.trim().length > 100) {
+      found.obraSocial = 'Máximo 100 caracteres.';
     }
     return found;
   }
 
-  function handleSubmit(evento: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     const found = validar();
     setLocales(found);
     if (Object.keys(found).length > 0) return;
 
     const email = values.email.trim();
-    onSubmit({
-      passwordActual: values.passwordActual,
-      email: email.length > 0 ? email : undefined,
-      telefono: values.telefono.trim() || undefined,
-    });
-    setValues((prev) => ({ ...prev, passwordActual: '' }));
+    const telefono = values.telefono.trim();
+    const obraSocial = values.obraSocial.trim();
+    try {
+      await onSubmit({
+        passwordActual: values.passwordActual,
+        ...(email ? { email } : {}),
+        ...(telefono ? { telefono } : {}),
+        ...(obraSocial ? { obraSocial } : {}),
+      });
+    } catch {
+      // El error ya se muestra con `errores` y el toast de la mutación.
+      return;
+    }
+    setValues(VALORES_VACIOS);
+    setEditando(false);
   }
 
   return (
@@ -104,54 +137,164 @@ export function PerfilForm({
       <Card.Header>
         <Card.Title>Perfil</Card.Title>
         <Card.Description>
-          Tu email y tu teléfono. Para confirmar los cambios necesitás tu
-          contraseña actual.
+          Email, teléfono y obra social se editan con tu contraseña actual. Los
+          datos de identidad y las matrículas se muestran para consulta.
         </Card.Description>
       </Card.Header>
       <Card.Content>
-        <form className="space-y-4" onSubmit={handleSubmit} noValidate>
-          <FormField
-            name="email"
-            label="Email"
-            errorMessage={error('email')}
-            description="Es el correo con el que iniciás sesión."
-          >
-            <Input
-              type="email"
-              value={values.email}
-              onChange={(evento) => set('email', evento.target.value)}
-            />
-          </FormField>
+        {!editando ? (
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <CampoNoEditable
+                name="nombre-perfil"
+                label="Nombre"
+                valor={persona.nombre}
+              />
+              <CampoNoEditable
+                name="apellido-perfil"
+                label="Apellido"
+                valor={persona.apellido}
+              />
+              <CampoNoEditable
+                name="documento-perfil"
+                label="DNI"
+                valor={
+                  persona.numeroDocumento === null
+                    ? null
+                    : String(persona.numeroDocumento)
+                }
+              />
+              <CampoNoEditable
+                name="fecha-nacimiento-perfil"
+                label="Fecha de nacimiento"
+                valor={persona.fechaNacimiento}
+              />
+              <CampoNoEditable
+                name="sexo-perfil"
+                label="Sexo"
+                valor={persona.sexo}
+              />
+              <CampoNoEditable
+                name="domicilio-perfil"
+                label="Domicilio"
+                valor={persona.domicilio}
+              />
+              {persona.matriculas.map((matricula) => (
+                <CampoNoEditable
+                  key={matricula.subtipo}
+                  name={`matricula-${matricula.subtipo}-perfil`}
+                  label={ETIQUETA_MATRICULA[matricula.subtipo]}
+                  valor={matricula.numeroMatricula}
+                />
+              ))}
+            </div>
 
-          <FormField
-            name="telefono"
-            label="Teléfono"
-            errorMessage={error('telefono')}
-          >
-            <Input
-              type="tel"
-              value={values.telefono}
-              onChange={(evento) => set('telefono', evento.target.value)}
-            />
-          </FormField>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <CampoNoEditable
+                name="email-actual-perfil"
+                label="Email actual"
+                valor={persona.email}
+              />
+              <CampoNoEditable
+                name="telefono-actual-perfil"
+                label="Teléfono actual"
+                valor={persona.telefono}
+              />
+              {persona.obraSocial !== undefined ? (
+                <CampoNoEditable
+                  name="obra-social-actual-perfil"
+                  label="Obra social actual"
+                  valor={persona.obraSocial}
+                />
+              ) : null}
+            </div>
 
-          <FormField
-            name="passwordActual-perfil"
-            label="Contraseña actual"
-            isRequired
-            errorMessage={error('passwordActual')}
-          >
-            <Input
-              type="password"
-              value={values.passwordActual}
-              onChange={(evento) => set('passwordActual', evento.target.value)}
-            />
-          </FormField>
+            <Button
+              type="button"
+              variant="primary"
+              isDisabled={isSubmitting}
+              onPress={() => setEditando(true)}
+            >
+              Editar
+            </Button>
+          </div>
+        ) : (
+          <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+            <FormField
+              name="email"
+              label="Email"
+              errorMessage={error('email')}
+              description={`Dejá vacío para mantener ${
+                persona.email ?? 'el correo actual'
+              }.`}
+            >
+              <Input
+                type="email"
+                value={values.email}
+                placeholder={persona.email ?? ''}
+                onChange={(evento) => set('email', evento.target.value)}
+              />
+            </FormField>
 
-          <Button type="submit" variant="primary" isDisabled={isSubmitting}>
-            {isSubmitting ? 'Guardando…' : 'Guardar perfil'}
-          </Button>
-        </form>
+            <FormField
+              name="telefono"
+              label="Teléfono"
+              errorMessage={error('telefono')}
+              description="Dejá vacío para mantener el teléfono actual."
+            >
+              <Input
+                type="tel"
+                value={values.telefono}
+                placeholder={persona.telefono ?? ''}
+                onChange={(evento) => set('telefono', evento.target.value)}
+              />
+            </FormField>
+
+            {persona.obraSocial !== undefined ? (
+              <FormField
+                name="obraSocial"
+                label="Obra social"
+                errorMessage={error('obraSocial')}
+                description="Dejá vacío para mantener la obra social actual."
+              >
+                <Input
+                  value={values.obraSocial}
+                  placeholder={persona.obraSocial ?? ''}
+                  onChange={(evento) => set('obraSocial', evento.target.value)}
+                />
+              </FormField>
+            ) : null}
+
+            <FormField
+              name="passwordActual-perfil"
+              label="Contraseña actual"
+              isRequired
+              errorMessage={error('passwordActual')}
+            >
+              <Input
+                type="password"
+                value={values.passwordActual}
+                onChange={(evento) =>
+                  set('passwordActual', evento.target.value)
+                }
+              />
+            </FormField>
+
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                isDisabled={isSubmitting}
+                onPress={cancelar}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" variant="primary" isDisabled={isSubmitting}>
+                {isSubmitting ? 'Guardando…' : 'Guardar'}
+              </Button>
+            </div>
+          </form>
+        )}
       </Card.Content>
     </Card>
   );

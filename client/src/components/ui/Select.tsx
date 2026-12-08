@@ -1,5 +1,6 @@
 import { Button, Dropdown } from '@heroui/react';
 import { ChevronDown } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 type Option = {
   value: string;
@@ -17,6 +18,8 @@ type Props = {
   isDisabled?: boolean;
   errorMessage?: string;
   className?: string;
+  /** Contenido opcional dentro del selector, antes del valor elegido. */
+  startContent?: ReactNode;
 };
 
 export function Select({
@@ -29,6 +32,7 @@ export function Select({
   isDisabled = false,
   errorMessage,
   className,
+  startContent,
 }: Props) {
   const selectedOption = options.find((o) => o.value === value);
   const hasError = Boolean(errorMessage);
@@ -56,6 +60,9 @@ export function Select({
           }`}
           isDisabled={isDisabled}
         >
+          {startContent ? (
+            <span className="shrink-0">{startContent}</span>
+          ) : null}
           <span
             className={`flex-1 truncate text-left ${value ? '' : 'text-primary-dark/40'}`}
           >

@@ -9,9 +9,11 @@ import { Modal } from '@/components/ui/Modal';
 import { SearchField } from '@/components/ui/SearchField';
 import { Select } from '@/components/ui/Select';
 import { useHospitalesMutations } from '@/hooks/useHospitalesMutations';
+import { useOrdenTabla } from '@/hooks/useOrdenTabla';
 import { useTienePermiso } from '@/hooks/useTienePermiso';
 import { useHospitales } from '@/hooks/useUsuarios';
 import { mensajeDeError } from '@/lib/api-errors';
+import { aParametrosOrden } from '@/lib/tabla';
 import type {
   CrearHospitalRequest,
   EditarHospitalRequest,
@@ -22,6 +24,16 @@ import type {
 type FormState =
   { modo: 'alta' } | { modo: 'edicion'; hospital: Hospital } | null;
 
+const COLUMNAS_ORDEN = [
+  'logo',
+  'nombre',
+  'cuit',
+  'contacto',
+  'direccion',
+  'tolerancia',
+  'estado',
+] as const;
+
 export default function Hospitales() {
   // Filtros en la URL (patrón de Pacientes): el listado es compartible.
   const [searchParams, setSearchParams] = useSearchParams();
@@ -29,6 +41,10 @@ export default function Hospitales() {
   const estadoParam = searchParams.get('estado');
   const estado: FiltroHospitalEstado =
     estadoParam === 'baja' || estadoParam === 'todos' ? estadoParam : 'activos';
+  const { sortDescriptor, onSortChange } = useOrdenTabla({
+    columnas: COLUMNAS_ORDEN,
+  });
+  const { orden, direccion } = aParametrosOrden(sortDescriptor);
   // El input espeja el `q` de la URL; el server filtra recién al buscar (Enter).
   const [busqueda, setBusqueda] = useState(q);
 
@@ -42,10 +58,16 @@ export default function Hospitales() {
   const puedeReactivar = puedeBajar;
   const puedeConfigurarLogo = tienePermiso('hospitales.configurar');
 
-  const { hospitales, isPending, isError } = useHospitales({
-    q: q || undefined,
-    estado,
-  });
+  const puedeVerHospitales = tienePermiso('hospitales.ver');
+  const { hospitales, isPending, isError } = useHospitales(
+    {
+      q: q || undefined,
+      estado,
+      orden,
+      direccion,
+    },
+    { enabled: puedeVerHospitales },
+  );
   const mutaciones = useHospitalesMutations();
 
   const [form, setForm] = useState<FormState>(null);
@@ -169,6 +191,8 @@ export default function Hospitales() {
             ? 'No hay hospitales que coincidan con el filtro.'
             : undefined
         }
+        sortDescriptor={sortDescriptor}
+        onSortChange={onSortChange}
       />
 
       <HospitalFormModal

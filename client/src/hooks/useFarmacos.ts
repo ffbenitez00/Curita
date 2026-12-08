@@ -37,15 +37,34 @@ const STALE_TIME = 60 * 1000;
  */
 export function useBuscarFarmacos(
   termino: string,
-  opciones?: { permitirVacio?: boolean; pagina?: number; porPagina?: number },
+  opciones?: {
+    permitirVacio?: boolean;
+    pagina?: number;
+    porPagina?: number;
+    orden?: string;
+    direccion?: 'asc' | 'desc';
+    enabled?: boolean;
+  },
 ) {
   const limpio = termino.trim();
   const pagina = opciones?.pagina ?? 1;
   const porPagina = opciones?.porPagina ?? 20;
-  const activo = opciones?.permitirVacio === true || limpio.length > 0;
+  const orden = opciones?.orden;
+  const direccion = opciones?.direccion;
+  const activo =
+    (opciones?.enabled ?? true) &&
+    (opciones?.permitirVacio === true || limpio.length > 0);
   const query = useQuery({
-    queryKey: [FARMACOS_KEY, 'busqueda', limpio, pagina, porPagina],
-    queryFn: () => buscar(limpio, { pagina, porPagina }),
+    queryKey: [
+      FARMACOS_KEY,
+      'busqueda',
+      limpio,
+      pagina,
+      porPagina,
+      orden,
+      direccion,
+    ],
+    queryFn: () => buscar(limpio, { pagina, porPagina, orden, direccion }),
     enabled: activo,
     staleTime: STALE_TIME,
   });
@@ -56,53 +75,66 @@ export function useBuscarFarmacos(
     total,
     totalPaginas: Math.ceil(total / porPagina),
     isPending: activo && query.isPending,
+    isFetching: activo && query.isFetching,
     isError: query.isError,
+    error: query.error,
   };
 }
 
 /** Ficha completa para la modal: se dispara al elegir una fila del catálogo. */
-export function useFarmacoDetalle(id: string | null) {
+export function useFarmacoDetalle(
+  id: string | null,
+  opciones: { enabled?: boolean } = {},
+) {
+  const enabled = id !== null && (opciones.enabled ?? true);
   const query = useQuery({
     queryKey: [FARMACOS_KEY, 'detalle', id],
     queryFn: () => obtener(id as string),
-    enabled: id !== null,
+    enabled,
     staleTime: STALE_TIME,
   });
 
   return {
     detalle: query.data ?? null,
-    isPending: query.isPending,
+    isPending: enabled ? query.isPending : false,
     isError: query.isError,
+    error: query.error,
   };
 }
 
 /** Catálogo de principios activos para el alta del fármaco. */
-export function usePrincipiosActivos() {
+export function usePrincipiosActivos(opciones: { enabled?: boolean } = {}) {
+  const enabled = opciones.enabled ?? true;
   const query = useQuery({
     queryKey: [FARMACOS_KEY, 'principios-activos'],
     queryFn: listarPrincipiosActivos,
+    enabled,
     staleTime: STALE_TIME,
   });
 
   return {
     principiosActivos: query.data ?? [],
-    isPending: query.isPending,
+    isPending: enabled ? query.isPending : false,
     isError: query.isError,
+    error: query.error,
   };
 }
 
 /** Catálogo de excipientes para el alta del fármaco. */
-export function useExcipientes() {
+export function useExcipientes(opciones: { enabled?: boolean } = {}) {
+  const enabled = opciones.enabled ?? true;
   const query = useQuery({
     queryKey: [FARMACOS_KEY, 'excipientes'],
     queryFn: listarExcipientes,
+    enabled,
     staleTime: STALE_TIME,
   });
 
   return {
     excipientes: query.data ?? [],
-    isPending: query.isPending,
+    isPending: enabled ? query.isPending : false,
     isError: query.isError,
+    error: query.error,
   };
 }
 

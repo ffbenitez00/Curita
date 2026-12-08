@@ -1,3 +1,4 @@
+export * from './auditoria.js';
 export * from './condicion.js';
 export * from './consultorio.js';
 export * from './contraindicado_con.js';
@@ -9,6 +10,7 @@ export * from './estado_lote.js';
 export * from './estado_receta.js';
 export * from './estado_turno.js';
 export * from './estudio.js';
+export * from './estudio_adjunto.js';
 export * from './estudio_condicion.js';
 export * from './excipiente.js';
 export * from './farmaceuta.js';

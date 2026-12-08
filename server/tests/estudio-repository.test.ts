@@ -6,6 +6,8 @@ import {
   estadoEstudio,
   estudio,
   estudioCondicion,
+  paciente,
+  persona,
 } from '../src/db/schema/index.js';
 import {
   createEstudioRepository,
@@ -13,7 +15,7 @@ import {
 } from '../src/modules/estudio/estudio.repository.js';
 
 type Statement = {
-  op: 'select' | 'insert';
+  op: 'select' | 'insert' | 'update';
   tabla: string;
   joins?: string[];
   limit?: number;
@@ -26,6 +28,8 @@ const TABLAS: Record<string, unknown> = {
   estado_estudio: estadoEstudio,
   estudio_condicion: estudioCondicion,
   condicion,
+  paciente,
+  persona,
 };
 
 function nombreDe(tabla: unknown): string {
@@ -94,6 +98,8 @@ function crearExecutor(responder: (sql: Statement) => unknown) {
     select: () => crearBuilder({ op: 'select', tabla: 'desconocida' }),
     insert: (tabla: unknown) =>
       crearBuilder({ op: 'insert', tabla: nombreDe(tabla) }),
+    update: (tabla: unknown) =>
+      crearBuilder({ op: 'update', tabla: nombreDe(tabla) }),
   } as unknown as Executor;
 
   return { executor, statements };
@@ -124,25 +130,26 @@ describe('createEstudioRepository.crear', () => {
       idPaciente: 'p1',
       idHospital: 'h1',
       descripcion: 'Hemograma',
+      fechaEstudio: null,
+      observaciones: null,
       adjuntoUrl: null,
       idCondiciones: ['c1', 'c2'],
+      adjuntos: [],
+      idUsuario: null,
     });
 
     expect(resultado).toEqual({ id: 'e1' });
 
     const orden = statements.map((sql) => sql.tabla);
-    expect(orden).toEqual([
-      'estudio',
-      'estado_estudio',
-      'estudio_condicion',
-      'estudio_condicion',
-    ]);
+    expect(orden).toEqual(['estudio', 'estado_estudio', 'estudio_condicion']);
 
-    const [estudioInsert, estadoInsert, ...condiciones] = statements;
+    const [estudioInsert, estadoInsert, condiciones] = statements;
     expect(estudioInsert.valores).toEqual({
       idPaciente: 'p1',
       idHospital: 'h1',
       descripcion: 'Hemograma',
+      fechaEstudio: null,
+      observaciones: null,
       adjuntoUrl: null,
     });
     // El estado inicial es `pendiente` y sin autor: lo pone el servicio, no
@@ -152,12 +159,12 @@ describe('createEstudioRepository.crear', () => {
       idUsuario: null,
       estado: 'pendiente',
     });
-    expect(condiciones.map((sql) => sql.valores)).toEqual([
+    expect(condiciones.valores).toEqual([
       { idEstudio: 'e1', idCondicion: 'c1' },
       { idEstudio: 'e1', idCondicion: 'c2' },
     ]);
     // Repetir una condicion no debe romper la creacion.
-    expect(condiciones.every((sql) => sql.onConflict)).toBe(true);
+    expect(condiciones.onConflict).toBe(true);
   });
 
   it('propaga el fallo del insert de estado sin llegar a las condiciones', async () => {
@@ -176,8 +183,12 @@ describe('createEstudioRepository.crear', () => {
         idPaciente: 'p1',
         idHospital: null,
         descripcion: 'Hemograma',
+        fechaEstudio: null,
+        observaciones: null,
         adjuntoUrl: null,
         idCondiciones: ['c1'],
+        adjuntos: [],
+        idUsuario: null,
       }),
     ).rejects.toThrow('estado_estudio no se pudo insertar');
 
@@ -198,8 +209,12 @@ describe('createEstudioRepository.crear', () => {
       idPaciente: 'p1',
       idHospital: null,
       descripcion: 'Hemograma',
+      fechaEstudio: null,
+      observaciones: null,
       adjuntoUrl: null,
       idCondiciones: [],
+      adjuntos: [],
+      idUsuario: null,
     });
 
     expect(statements.map((sql) => sql.tabla)).toEqual([
@@ -279,6 +294,17 @@ describe('createEstudioRepository.listar', () => {
       false,
     );
   });
+
+  it('resuelve la identidad del paciente con un join', async () => {
+    const { repository, statements } = repoCon((sql) =>
+      esPagina(sql) ? [] : [{ total: 0 }],
+    );
+
+    await repository.listar({ limit: 20, offset: 0 });
+
+    const pagina = statements.find(esPagina);
+    expect(pagina?.joins).toEqual(['paciente', 'persona']);
+  });
 });
 
 describe('createEstudioRepository.registrarEstado', () => {
@@ -289,6 +315,7 @@ describe('createEstudioRepository.registrarEstado', () => {
         numero: 2,
         estado: 'en_revision',
         idUsuario: 'u1',
+        observacion: null,
         fecha,
       },
     ]);
@@ -303,12 +330,14 @@ describe('createEstudioRepository.registrarEstado', () => {
       numero: 2,
       estado: 'en_revision',
       idUsuario: 'u1',
+      observacion: null,
       fecha,
     });
     expect(statements[0].valores).toEqual({
       idEstudio: 'e1',
       idUsuario: 'u1',
       estado: 'en_revision',
+      observacion: null,
     });
   });
 });

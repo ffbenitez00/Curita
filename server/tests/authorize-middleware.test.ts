@@ -345,6 +345,44 @@ describe('createRequireActor con hospitalIdQuery', () => {
   });
 });
 
+describe('createRequireActor con hospitalIdOpcional', () => {
+  it('sin hospital en el query usa el de la vista (global queda null)', async () => {
+    const deps = actorDeps({
+      roles: [{ idRol: 'r1', rolNombre: 'PACIENTE', idHospital: null }],
+    });
+    const actor = createRequireActor(deps)({
+      roles: ['PACIENTE'],
+      hospitalIdQuery: 'hospitalId',
+      hospitalIdOpcional: true,
+      permitirAlcanceGlobal: true,
+    });
+
+    const res = await request(appWithActor(actor))
+      .get('/x/ignorado')
+      .set('X-Rol-Activo', ID_VISTA('r1', null));
+
+    expect(res.status).toBe(200);
+    expect(res.body.idHospitalActivo).toBeNull();
+  });
+
+  it('con hospital en el query sigue validando la asignacion', async () => {
+    const deps = actorDeps({
+      roles: [{ idRol: 'r1', rolNombre: 'MEDICO', idHospital: 'h1' }],
+    });
+    const actor = createRequireActor(deps)({
+      roles: ['MEDICO'],
+      hospitalIdQuery: 'hospitalId',
+      hospitalIdOpcional: true,
+    });
+
+    const res = await request(appWithActor(actor))
+      .get('/x/ignorado?hospitalId=h2')
+      .set('X-Rol-Activo', ID_VISTA('r1', 'h1'));
+
+    expect(res.status).toBe(403);
+  });
+});
+
 describe('createRequireActor con hospitalIdBody', () => {
   const deps = actorDeps({
     roles: [{ idRol: 'r1', rolNombre: 'MEDICO', idHospital: 'h1' }],

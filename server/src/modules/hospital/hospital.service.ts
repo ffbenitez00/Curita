@@ -1,9 +1,11 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { env } from '../../env.js';
 import { AppError } from '../../lib/http-error.js';
+import { ordenarEnMemoria } from '../../lib/orden.js';
 import { isUniqueViolation } from '../../lib/pg-error.js';
+import { carpetaLogo, generarLogoToken, rutaLogo } from './hospital.logo.js';
 import type {
   ConfiguracionHospital,
   HospitalBasico,
@@ -37,11 +39,6 @@ function esPng(buffer: Buffer): boolean {
   );
 }
 
-/** Ruta del logo de un hospital según su id (`{id}.png`). */
-function rutaLogo(id: string): string {
-  return path.join(env.uploadsDir, `${id}.png`);
-}
-
 export interface HospitalService {
   listar(
     query: ListarHospitalesQuery,
@@ -61,11 +58,11 @@ export interface HospitalService {
    */
   reactivar(id: string): Promise<void>;
   /**
-   * Guarda el logo como `{id}.png` (reemplaza si existe). 404 si el hospital
-   * no está activo; 400 si el buffer no es un PNG.
+   * Guarda el logo como `<token>/hospital-logo.png` (reemplaza si existe).
+   * 404 si el hospital no está activo; 400 si el buffer no es un PNG.
    */
   guardarLogo(id: string, buffer: Buffer): Promise<void>;
-  /** Elimina el logo `{id}.png`. 404 si el hospital no está activo. */
+  /** Elimina la carpeta opaca del logo. 404 si el hospital no está activo. */
   eliminarLogo(id: string): Promise<void>;
 }
 
@@ -88,6 +85,38 @@ function errorDuplicado(error: unknown): AppError | undefined {
   return undefined;
 }
 
+/**
+ * Valor ordenable por columna. Se resuelve en memoria porque el listado de
+ * hospitales ya se pagina en memoria (es un catálogo pequeño).
+ */
+function valorOrdenHospital(
+  hospital: HospitalBasico,
+  orden: string,
+): string | number | null {
+  switch (orden) {
+    case 'logo':
+      return hospital.logoUrl;
+    case 'cuit':
+      return hospital.cuit;
+    case 'contacto':
+      return (
+        [hospital.email, hospital.telefono].filter(Boolean).join(' ') || null
+      );
+    case 'direccion':
+      return (
+        [hospital.direccion, hospital.ciudad].filter(Boolean).join(', ') || null
+      );
+    case 'tolerancia':
+      return hospital.minutosTolerancia;
+    case 'estado':
+      // Activos (0) primero en ascendente; dados de baja (1) primero en desc.
+      return hospital.fechaBaja ? 1 : 0;
+    case 'nombre':
+    default:
+      return hospital.nombre;
+  }
+}
+
 export function createHospitalService({
   repository,
 }: {
@@ -104,10 +133,20 @@ export function createHospitalService({
         q: query.q,
         estado: query.estado,
       });
-      const total = items.length;
+
+      // El orden se aplica al conjunto filtrado completo, antes de paginar.
+      const ordenados = query.orden
+        ? ordenarEnMemoria(
+            items,
+            (hospital) => valorOrdenHospital(hospital, query.orden as string),
+            query.direccion,
+            (hospital) => hospital.id,
+          )
+        : items;
+      const total = ordenados.length;
 
       // Aplicar paginación en memoria (la lista de hospitales es pequeña)
-      const itemsPaginados = items.slice(offset, offset + porPagina);
+      const itemsPaginados = ordenados.slice(offset, offset + porPagina);
 
       return { items: itemsPaginados, total };
     },
@@ -199,7 +238,8 @@ export function createHospitalService({
     },
 
     async guardarLogo(id, buffer) {
-      if (!(await repository.existeActivo(id))) {
+      const hospital = await repository.obtenerLogoToken(id);
+      if (!hospital) {
         throw new AppError(404, 'HOSPITAL_NO_ENCONTRADO', SIN_LOGO);
       }
       if (!esPng(buffer)) {
@@ -209,17 +249,52 @@ export function createHospitalService({
           'El logo debe ser un archivo de imagen PNG.',
         );
       }
-      const ruta = rutaLogo(id);
-      await mkdir(path.dirname(ruta), { recursive: true });
-      await writeFile(ruta, buffer);
+
+      // Al reemplazar se conserva el token: la URL del logo no cambia. El token
+      // se crea recién en la primera subida.
+      const token = hospital.logoToken ?? generarLogoToken();
+      const ruta = rutaLogo(token);
+      const carpeta = path.dirname(ruta);
+      const temporal = path.join(carpeta, `.tmp-${randomUUID()}`);
+
+      await mkdir(carpeta, { recursive: true });
+      try {
+        await writeFile(temporal, buffer);
+        // El rename es atomico: nadie ve un PNG parcial mientras se reemplaza.
+        await rename(temporal, ruta);
+      } catch (error) {
+        await rm(temporal, { force: true });
+        throw error;
+      }
+
+      if (!hospital.logoToken) {
+        const actualizado = await repository.actualizarLogoToken(id, token);
+        if (!actualizado) {
+          // El hospital se dio de baja entre la lectura y la escritura.
+          await rm(carpeta, { recursive: true, force: true });
+          throw new AppError(404, 'HOSPITAL_NO_ENCONTRADO', SIN_LOGO);
+        }
+      }
     },
 
     async eliminarLogo(id) {
-      if (!(await repository.existeActivo(id))) {
+      const hospital = await repository.obtenerLogoToken(id);
+      if (!hospital) {
         throw new AppError(404, 'HOSPITAL_NO_ENCONTRADO', SIN_LOGO);
       }
-      // `force: true` ignora el ENOENT: eliminar un logo inexistente es un no-op.
-      await rm(rutaLogo(id), { force: true });
+
+      const actualizado = await repository.actualizarLogoToken(id, null);
+      if (!actualizado) {
+        throw new AppError(404, 'HOSPITAL_NO_ENCONTRADO', SIN_LOGO);
+      }
+
+      if (hospital.logoToken) {
+        // `force: true` ignora un archivo que ya no existe.
+        await rm(carpetaLogo(hospital.logoToken), {
+          recursive: true,
+          force: true,
+        });
+      }
     },
   };
 }

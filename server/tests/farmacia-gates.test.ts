@@ -144,6 +144,40 @@ describe('loteOpciones.hospital (lotes/recetas del hospital)', () => {
   });
 });
 
+describe('loteOpciones.recetasTodas (Recetas del sistema)', () => {
+  it('SUPER_ADMIN, FARMACEUTA y AUDITOR pueden listar recetas ajenas', async () => {
+    const permitidos: RolAsignado[] = [
+      rol('SUPER_ADMIN', null),
+      rol('FARMACEUTA', H1),
+      rol('AUDITOR', H1),
+    ];
+    for (const asignacion of permitidos) {
+      const res = await get(
+        loteOpciones.recetasTodas,
+        asignacion,
+        `?hospitalId=${H1}`,
+      );
+      expect(res.status, asignacion.rolNombre).toBe(200);
+    }
+  });
+
+  it('PACIENTE y MEDICO quedan fuera: tienen sus propias vistas', async () => {
+    const rechazados: RolAsignado[] = [
+      rol('PACIENTE', null),
+      rol('MEDICO', H1),
+    ];
+    for (const asignacion of rechazados) {
+      const res = await get(
+        loteOpciones.recetasTodas,
+        asignacion,
+        `?hospitalId=${H1}`,
+      );
+      expect(res.status, asignacion.rolNombre).toBe(403);
+      expect(res.body.error.code).toBe('FORBIDDEN');
+    }
+  });
+});
+
 describe('loteOpciones.admin (alta de lotes)', () => {
   it('FARMACEUTA, HOSPITAL_ADMIN y SUPER_ADMIN global pueden dar de alta', async () => {
     const permitidos: RolAsignado[] = [

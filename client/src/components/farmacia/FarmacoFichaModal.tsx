@@ -66,6 +66,13 @@ export function FarmacoFichaModal({
       ) : detalle ? (
         <div className="space-y-5">
           <section className="space-y-1">
+            <h4 className="text-sm font-medium">GTIN</h4>
+            <p className="font-mono text-sm text-primary-dark/80">
+              {detalle.gtin}
+            </p>
+          </section>
+
+          <section className="space-y-1">
             <h4 className="text-sm font-medium">Presentación</h4>
             <p className="text-sm text-primary-dark/80">
               {detalle.presentacion ?? '—'}

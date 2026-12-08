@@ -1,6 +1,14 @@
 import {
   Building2,
+  CalendarCheck,
+  CalendarClock,
+  CalendarDays,
+  CalendarPlus,
+  ClipboardCheck,
+  ClipboardList,
+  FileSearch,
   HeartPulse,
+  History,
   LayoutDashboard,
   Pill,
   ReceiptText,
@@ -10,6 +18,7 @@ import {
   ShieldCheck,
   Stethoscope,
   UserRound,
+  Users,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -40,10 +49,16 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: LayoutDashboard,
         roles: ['*'],
       },
+      {
+        label: 'Configuración',
+        to: '/dashboard/configuracion',
+        icon: Settings,
+        roles: ['*'],
+      },
     ],
   },
   {
-    title: 'Gestión',
+    title: 'Administración',
     items: [
       {
         label: 'Hospitales',
@@ -53,16 +68,39 @@ export const NAV_GROUPS: NavGroup[] = [
         permiso: 'hospitales.ver',
       },
       {
+        label: 'Usuarios',
+        to: '/dashboard/usuarios',
+        icon: Users,
+        roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'AUDITOR'],
+        permiso: 'usuarios.ver',
+      },
+      {
+        label: 'Profesionales',
+        to: '/dashboard/profesionales',
+        icon: Stethoscope,
+        // Directorio asistencial: no administra cuentas ni roles de seguridad.
+        // El endpoint de profesionales sigue reservado a administradores.
+        roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN'],
+        permiso: 'profesionales.ver',
+      },
+      {
         label: 'Roles y permisos',
         to: '/dashboard/roles',
         icon: ShieldCheck,
         roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN'],
         permiso: 'roles.ver',
       },
+      {
+        label: 'Auditoría',
+        to: '/dashboard/auditoria',
+        icon: ScrollText,
+        roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'AUDITOR'],
+        permiso: 'auditoria.ver',
+      },
     ],
   },
   {
-    title: 'Operación',
+    title: 'Clínica',
     items: [
       {
         label: 'Pacientes',
@@ -80,15 +118,100 @@ export const NAV_GROUPS: NavGroup[] = [
         permiso: 'pacientes.ver',
       },
       {
-        label: 'Profesionales',
-        to: '/dashboard/profesionales',
-        icon: Stethoscope,
-        // Fusion de /dashboard/usuarios con /dashboard/profesionales: el panel
-        // queda reservado a los administradores (mismo acceso que tenia la
-        // vista de usuarios).
-        roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN'],
-        permiso: 'usuarios.ver',
+        label: 'Emitir receta',
+        to: '/dashboard/recetas/emitir',
+        icon: NotebookPen,
+        roles: ['SUPER_ADMIN', 'MEDICO'],
+        permiso: 'recetas.emitir',
       },
+      {
+        label: 'Mis emisiones',
+        to: '/dashboard/recetas/emitidas',
+        icon: ReceiptText,
+        // Vista independiente del médico: el servidor fuerza el prescriptor
+        // desde la sesión, así que aquí solo aparecen sus propias recetas.
+        roles: ['SUPER_ADMIN', 'MEDICO'],
+        permiso: 'recetas.ver',
+      },
+      {
+        label: 'Estudios',
+        to: '/dashboard/estudios',
+        icon: FileSearch,
+        // Verificacion de estudios: aprobar/rechazar materializa condiciones.
+        roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'MEDICO'],
+        permiso: 'estudios.verificar',
+      },
+      {
+        label: 'Condiciones y contraindicaciones',
+        to: '/dashboard/condiciones',
+        icon: HeartPulse,
+        // La nav sigue la vista: con `condiciones.ver` se ve en modo lectura;
+        // la escritura (gestionar) se resuelve dentro de la pagina, como en
+        // `/dashboard/roles` con `HOSPITAL_ADMIN`.
+        roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'MEDICO'],
+        permiso: 'condiciones.ver',
+      },
+    ],
+  },
+  {
+    title: 'Turnos',
+    items: [
+      {
+        label: 'Mi agenda',
+        to: '/dashboard/mi-agenda',
+        icon: CalendarCheck,
+        // Agenda personal del médico: sus turnos como profesional, con el
+        // paciente asignado y los horarios que siguen disponibles.
+        roles: ['MEDICO'],
+        permiso: 'turnos.ver',
+      },
+      {
+        label: 'Turnos',
+        to: '/dashboard/turnos',
+        icon: CalendarDays,
+        // Agenda del hospital: programar tandas (administradores) y brindar
+        // turnos por DNI (recepción). La autoridad la da `turnos.ver`.
+        roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'RECEPCIONISTA'],
+        permiso: 'turnos.ver',
+      },
+      {
+        label: 'Recepción',
+        to: '/dashboard/recepcion',
+        icon: ClipboardCheck,
+        // Panel operativo del dia: recepcionar y asignar turnos.
+        roles: ['SUPER_ADMIN', 'HOSPITAL_ADMIN', 'RECEPCIONISTA'],
+        permiso: 'turnos.recepcionar',
+      },
+      {
+        label: 'Sala de espera',
+        to: '/dashboard/sala-espera',
+        icon: ClipboardList,
+        // Vista clínica del médico: iniciar y continuar las atenciones del día.
+        // Es parte del flujo del turno aunque la acción sea clínica.
+        roles: ['SUPER_ADMIN', 'MEDICO'],
+        permiso: 'turnos.atender',
+      },
+      {
+        label: 'Solicitar turno',
+        to: '/dashboard/solicitar-turno',
+        icon: CalendarPlus,
+        // Portal del paciente: reservar turnos disponibles de todos los hospitales.
+        roles: ['PACIENTE'],
+        permiso: 'turnos.solicitar',
+      },
+      {
+        label: 'Mis turnos',
+        to: '/dashboard/mis-turnos',
+        icon: CalendarClock,
+        // Portal del paciente: ver y cancelar las solicitudes propias.
+        roles: ['PACIENTE'],
+        permiso: 'turnos.solicitar',
+      },
+    ],
+  },
+  {
+    title: 'Farmacia',
+    items: [
       {
         label: 'Farmacia',
         to: '/dashboard/farmacia',
@@ -105,40 +228,34 @@ export const NAV_GROUPS: NavGroup[] = [
         roles: ['SUPER_ADMIN', 'FARMACEUTA', 'AUDITOR'],
         permiso: 'recetas.ver',
       },
-      {
-        label: 'Emitir receta',
-        to: '/dashboard/recetas/emitir',
-        icon: NotebookPen,
-        roles: ['SUPER_ADMIN', 'MEDICO'],
-        permiso: 'recetas.emitir',
-      },
-      {
-        label: 'Condiciones y contraindicaciones',
-        to: '/dashboard/condiciones',
-        icon: HeartPulse,
-        // La nav sigue la vista: con `condiciones.ver` se ve en modo lectura;
-        // la escritura (gestionar) se resuelve dentro de la pagina, como en
-        // `/dashboard/roles` con `HOSPITAL_ADMIN`.
-        roles: ['SUPER_ADMIN', 'MEDICO'],
-        permiso: 'condiciones.ver',
-      },
     ],
   },
   {
-    title: 'Sistema',
+    title: 'Mi salud',
     items: [
       {
-        label: 'Auditoría',
-        to: '/dashboard/auditoria',
-        icon: ScrollText,
-        roles: ['SUPER_ADMIN', 'AUDITOR'],
-        permiso: 'auditoria.ver',
+        label: 'Mis estudios',
+        to: '/dashboard/mis-estudios',
+        icon: FileSearch,
+        // Portal del paciente: cargar estudios con sus condiciones y archivos.
+        roles: ['PACIENTE'],
+        permiso: 'estudios.subir',
       },
       {
-        label: 'Configuración',
-        to: '/dashboard/configuracion',
-        icon: Settings,
-        roles: ['*'],
+        label: 'Mis recetas',
+        to: '/dashboard/mis-recetas',
+        icon: ReceiptText,
+        // Portal del paciente: recetas emitidas en todos los hospitales.
+        roles: ['PACIENTE'],
+        permiso: 'recetas.ver',
+      },
+      {
+        label: 'Mi historial',
+        to: '/dashboard/mi-historial',
+        icon: History,
+        // Portal del paciente: historial clínico propio de todos los hospitales.
+        roles: ['PACIENTE'],
+        permiso: 'historial.propio',
       },
     ],
   },
@@ -166,9 +283,29 @@ export function filtrarNavGrupos(
   }).filter((grupo) => grupo.items.length > 0);
 }
 
+/**
+ * Roles de la vista para una ruta del dashboard, tomados del item de nav.
+ * `undefined` = acceso general (cualquier rol con el permiso). Es la fuente
+ * única para que la guarda de ruta no diverja del menú: hay permisos
+ * compartidos con otras funciones y ocultar el link no protege la URL.
+ */
+export function rolesDeVista(to: string): string[] | undefined {
+  const item = NAV_GROUPS.flatMap((grupo) => grupo.items).find(
+    (item) => item.to === to,
+  );
+  if (!item || item.roles.includes('*')) return undefined;
+  return item.roles;
+}
+
 export function labelForPath(pathname: string): string {
   if (pathname === '/dashboard' || pathname === '/dashboard/') {
     return 'Dashboard';
+  }
+  if (/^\/dashboard\/pacientes\/[^/]+\/historial$/.test(pathname)) {
+    return 'Historial clínico';
+  }
+  if (/^\/dashboard\/atencion\/[^/]+$/.test(pathname)) {
+    return 'Atención médica';
   }
   const match = NAV_GROUPS.flatMap((grupo) => grupo.items).find(
     (item) => item.to === pathname,

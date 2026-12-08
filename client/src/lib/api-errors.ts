@@ -17,12 +17,28 @@ export function erroresPorCampo(error: unknown): Record<string, string> {
   return errores;
 }
 
-/** Mensaje de error para un Toast: el detalle del server si lo hay. */
+/** Mensaje de error para UI: prioriza mensajes legibles para el usuario. */
 export function mensajeDeError(error: unknown): string | undefined {
   if (error instanceof ApiError) {
-    return error.details[0]?.message ?? error.message;
+    if (error.code === 'ROL_NO_SELECCIONADO') {
+      return 'Tu rol actual no habilita esta operación. Cambiá la vista o el contexto.';
+    }
+    if (
+      error.status === 403 ||
+      error.code === 'PERMISO_INSUFICIENTE' ||
+      error.code === 'FORBIDDEN'
+    ) {
+      return 'No tenés permisos suficientes para realizar esta operación.';
+    }
+    return error.message || error.details[0]?.message;
   }
   return undefined;
+}
+
+/** Primer `details` con ese `field` (p. ej. `idUsuario`, `idPersona`). */
+export function detalleDe(error: unknown, campo: string): string | undefined {
+  if (!(error instanceof ApiError)) return undefined;
+  return error.details.find((detail) => detail.field === campo)?.message;
 }
 
 /** 403 del server: la vista activa no cubre la operacion pero otro rol asignado sí. */

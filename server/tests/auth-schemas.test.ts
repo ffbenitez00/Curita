@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { signUpSchema } from '../src/modules/auth/auth.schemas.js';
+import {
+  actualizarPerfilSchema,
+  signUpSchema,
+} from '../src/modules/auth/auth.schemas.js';
 
 const validInput = {
   nombre: 'Ana',
@@ -149,5 +152,30 @@ describe('signUpSchema', () => {
         'passwordConfirmation',
       ),
     ).toBe('Confirmá tu contraseña.');
+  });
+});
+
+describe('actualizarPerfilSchema', () => {
+  it('acepta email, teléfono y obra social, y descarta campos de identidad', () => {
+    const result = actualizarPerfilSchema.safeParse({
+      passwordActual: 'secreto123',
+      email: 'ana@example.com',
+      telefono: '299 123 4567',
+      obraSocial: '  OSDE  ',
+      nombre: 'Otro nombre',
+      apellido: 'Otro apellido',
+      numeroDocumento: 99999999,
+      numeroMatricula: 'MAT-999',
+    });
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data).toEqual({
+        passwordActual: 'secreto123',
+        email: 'ana@example.com',
+        telefono: '299 123 4567',
+        obraSocial: 'OSDE',
+      });
+    }
   });
 });

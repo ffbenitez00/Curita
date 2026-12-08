@@ -1,11 +1,11 @@
 import { PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import { useEffect } from 'react';
-import { Link, NavLink } from 'react-router';
+import { Link, useLocation } from 'react-router';
 
 import { Logo } from '@/components/Logo';
 import { useVista } from '@/context';
 import { useTienePermiso } from '@/hooks/useTienePermiso';
-import { filtrarNavGrupos } from '@/lib/dashboard-nav';
+import { NAV_GROUPS, filtrarNavGrupos } from '@/lib/dashboard-nav';
 
 type Props = {
   /** Abre el cajon movil (solo aplica por debajo del corte `lg`). */
@@ -81,7 +81,22 @@ export function SidebarNavigation({
 }) {
   const { vistaActiva } = useVista();
   const tienePermiso = useTienePermiso();
+  const { pathname } = useLocation();
   const grupos = filtrarNavGrupos(vistaActiva?.nombre ?? null, tienePermiso);
+
+  // Varios items comparten prefijo (`/recetas` y `/recetas/emitidas`). Resalta
+  // solo el más específico para que una ruta hija no pinte también al padre.
+  const rutaActiva = NAV_GROUPS.flatMap((grupo) => grupo.items)
+    .filter(
+      (item) => pathname === item.to || pathname.startsWith(`${item.to}/`),
+    )
+    .reduce<string | null>(
+      (masEspecifica, item) =>
+        !masEspecifica || item.to.length > masEspecifica.length
+          ? item.to
+          : masEspecifica,
+      null,
+    );
 
   if (grupos.length === 0) {
     return null;
@@ -106,27 +121,25 @@ export function SidebarNavigation({
           <ul className="space-y-1">
             {grupo.items.map((item) => (
               <li key={item.to}>
-                <NavLink
+                <Link
                   to={item.to}
-                  end={item.to === '/dashboard'}
                   onClick={onNavigate}
                   title={minimizada ? item.label : undefined}
                   aria-label={minimizada ? item.label : undefined}
-                  className={({ isActive }) =>
-                    `flex min-h-9 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                      minimizada ? 'justify-center' : ''
-                    } ${
-                      isActive
-                        ? 'bg-primary-dark text-pure-white'
-                        : 'text-primary-dark/80 hover:bg-primary-lighter'
-                    }`
-                  }
+                  aria-current={item.to === rutaActiva ? 'page' : undefined}
+                  className={`flex min-h-9 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                    minimizada ? 'justify-center' : ''
+                  } ${
+                    item.to === rutaActiva
+                      ? 'bg-primary-dark text-pure-white'
+                      : 'text-primary-dark/80 hover:bg-primary-lighter'
+                  }`}
                 >
                   <item.icon className="size-4 shrink-0" aria-hidden="true" />
                   <span className={minimizada ? 'sr-only' : undefined}>
                     {item.label}
                   </span>
-                </NavLink>
+                </Link>
               </li>
             ))}
           </ul>
@@ -153,8 +166,9 @@ export function SidebarFooter({
 /**
  * El sidebar tiene dos presentaciones:
  *
- * - Escritorio (`lg` y mas): una columna fija al costado con altura completa
- *   (`lg:sticky lg:top-0 lg:h-screen`); en modo iconos se reduce a `w-16`.
+ * - Escritorio (`lg` y mas): una columna fija al costado con la altura del
+ *   shell (`lg:h-full`); el shell ya tiene alto fijo, asi que no scrollea con
+ *   el contenido. En modo iconos se reduce a `w-16`.
  * - Movil (menos de `lg`): un cajon que se desliza desde la izquierda cuando
  *   `open` es `true`, con backdrop para cerrarlo. El boton que lo abre vive en
  *   `DashboardHeader` y solo se ve en movil. El modo iconos no aplica: el cajon
@@ -190,7 +204,7 @@ export function Sidebar({
   return (
     <>
       <aside
-        className={`hidden shrink-0 flex-col border-r border-border bg-pure-white lg:sticky lg:top-0 lg:flex lg:h-screen ${
+        className={`hidden shrink-0 flex-col border-r border-border bg-pure-white lg:flex lg:h-full ${
           minimizada ? 'lg:w-16' : 'lg:w-52'
         }`}
       >

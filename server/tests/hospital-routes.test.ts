@@ -85,7 +85,7 @@ describe('GET /hospitales', () => {
         ciudad: null,
         provincia: null,
         minutosTolerancia: 0,
-        logoUrl: '/logos/11111111-1111-4111-8111-111111111111.png',
+        logoUrl: '/logos/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/hospital-logo.png',
       },
     ];
     const service = buildService({

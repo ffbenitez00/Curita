@@ -13,6 +13,7 @@ function buildService(overrides: Partial<AuthService> = {}): AuthService {
     checkDocumento: vi.fn(),
     checkEmail: vi.fn(),
     signIn: vi.fn(),
+    agregarPaciente: vi.fn(),
     getSession: vi.fn(),
     cambiarPassword: vi.fn(),
     actualizarPerfil: vi.fn(),
@@ -142,7 +143,9 @@ describe('POST /auth/sign-up', () => {
 
 describe('POST /auth/availability', () => {
   it('informa que el documento está disponible', async () => {
-    const checkDocumento = vi.fn().mockResolvedValue({ disponible: true });
+    const checkDocumento = vi
+      .fn()
+      .mockResolvedValue({ estado: 'disponible', verificable: false });
     const app = createApp({ authService: buildService({ checkDocumento }) });
 
     const response = await request(app)
@@ -150,12 +153,47 @@ describe('POST /auth/availability', () => {
       .send({ numeroDocumento: '30123456' });
 
     expect(response.status).toBe(200);
-    expect(response.body).toEqual({ numeroDocumentoDisponible: true });
-    expect(checkDocumento).toHaveBeenCalledWith(30123456);
+    expect(response.body).toEqual({
+      numeroDocumentoDisponible: true,
+      estadoDocumento: 'disponible',
+      verificable: false,
+    });
+    expect(checkDocumento).toHaveBeenCalledWith(30123456, undefined);
+  });
+
+  it('devuelve el prefill verificado de una ficha sin cuenta', async () => {
+    const checkDocumento = vi.fn().mockResolvedValue({
+      estado: 'registrable',
+      verificable: true,
+      prefill: {
+        nombre: 'Ana',
+        apellido: 'Pérez',
+        fechaNacimiento: '1990-05-14',
+        sexo: 'Femenino',
+        telefono: '+54 11 5555 1234',
+        domicilio: 'Av. Siempre Viva 742',
+        email: 'ana@example.com',
+      },
+    });
+    const app = createApp({ authService: buildService({ checkDocumento }) });
+
+    const response = await request(app).post('/auth/availability').send({
+      numeroDocumento: '30123456',
+      fechaNacimiento: '1990-05-14',
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      numeroDocumentoDisponible: false,
+      estadoDocumento: 'registrable',
+      verificable: true,
+      prefill: { nombre: 'Ana', apellido: 'Pérez' },
+    });
+    expect(checkDocumento).toHaveBeenCalledWith(30123456, '1990-05-14');
   });
 
   it('informa que el email ya está registrado, normalizado', async () => {
-    const checkEmail = vi.fn().mockResolvedValue({ disponible: false });
+    const checkEmail = vi.fn().mockResolvedValue({ estado: 'registrado' });
     const app = createApp({ authService: buildService({ checkEmail }) });
 
     const response = await request(app)
@@ -163,13 +201,18 @@ describe('POST /auth/availability', () => {
       .send({ email: '  Ana@Example.COM  ' });
 
     expect(response.status).toBe(200);
-    expect(response.body).toEqual({ emailDisponible: false });
-    expect(checkEmail).toHaveBeenCalledWith('ana@example.com');
+    expect(response.body).toEqual({
+      emailDisponible: false,
+      estadoEmail: 'registrado',
+    });
+    expect(checkEmail).toHaveBeenCalledWith('ana@example.com', undefined);
   });
 
   it('verifica ambos campos cuando se envían juntos', async () => {
-    const checkDocumento = vi.fn().mockResolvedValue({ disponible: true });
-    const checkEmail = vi.fn().mockResolvedValue({ disponible: false });
+    const checkDocumento = vi
+      .fn()
+      .mockResolvedValue({ estado: 'disponible', verificable: false });
+    const checkEmail = vi.fn().mockResolvedValue({ estado: 'registrado' });
     const app = createApp({
       authService: buildService({ checkDocumento, checkEmail }),
     });
@@ -181,8 +224,12 @@ describe('POST /auth/availability', () => {
     expect(response.status).toBe(200);
     expect(response.body).toEqual({
       numeroDocumentoDisponible: true,
+      estadoDocumento: 'disponible',
+      verificable: false,
       emailDisponible: false,
+      estadoEmail: 'registrado',
     });
+    expect(checkEmail).toHaveBeenCalledWith('ana@example.com', 30123456);
   });
 
   it('responde 400 cuando no se envía ningún dato', async () => {

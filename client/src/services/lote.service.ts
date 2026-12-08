@@ -1,5 +1,6 @@
 import { apiFetch } from '@/lib/http';
 import type {
+  ActualizarLoteRequest,
   CrearLoteRequest,
   ListarLotesQuery,
   ListarLotesResponse,
@@ -14,6 +15,9 @@ export function listar(query: ListarLotesQuery): Promise<ListarLotesResponse> {
     pagina: String(query.pagina),
     porPagina: String(query.porPagina),
   });
+  if (query.q) params.set('q', query.q);
+  if (query.orden) params.set('orden', query.orden);
+  if (query.direccion) params.set('direccion', query.direccion);
   return apiFetch<ListarLotesResponse>(`/lotes?${params.toString()}`);
 }
 
@@ -30,6 +34,16 @@ export function listarStock(
 export function crear(payload: CrearLoteRequest): Promise<{ id: string }> {
   return apiFetch<{ id: string }>('/lotes', {
     method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function actualizar(
+  id: string,
+  payload: ActualizarLoteRequest,
+): Promise<{ id: string }> {
+  return apiFetch<{ id: string }>(`/lotes/${id}`, {
+    method: 'PATCH',
     body: JSON.stringify(payload),
   });
 }

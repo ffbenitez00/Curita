@@ -11,6 +11,8 @@ function buildService(
 ): ProfesionalService {
   return {
     listar: vi.fn().mockResolvedValue({ filas: [], total: 0 }),
+    disponibilidad: vi.fn().mockResolvedValue({ estado: 'disponible' }),
+    crear: vi.fn().mockResolvedValue({ idPersona: 'p1' }),
     registrarMedico: vi.fn().mockResolvedValue({ idPersona: 'p1' }),
     registrarEnfermero: vi.fn().mockResolvedValue({ idPersona: 'p1' }),
     registrarFarmaceuta: vi.fn().mockResolvedValue({ idPersona: 'p1' }),
@@ -18,6 +20,11 @@ function buildService(
       idPersona: 'p1',
       idEspecialidad: 'e1',
       estado: 'insertada',
+    }),
+    quitarEspecialidad: vi.fn().mockResolvedValue({
+      idPersona: 'p1',
+      idEspecialidad: 'e1',
+      estado: 'dada_de_baja',
     }),
     listarEspecialidades: vi.fn().mockResolvedValue([]),
     crearEspecialidad: vi.fn().mockResolvedValue({ id: 'e1' }),
@@ -70,12 +77,15 @@ describe('GET /profesionales', () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ filas: [], total: 0 });
-    expect(service.listar).toHaveBeenCalledWith({
-      idEspecialidad: undefined,
-      soloActivos: true,
-      limit: 20,
-      offset: 0,
-    });
+    expect(service.listar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        idEspecialidad: undefined,
+        soloActivos: true,
+        limit: 20,
+        offset: 0,
+      }),
+      undefined,
+    );
   });
 
   it('calcula el offset desde la pagina', async () => {
@@ -84,6 +94,7 @@ describe('GET /profesionales', () => {
 
     expect(service.listar).toHaveBeenCalledWith(
       expect.objectContaining({ limit: 10, offset: 20 }),
+      undefined,
     );
   });
 
@@ -186,10 +197,14 @@ describe('POST /profesionales/:idPersona/especialidades', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.estado).toBe('insertada');
-    expect(service.asignarEspecialidad).toHaveBeenCalledWith({
-      idPersona: UUID,
-      idEspecialidad: '22222222-2222-4222-8222-222222222222',
-    });
+    expect(service.asignarEspecialidad).toHaveBeenCalledWith(
+      {
+        idPersona: UUID,
+        idEspecialidad: '22222222-2222-4222-8222-222222222222',
+        idHospital: undefined,
+      },
+      undefined,
+    );
   });
 
   it('responde 400 si el idPersona del path no es un uuid', async () => {

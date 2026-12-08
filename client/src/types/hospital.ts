@@ -16,11 +16,11 @@ export type Hospital = {
   ciudad: string | null;
   provincia: string | null;
   /**
-   * URL pública del logo (`/logos/{id}.png`). La presencia real del archivo
-   * no se chequea en el listado: para mostrar se usa `urlLogo(id)` de
-   * `@/lib/logo`, que resuelve el fallback por vista.
+   * URL pública del logo (`/logos/{token}/hospital-logo.png`) o `null` si el
+   * hospital no tiene. La presencia real del archivo no se chequea en el
+   * listado: `HospitalLogo` resuelve el fallback por vista.
    */
-  logoUrl: string;
+  logoUrl: string | null;
   /** 0 cuando no está configurado (default del negocio). */
   minutosTolerancia: number;
   /** Timestamp ISO de la baja lógica; `null` = hospital activo. */
@@ -39,6 +39,8 @@ export type FiltroHospitalEstado = 'activos' | 'baja' | 'todos';
 export type ListarHospitalesQuery = {
   q?: string;
   estado?: FiltroHospitalEstado;
+  orden?: string;
+  direccion?: 'asc' | 'desc';
   pagina?: number;
   porPagina?: number;
 };

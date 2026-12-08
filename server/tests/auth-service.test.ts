@@ -12,6 +12,10 @@ import type {
   PersonaCreada,
   PersonaRepository,
 } from '../src/modules/persona/persona.repository.js';
+import type {
+  MatriculaProfesional,
+  ProfesionalRepository,
+} from '../src/modules/profesional/profesional.repository.js';
 import type { RolRepository } from '../src/modules/rol/rol.repository.js';
 import type { UsuarioRolRepository } from '../src/modules/usuario/usuarioRol.repository.js';
 import type { UsuarioRepository } from '../src/modules/usuario/usuario.repository.js';
@@ -31,33 +35,37 @@ const input = {
   passwordConfirmation: 'secreto123',
 };
 
+const PERSONA_FICHA: PersonaCreada = {
+  id: 'persona-1',
+  nombre: 'Ana',
+  apellido: 'Pérez',
+  numeroDocumento: 30123456,
+  fechaNacimiento: '1990-05-14',
+  sexo: 'Femenino',
+  telefono: '+54 11 5555 1234',
+  email: 'ana@example.com',
+  domicilio: 'Av. Siempre Viva 742',
+};
+
 function buildDeps(overrides?: {
   persona?: Partial<PersonaRepository>;
   usuario?: Partial<UsuarioRepository>;
   rol?: Partial<RolRepository>;
   usuarioRol?: Partial<UsuarioRolRepository>;
   paciente?: Partial<PacienteRepository>;
+  profesional?: Pick<ProfesionalRepository, 'listarMatriculas'>;
   permiso?: Partial<PermisoRepository>;
   hospital?: Partial<HospitalRepository>;
   tokenService?: Partial<TokenService>;
   hasher?: Partial<PasswordHasher>;
 }) {
-  const personaCreada: PersonaCreada = {
-    id: 'persona-1',
-    nombre: 'Ana',
-    apellido: 'Pérez',
-    numeroDocumento: 30123456,
-    fechaNacimiento: '1990-05-14',
-    sexo: 'Femenino',
-    telefono: '+54 11 5555 1234',
-    email: 'ana@example.com',
-    domicilio: 'Av. Siempre Viva 742',
-  };
+  const personaCreada: PersonaCreada = PERSONA_FICHA;
   const persona: PersonaRepository = {
     buscarPorNumeroDocumento: vi.fn().mockResolvedValue(undefined),
     buscarPorEmail: vi.fn().mockResolvedValue(undefined),
     buscarPorEmailExcluyendo: vi.fn().mockResolvedValue(undefined),
     crear: vi.fn().mockResolvedValue(personaCreada),
+    obtenerPorId: vi.fn().mockResolvedValue(personaCreada),
     actualizar: vi.fn().mockResolvedValue(personaCreada),
     ...overrides?.persona,
   };
@@ -67,9 +75,13 @@ function buildDeps(overrides?: {
       .mockResolvedValue({ id: 'usuario-1', personaId: 'persona-1' }),
     buscarPorEmailConCredenciales: vi.fn().mockResolvedValue(undefined),
     buscarActivoPorId: vi.fn().mockResolvedValue(undefined),
+    buscarPorId: vi.fn().mockResolvedValue(undefined),
+    buscarPorPersona: vi.fn().mockResolvedValue(undefined),
     buscarPasswordHashPorId: vi.fn().mockResolvedValue('hash'),
+    listar: vi.fn().mockResolvedValue({ items: [], total: 0 }),
     listarPorHospital: vi.fn().mockResolvedValue({ items: [], total: 0 }),
     actualizarPasswordHash: vi.fn().mockResolvedValue(undefined),
+    resetearPassword: vi.fn().mockResolvedValue(undefined),
     darDeBaja: vi.fn().mockResolvedValue(undefined),
     reactivar: vi.fn().mockResolvedValue(undefined),
     ...overrides?.usuario,
@@ -84,7 +96,14 @@ function buildDeps(overrides?: {
   };
   const usuarioRol: UsuarioRolRepository = {
     asignar: vi.fn().mockResolvedValue(undefined),
+    crearAsignacion: vi.fn().mockResolvedValue(undefined),
     listarAsignacionesActivas: vi.fn().mockResolvedValue([]),
+    listarTodasPorUsuario: vi.fn().mockResolvedValue([]),
+    listarActivasDeUsuarios: vi.fn().mockResolvedValue([]),
+    buscarAsignacionPorId: vi.fn().mockResolvedValue(undefined),
+    buscarAsignacionActivaPorRol: vi.fn().mockResolvedValue(undefined),
+    revocarAsignacion: vi.fn().mockResolvedValue(undefined),
+    contarAsignacionesActivas: vi.fn().mockResolvedValue(0),
     listarPorUsuario: vi.fn().mockResolvedValue([]),
     listarPorHospital: vi.fn().mockResolvedValue([]),
     darDeBajaAsignacion: vi.fn().mockResolvedValue(undefined),
@@ -93,14 +112,21 @@ function buildDeps(overrides?: {
   };
   const paciente: PacienteRepository = {
     crear: vi.fn().mockResolvedValue({ personaId: 'persona-1' }),
+    asegurarActivo: vi.fn().mockResolvedValue({ personaId: 'persona-1' }),
     buscarPorUsuario: vi.fn().mockResolvedValue(undefined),
     listar: vi.fn().mockResolvedValue({ filas: [], total: 0 }),
     obtenerPorId: vi.fn().mockResolvedValue(undefined),
+    listarCondiciones: vi.fn().mockResolvedValue([]),
+    actualizar: vi.fn().mockResolvedValue(undefined),
     crearPersonaYPaciente: vi
       .fn()
       .mockResolvedValue({ idPersona: 'persona-1' }),
     ...overrides?.paciente,
   };
+  const profesional = {
+    listarMatriculas: vi.fn().mockResolvedValue([] as MatriculaProfesional[]),
+    ...overrides?.profesional,
+  } as unknown as ProfesionalRepository;
   const permiso: PermisoRepository = {
     listarNombresAgrupadosPorRol: vi.fn().mockResolvedValue(new Map()),
     listarActivos: vi.fn().mockResolvedValue([]),
@@ -119,6 +145,8 @@ function buildDeps(overrides?: {
     marcarBaja: vi.fn().mockResolvedValue(true),
     reactivar: vi.fn().mockResolvedValue(false),
     existeActivo: vi.fn().mockResolvedValue(true),
+    obtenerLogoToken: vi.fn().mockResolvedValue(undefined),
+    actualizarLogoToken: vi.fn().mockResolvedValue(true),
     ...overrides?.hospital,
   };
   const tokenService: TokenService = {
@@ -147,8 +175,10 @@ function buildDeps(overrides?: {
     personaRepository: persona,
     usuarioRepository: usuario,
     usuarioRolRepository: usuarioRol,
+    pacienteRepository: paciente,
     permisoRepository: permiso,
     hospitalRepository: hospital,
+    profesionalRepository: profesional,
     tokenService,
     expiresInSeconds: 28800,
   };
@@ -160,6 +190,7 @@ function buildDeps(overrides?: {
     rol,
     usuarioRol,
     paciente,
+    profesional,
     permiso,
     hospital,
     tokenService,
@@ -209,9 +240,15 @@ describe('authService.signUp', () => {
   it('rechaza un documento ya registrado sin crear nada', async () => {
     const { service, persona, usuario } = buildDeps({
       persona: {
-        buscarPorNumeroDocumento: vi
-          .fn()
-          .mockResolvedValue({ id: 'existente' }),
+        buscarPorNumeroDocumento: vi.fn().mockResolvedValue(PERSONA_FICHA),
+      },
+      usuario: {
+        buscarPorPersona: vi.fn().mockResolvedValue({
+          id: 'usuario-existente',
+          fechaBaja: null,
+          nombre: 'Ana',
+          apellido: 'Pérez',
+        }),
       },
     });
 
@@ -219,8 +256,140 @@ describe('authService.signUp', () => {
       status: 409,
       code: 'DOCUMENT_ALREADY_REGISTERED',
     });
+    expect(persona.actualizar).not.toHaveBeenCalled();
     expect(persona.crear).not.toHaveBeenCalled();
     expect(usuario.crear).not.toHaveBeenCalled();
+  });
+
+  it('rechaza un documento cuyo usuario está dado de baja', async () => {
+    const { service, persona, usuario } = buildDeps({
+      persona: {
+        buscarPorNumeroDocumento: vi.fn().mockResolvedValue(PERSONA_FICHA),
+      },
+      usuario: {
+        buscarPorPersona: vi.fn().mockResolvedValue({
+          id: 'usuario-baja',
+          fechaBaja: new Date('2026-01-01'),
+          nombre: 'Ana',
+          apellido: 'Pérez',
+        }),
+      },
+    });
+
+    await expect(service.signUp(input)).rejects.toMatchObject({
+      status: 409,
+      code: 'DOCUMENT_ALREADY_REGISTERED',
+    });
+    expect(persona.actualizar).not.toHaveBeenCalled();
+    expect(usuario.crear).not.toHaveBeenCalled();
+  });
+
+  it('vincula una cuenta nueva a la ficha de recepción y no duplica el paciente', async () => {
+    const { service, persona, usuario, paciente } = buildDeps({
+      persona: {
+        buscarPorNumeroDocumento: vi.fn().mockResolvedValue(PERSONA_FICHA),
+        buscarPorEmailExcluyendo: vi.fn().mockResolvedValue(undefined),
+        actualizar: vi.fn().mockResolvedValue({
+          ...PERSONA_FICHA,
+          telefono: '+54 11 4444 0000',
+        }),
+      },
+      paciente: {
+        asegurarActivo: vi.fn().mockResolvedValue({ personaId: 'persona-1' }),
+      },
+    });
+
+    const result = await service.signUp({
+      ...input,
+      telefono: '+54 11 4444 0000',
+    });
+
+    expect(persona.actualizar).toHaveBeenCalledWith('persona-1', {
+      nombre: 'Ana',
+      apellido: 'Pérez',
+      fechaNacimiento: '1990-05-14',
+      sexo: 'Femenino',
+      telefono: '+54 11 4444 0000',
+      email: 'ana@example.com',
+      domicilio: 'Av. Siempre Viva 742',
+    });
+    expect(persona.crear).not.toHaveBeenCalled();
+    expect(usuario.crear).toHaveBeenCalledWith({
+      personaId: 'persona-1',
+      passwordHash: 'hash-seguro',
+    });
+    expect(paciente.asegurarActivo).toHaveBeenCalledWith('persona-1');
+    expect(paciente.crear).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      personaId: 'persona-1',
+      numeroDocumento: 30123456,
+      email: 'ana@example.com',
+    });
+  });
+
+  it('asegura la fila de paciente si la ficha de recepción no la tenía', async () => {
+    const { service, paciente } = buildDeps({
+      persona: {
+        buscarPorNumeroDocumento: vi.fn().mockResolvedValue(PERSONA_FICHA),
+        buscarPorEmailExcluyendo: vi.fn().mockResolvedValue(undefined),
+      },
+    });
+
+    await service.signUp(input);
+
+    expect(paciente.asegurarActivo).toHaveBeenCalledWith('persona-1');
+  });
+
+  it('rechaza el onboarding si la fecha de nacimiento no coincide', async () => {
+    const { service, persona, usuario } = buildDeps({
+      persona: {
+        buscarPorNumeroDocumento: vi.fn().mockResolvedValue(PERSONA_FICHA),
+      },
+    });
+
+    await expect(
+      service.signUp({ ...input, fechaNacimiento: '1991-01-01' }),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: 'DOCUMENTO_NO_VERIFICADO',
+    });
+    expect(persona.actualizar).not.toHaveBeenCalled();
+    expect(usuario.crear).not.toHaveBeenCalled();
+  });
+
+  it('permite completar la fecha si la ficha no la tenía cargada', async () => {
+    const { service, persona } = buildDeps({
+      persona: {
+        buscarPorNumeroDocumento: vi
+          .fn()
+          .mockResolvedValue({ ...PERSONA_FICHA, fechaNacimiento: null }),
+        buscarPorEmailExcluyendo: vi.fn().mockResolvedValue(undefined),
+      },
+    });
+
+    await service.signUp(input);
+
+    expect(persona.actualizar).toHaveBeenCalledWith(
+      'persona-1',
+      expect.objectContaining({ fechaNacimiento: '1990-05-14' }),
+    );
+  });
+
+  it('rechaza si el email de la ficha pertenece a otra persona', async () => {
+    const { service, persona } = buildDeps({
+      persona: {
+        buscarPorNumeroDocumento: vi.fn().mockResolvedValue(PERSONA_FICHA),
+        buscarPorEmailExcluyendo: vi
+          .fn()
+          .mockResolvedValue({ id: 'otra-persona' }),
+      },
+    });
+
+    await expect(service.signUp(input)).rejects.toMatchObject({
+      status: 409,
+      code: 'EMAIL_ALREADY_REGISTERED',
+    });
+    expect(persona.actualizar).not.toHaveBeenCalled();
   });
 
   it('rechaza un correo ya registrado sin crear nada', async () => {
@@ -258,7 +427,7 @@ describe('authService.signUp', () => {
       idRol: 'rol-paciente',
       idHospital: null,
     });
-    expect(paciente.crear).toHaveBeenCalledWith({ personaId: 'persona-1' });
+    expect(paciente.asegurarActivo).toHaveBeenCalledWith('persona-1');
   });
 
   it('falla con 500 si el rol PACIENTE no está sembrado', async () => {
@@ -271,7 +440,7 @@ describe('authService.signUp', () => {
       code: 'REQUIRED_ROLE_MISSING',
     });
     expect(usuarioRol.asignar).not.toHaveBeenCalled();
-    expect(paciente.crear).not.toHaveBeenCalled();
+    expect(paciente.asegurarActivo).not.toHaveBeenCalled();
   });
 });
 
@@ -280,21 +449,86 @@ describe('authService.checkDocumento', () => {
     const { service } = buildDeps();
 
     await expect(service.checkDocumento(30123456)).resolves.toEqual({
-      disponible: true,
+      estado: 'disponible',
+      verificable: false,
     });
   });
 
-  it('informa no disponible cuando ya existe una persona con ese documento', async () => {
+  it('informa registrado cuando la persona ya tiene usuario', async () => {
     const { service } = buildDeps({
       persona: {
-        buscarPorNumeroDocumento: vi
-          .fn()
-          .mockResolvedValue({ id: 'existente' }),
+        buscarPorNumeroDocumento: vi.fn().mockResolvedValue(PERSONA_FICHA),
+      },
+      usuario: {
+        buscarPorPersona: vi.fn().mockResolvedValue({
+          id: 'usuario-1',
+          fechaBaja: null,
+          nombre: 'Ana',
+          apellido: 'Pérez',
+        }),
       },
     });
 
     await expect(service.checkDocumento(30123456)).resolves.toEqual({
-      disponible: false,
+      estado: 'registrado',
+      tieneRolPaciente: false,
+      verificable: false,
+    });
+  });
+
+  it('devuelve una pista enmascarada si la ficha no tiene cuenta y falta verificar', async () => {
+    const { service } = buildDeps({
+      persona: {
+        buscarPorNumeroDocumento: vi.fn().mockResolvedValue(PERSONA_FICHA),
+      },
+    });
+
+    await expect(service.checkDocumento(30123456)).resolves.toEqual({
+      estado: 'registrable',
+      verificable: true,
+      prefillMascarado: { nombre: 'A***', apellido: 'P****' },
+    });
+  });
+
+  it('devuelve el prefill completo si el DNI y la fecha coinciden', async () => {
+    const { service } = buildDeps({
+      persona: {
+        buscarPorNumeroDocumento: vi.fn().mockResolvedValue(PERSONA_FICHA),
+      },
+    });
+
+    await expect(
+      service.checkDocumento(30123456, '1990-05-14'),
+    ).resolves.toEqual({
+      estado: 'registrable',
+      verificable: true,
+      prefill: {
+        nombre: 'Ana',
+        apellido: 'Pérez',
+        fechaNacimiento: '1990-05-14',
+        sexo: 'Femenino',
+        telefono: '+54 11 5555 1234',
+        domicilio: 'Av. Siempre Viva 742',
+        email: 'ana@example.com',
+      },
+    });
+  });
+
+  it('no es verificable si la ficha no tiene fecha de nacimiento', async () => {
+    const { service } = buildDeps({
+      persona: {
+        buscarPorNumeroDocumento: vi
+          .fn()
+          .mockResolvedValue({ ...PERSONA_FICHA, fechaNacimiento: null }),
+      },
+    });
+
+    await expect(
+      service.checkDocumento(30123456, '1990-05-14'),
+    ).resolves.toMatchObject({
+      estado: 'registrable',
+      verificable: false,
+      prefillMascarado: { nombre: 'A***', apellido: 'P****' },
     });
   });
 });
@@ -304,20 +538,52 @@ describe('authService.checkEmail', () => {
     const { service } = buildDeps();
 
     await expect(service.checkEmail('ana@example.com')).resolves.toEqual({
-      disponible: true,
+      estado: 'disponible',
     });
   });
 
-  it('informa no disponible cuando ya existe una persona con ese email', async () => {
+  it('informa registrado cuando el email pertenece a una persona con usuario', async () => {
     const { service } = buildDeps({
       persona: {
-        buscarPorEmail: vi.fn().mockResolvedValue({ id: 'existente' }),
+        buscarPorEmail: vi.fn().mockResolvedValue(PERSONA_FICHA),
+      },
+      usuario: {
+        buscarPorPersona: vi.fn().mockResolvedValue({
+          id: 'usuario-1',
+          fechaBaja: null,
+          nombre: 'Ana',
+          apellido: 'Pérez',
+        }),
       },
     });
 
     await expect(service.checkEmail('ana@example.com')).resolves.toEqual({
-      disponible: false,
+      estado: 'registrado',
     });
+  });
+
+  it('admite el email propio de la ficha sin cuenta durante el onboarding', async () => {
+    const { service } = buildDeps({
+      persona: {
+        buscarPorEmail: vi.fn().mockResolvedValue(PERSONA_FICHA),
+      },
+    });
+
+    await expect(
+      service.checkEmail('ana@example.com', 30123456),
+    ).resolves.toEqual({ estado: 'registrable' });
+  });
+
+  it('rechaza el email de una ficha ajena sin cuenta', async () => {
+    const { service } = buildDeps({
+      persona: {
+        buscarPorEmail: vi.fn().mockResolvedValue(PERSONA_FICHA),
+      },
+    });
+
+    await expect(
+      service.checkEmail('ana@example.com', 30999999),
+    ).resolves.toEqual({ estado: 'registrado' });
   });
 });
 
@@ -437,6 +703,7 @@ describe('authService.getSession', () => {
           {
             id: 'hospital-1',
             nombre: 'Hospital Neuquén',
+            logoUrl: '/logos/token-hospital/hospital-logo.png',
           },
         ]),
       },
@@ -453,6 +720,13 @@ describe('authService.getSession', () => {
         nombre: 'Ana',
         apellido: 'Pérez',
         email: 'ana@example.com',
+        numeroDocumento: 30123456,
+        telefono: '+54 11 5555 1234',
+        fechaNacimiento: '1990-05-14',
+        sexo: 'Femenino',
+        domicilio: 'Av. Siempre Viva 742',
+        obraSocial: null,
+        matriculas: [],
       },
       roles: [
         {
@@ -472,10 +746,82 @@ describe('authService.getSession', () => {
         {
           id: 'hospital-1',
           nombre: 'Hospital Neuquén',
+          logoUrl: '/logos/token-hospital/hospital-logo.png',
           roles: ['MEDICO'],
         },
       ],
     });
+  });
+
+  it('publica obra social y solo las matrículas de los roles asignados', async () => {
+    const { service } = buildDeps({
+      usuario: {
+        buscarActivoPorId: vi.fn().mockResolvedValue({
+          id: 'usuario-1',
+          personaId: 'persona-1',
+          nombre: 'Ana',
+          apellido: 'Pérez',
+          email: 'ana@example.com',
+          mustChangePassword: false,
+        }),
+      },
+      usuarioRol: {
+        listarAsignacionesActivas: vi.fn().mockResolvedValue([
+          { idRol: 'rol-paciente', rolNombre: 'PACIENTE', idHospital: null },
+          {
+            idRol: 'rol-farmaceuta',
+            rolNombre: 'FARMACEUTA',
+            idHospital: 'hospital-1',
+          },
+        ]),
+      },
+      paciente: {
+        obtenerPorId: vi.fn().mockResolvedValue({
+          obraSocial: 'OSDE',
+        }) as unknown as PacienteRepository['obtenerPorId'],
+      },
+      profesional: {
+        listarMatriculas: vi.fn().mockResolvedValue([
+          { subtipo: 'medico', numeroMatricula: 'MAT-1' },
+          { subtipo: 'farmaceuta', numeroMatricula: 'MAT-2' },
+        ]),
+      },
+    });
+
+    const session = await service.getSession('usuario-1');
+
+    expect(session.persona.obraSocial).toBe('OSDE');
+    expect(session.persona.matriculas).toEqual([
+      { subtipo: 'farmaceuta', numeroMatricula: 'MAT-2' },
+    ]);
+  });
+
+  it('no publica obra social si el usuario no tiene el rol PACIENTE', async () => {
+    const { service } = buildDeps({
+      usuario: {
+        buscarActivoPorId: vi.fn().mockResolvedValue({
+          id: 'usuario-1',
+          personaId: 'persona-1',
+          nombre: 'Ana',
+          apellido: 'Pérez',
+          email: 'ana@example.com',
+          mustChangePassword: false,
+        }),
+      },
+      usuarioRol: {
+        listarAsignacionesActivas: vi.fn().mockResolvedValue([
+          {
+            idRol: 'rol-medico',
+            rolNombre: 'MEDICO',
+            idHospital: 'hospital-1',
+          },
+        ]),
+      },
+    });
+
+    const session = await service.getSession('usuario-1');
+
+    expect(session.persona).not.toHaveProperty('obraSocial');
   });
 
   it('falla con 401 UNAUTHENTICATED si el usuario no está activo', async () => {
@@ -651,5 +997,55 @@ describe('authService.actualizarPerfil', () => {
     });
 
     expect(persona.actualizar).not.toHaveBeenCalled();
+  });
+
+  it('actualiza la obra social de la ficha si el usuario tiene el rol PACIENTE', async () => {
+    const { service, paciente } = buildDeps({
+      usuario: {
+        buscarActivoPorId: vi.fn().mockResolvedValue(USUARIO_ACTIVO),
+        buscarPasswordHashPorId: vi.fn().mockResolvedValue('hash-actual'),
+      },
+      usuarioRol: {
+        listarAsignacionesActivas: vi
+          .fn()
+          .mockResolvedValue([
+            { idRol: 'rol-paciente', rolNombre: 'PACIENTE', idHospital: null },
+          ]),
+      },
+    });
+
+    await service.actualizarPerfil('usuario-1', {
+      passwordActual: 'secreto123',
+      obraSocial: '  OSDE  ',
+    });
+
+    expect(paciente.asegurarActivo).toHaveBeenCalledWith('persona-1');
+    expect(paciente.actualizar).toHaveBeenCalledWith('persona-1', {
+      persona: {},
+      obraSocial: 'OSDE',
+    });
+  });
+
+  it('rechaza la obra social sin el rol PACIENTE y no escribe nada', async () => {
+    const { service, persona, paciente } = buildDeps({
+      usuario: {
+        buscarActivoPorId: vi.fn().mockResolvedValue(USUARIO_ACTIVO),
+        buscarPasswordHashPorId: vi.fn().mockResolvedValue('hash-actual'),
+      },
+      usuarioRol: {
+        listarAsignacionesActivas: vi.fn().mockResolvedValue([]),
+      },
+    });
+
+    await expect(
+      service.actualizarPerfil('usuario-1', {
+        passwordActual: 'secreto123',
+        email: 'nuevo@correo.com',
+        obraSocial: 'OSDE',
+      }),
+    ).rejects.toMatchObject({ status: 403, code: 'PERMISO_INSUFICIENTE' });
+
+    expect(persona.actualizar).not.toHaveBeenCalled();
+    expect(paciente.actualizar).not.toHaveBeenCalled();
   });
 });

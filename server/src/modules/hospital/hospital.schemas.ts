@@ -2,9 +2,22 @@ import { z } from 'zod';
 
 import { cuitValido, normalizarCuit } from '../../lib/cuit.js';
 
+/** Columnas ordenables del listado de hospitales. */
+export const ORDEN_HOSPITALES = [
+  'logo',
+  'nombre',
+  'cuit',
+  'contacto',
+  'direccion',
+  'tolerancia',
+  'estado',
+] as const;
+
 export const listarHospitalesQuerySchema = z.object({
   pagina: z.coerce.number().int().min(1).default(1),
   porPagina: z.coerce.number().int().min(1).max(100).default(20),
+  orden: z.enum(ORDEN_HOSPITALES).optional(),
+  direccion: z.enum(['asc', 'desc']).optional(),
   /**
    * Filtro de texto libre: coincide (sin distinguir mayúsculas/minúsculas) con
    * el nombre o el CUIT del hospital. Ausente o vacío = sin filtro.

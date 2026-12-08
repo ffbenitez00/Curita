@@ -25,38 +25,52 @@ export const FARMACOS_KEY = 'farmacos';
 /** El catálogo cambia poco: se cachea un rato. */
 const STALE_TIME = 60 * 1000;
 
-export function useCondiciones() {
+export function useCondiciones(opciones: { enabled?: boolean } = {}) {
+  const enabled = opciones.enabled ?? true;
   const query = useQuery({
     queryKey: [CONDICIONES_KEY],
     queryFn: listar,
+    enabled,
     staleTime: STALE_TIME,
   });
 
   return {
     condiciones: query.data ?? [],
-    isPending: query.isPending,
+    isPending: enabled ? query.isPending : false,
     isError: query.isError,
+    error: query.error,
     refetch: query.refetch,
   };
 }
 
 /**
- * Búsqueda de fármacos para los selects del panel. Sin texto no se dispara la
- * consulta: los pickers solo consultan cuando el usuario escribe (el listado
- * completo paginado lo usa la pestaña Catálogo de Farmacia).
+ * Búsqueda de fármacos para selectores. Por defecto requiere término; con
+ * `permitirVacio` carga la primera página aunque el buscador esté vacío.
  */
-export function useBuscarFarmacos(termino: string) {
+export function useBuscarFarmacos(
+  termino: string,
+  opciones?: {
+    permitirVacio?: boolean;
+    pagina?: number;
+    porPagina?: number;
+  },
+) {
   const limpio = termino.trim();
-  const activo = limpio.length > 0;
+  const pagina = opciones?.pagina ?? 1;
+  const porPagina = opciones?.porPagina ?? 20;
+  const activo = opciones?.permitirVacio === true || limpio.length > 0;
   const query = useQuery({
-    queryKey: [FARMACOS_KEY, 'busqueda', limpio, 1, 20],
-    queryFn: () => buscar(limpio, { pagina: 1, porPagina: 20 }),
+    queryKey: [FARMACOS_KEY, 'busqueda', limpio, pagina, porPagina],
+    queryFn: () => buscar(limpio, { pagina, porPagina }),
     enabled: activo,
     staleTime: STALE_TIME,
   });
 
+  const total = query.data?.total ?? 0;
   return {
     farmacos: query.data?.filas ?? [],
+    total,
+    totalPaginas: Math.ceil(total / porPagina),
     isPending: activo && query.isPending,
     isError: query.isError,
   };

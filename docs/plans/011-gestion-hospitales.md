@@ -44,6 +44,11 @@
 
 ## Bloque 3 — Logo institucional `{id}.png`
 
+> **Actualizado por `docs/plans/019-logos-opacos.md`:** el logo ya no se llama
+> `{id}.png` ni se publica con el id del hospital. Ahora vive en
+> `UPLOADS_DIR/<token>/hospital-logo.png` y la API devuelve `/logos/<token>/hospital-logo.png`.
+> Los logos existentes se migran con `npm run db:migrar-logos`.
+
 - [x] Server: dep `multer` (+ `@types/multer` dev). `env.ts`: `UPLOADS_DIR` (default `./uploads/logos`). **Desviación:** el archivo de configuración es `server/src/env.ts` (no `config/env.ts`).
 - [x] `app.ts`: `express.static` en `/logos` con `maxAge: 0` + validadores (ETag/Last-Modified) para que al reemplazar un logo el browser revalide y baje la versión nueva.
 - [x] Middleware `upload.ts` (multer memory, campo `logo`, solo `image/png`, ≤ 2 MB → 400/413 con `AppError`); rutas `POST/DELETE /hospitales/:id/logo` con `requireActorHospital` (reusa `hospitalRequireConfiguracion`) + `requirePermiso(['hospitales.configurar'])`.

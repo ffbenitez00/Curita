@@ -1,10 +1,12 @@
-import { Button, Chip } from '@heroui/react';
+import { Chip } from '@heroui/react';
 import { Pencil, RotateCcw, Trash2 } from 'lucide-react';
 
 import { HospitalLogo } from '@/components/hospitales/HospitalLogo';
+import { ActionMenu, type ActionMenuItem } from '@/components/ui/ActionMenu';
 import { DataTable } from '@/components/ui/DataTable';
 import { formatearCuit } from '@/lib/cuit';
 import { formatearFechaISO } from '@/lib/formatos';
+import type { SortDescriptor } from '@/lib/tabla';
 import type { Hospital } from '@/types/hospital';
 
 type Props = {
@@ -23,6 +25,8 @@ type Props = {
   onReactivar?: (hospital: Hospital) => void;
   /** Mensaje del estado vacío; por defecto uno genérico del catálogo. */
   emptyMessage?: string;
+  sortDescriptor?: SortDescriptor | null;
+  onSortChange?: (descriptor: SortDescriptor | null) => void;
   className?: string;
 };
 
@@ -38,15 +42,18 @@ export function HospitalesTable({
   puedeReactivar = false,
   onReactivar,
   emptyMessage = 'No hay hospitales cargados.',
+  sortDescriptor,
+  onSortChange,
   className,
 }: Props) {
   const columnas = [
     {
       key: 'logo',
       header: 'Logo',
+      sortValue: (hospital: Hospital) => hospital.logoUrl,
       render: (hospital: Hospital) => (
         <HospitalLogo
-          idHospital={hospital.id}
+          logoUrl={hospital.logoUrl}
           nombre={hospital.nombre}
           size="sm"
           fallback="iniciales"
@@ -56,6 +63,7 @@ export function HospitalesTable({
     {
       key: 'nombre',
       header: 'Hospital',
+      sortValue: (hospital: Hospital) => hospital.nombre,
       render: (hospital: Hospital) => (
         <div className="min-w-48">
           <p className="font-medium">{hospital.nombre}</p>
@@ -68,6 +76,7 @@ export function HospitalesTable({
     {
       key: 'cuit',
       header: 'CUIT',
+      sortValue: (hospital: Hospital) => hospital.cuit,
       render: (hospital: Hospital) => (
         <span className="font-mono text-sm whitespace-nowrap">
           {formatearCuit(hospital.cuit)}
@@ -77,6 +86,8 @@ export function HospitalesTable({
     {
       key: 'contacto',
       header: 'Contacto',
+      sortValue: (hospital: Hospital) =>
+        [hospital.email, hospital.telefono].filter(Boolean).join(' '),
       render: (hospital: Hospital) => (
         <div className="text-sm text-primary-dark/80">
           <p className="min-w-40">{hospital.email ?? '—'}</p>
@@ -89,6 +100,8 @@ export function HospitalesTable({
     {
       key: 'direccion',
       header: 'Dirección',
+      sortValue: (hospital: Hospital) =>
+        [hospital.direccion, hospital.ciudad].filter(Boolean).join(', '),
       render: (hospital: Hospital) => (
         <p className="text-sm text-primary-dark/80">
           {[hospital.direccion, hospital.ciudad].filter(Boolean).join(', ') ||
@@ -99,6 +112,7 @@ export function HospitalesTable({
     {
       key: 'tolerancia',
       header: 'Tolerancia',
+      sortValue: (hospital: Hospital) => hospital.minutosTolerancia,
       render: (hospital: Hospital) => (
         <Chip size="sm" variant="soft">
           {hospital.minutosTolerancia} min
@@ -108,6 +122,7 @@ export function HospitalesTable({
     {
       key: 'estado',
       header: 'Estado',
+      sortValue: (hospital: Hospital) => (hospital.fechaBaja ? 1 : 0),
       render: (hospital: Hospital) =>
         hospital.fechaBaja ? (
           <div>
@@ -134,6 +149,9 @@ export function HospitalesTable({
     <DataTable<Hospital>
       className={className}
       ariaLabel="Catálogo de hospitales"
+      sorting="server"
+      sortDescriptor={sortDescriptor}
+      onSortChange={onSortChange}
       columns={columnas}
       items={hospitales}
       rowKey={(hospital) => hospital.id}
@@ -148,53 +166,40 @@ export function HospitalesTable({
           header: 'Acciones',
           render: (hospital: Hospital) => {
             const dadoDeBaja = hospital.fechaBaja !== null;
+            const acciones: ActionMenuItem[] = [];
+            if (dadoDeBaja) {
+              if (puedeReactivar && onReactivar) {
+                acciones.push({
+                  id: 'reactivar',
+                  label: 'Reactivar',
+                  icon: <RotateCcw className="size-4" />,
+                  onAction: () => onReactivar(hospital),
+                });
+              }
+            } else {
+              if (puedeEditar) {
+                acciones.push({
+                  id: 'editar',
+                  label: 'Editar',
+                  icon: <Pencil className="size-4" />,
+                  onAction: () => onEditar(hospital),
+                });
+              }
+              if (puedeBajar) {
+                acciones.push({
+                  id: 'baja',
+                  label: 'Dar de baja',
+                  icon: <Trash2 className="size-4" />,
+                  variant: 'danger',
+                  onAction: () => onBaja(hospital),
+                });
+              }
+            }
             return (
-              <div className="flex items-center gap-1">
-                {dadoDeBaja ? (
-                  puedeReactivar && onReactivar ? (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onPress={() => onReactivar(hospital)}
-                      aria-label={`Reactivar el hospital ${hospital.nombre}`}
-                    >
-                      <RotateCcw
-                        className="size-4 text-emerald-600"
-                        aria-hidden="true"
-                      />
-                      <span className="text-emerald-600">Reactivar</span>
-                    </Button>
-                  ) : null
-                ) : (
-                  <>
-                    {puedeEditar ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onPress={() => onEditar(hospital)}
-                        aria-label={`Editar el hospital ${hospital.nombre}`}
-                      >
-                        <Pencil className="size-4" aria-hidden="true" />
-                        Editar
-                      </Button>
-                    ) : null}
-                    {puedeBajar ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onPress={() => onBaja(hospital)}
-                        aria-label={`Dar de baja el hospital ${hospital.nombre}`}
-                      >
-                        <Trash2
-                          className="size-4 text-red-600"
-                          aria-hidden="true"
-                        />
-                        <span className="text-red-600">Dar de baja</span>
-                      </Button>
-                    ) : null}
-                  </>
-                )}
-              </div>
+              <ActionMenu
+                items={acciones}
+                ariaLabel={`Acciones del hospital ${hospital.nombre}`}
+              />
             );
           },
         },

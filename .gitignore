@@ -8,3 +8,6 @@ dist/
 !.env.example
 
 .superpowers/
+.vitest
+
+docs/guias

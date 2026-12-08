@@ -67,13 +67,12 @@ const ROLES_CON_HOSPITAL: RolNombre[] = [
   ROLES.ENFERMERO,
   ROLES.FARMACEUTA,
   ROLES.RECEPCIONISTA,
+  // El trigger `validar_usuario_rol_alcance` exige hospital a la auditoría:
+  // solo SUPER_ADMIN y PACIENTE pueden ser globales.
+  ROLES.AUDITOR,
 ];
 
-const ROLES_GLOBALES: RolNombre[] = [
-  ROLES.SUPER_ADMIN,
-  ROLES.AUDITOR,
-  ROLES.PACIENTE,
-];
+const ROLES_GLOBALES: RolNombre[] = [ROLES.SUPER_ADMIN, ROLES.PACIENTE];
 
 const SUBTIPO_POR_ROL: Record<string, string | undefined> = {
   [ROLES.MEDICO]: 'medico',

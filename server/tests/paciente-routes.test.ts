@@ -17,6 +17,17 @@ const conAuth: express.RequestHandler = (_req, res, next) => {
   res.locals.auth = { usuarioId: USUARIO };
   next();
 };
+/** Igual que `requireActor` del portal: deja el actor resuelto. */
+const conActorPropio: express.RequestHandler = (_req, res, next) => {
+  res.locals.actor = {
+    usuarioId: USUARIO,
+    idPersona: ID_PERSONA,
+    roles: ['PACIENTE'],
+    rolesGlobal: ['PACIENTE'],
+    idHospitalActivo: null,
+  };
+  next();
+};
 const unauthorized: express.RequestHandler = (_req, _res, next) =>
   next(new AppError(401, 'UNAUTHENTICATED', 'Se requiere iniciar sesión.'));
 
@@ -37,7 +48,33 @@ function buildService(
       domicilio: 'Av. Argentina 100',
       obraSocial: 'OSDE',
     }),
+    disponibilidad: vi.fn().mockResolvedValue({ estado: 'disponible' }),
+    obtenerPropio: vi.fn().mockResolvedValue({
+      idPersona: ID_PERSONA,
+      nombre: 'Ana',
+      apellido: 'Destéfano',
+      numeroDocumento: 30123456,
+      fechaNacimiento: '1995-04-12',
+      sexo: 'Femenino',
+      telefono: '+54 299 555-0000',
+      email: 'ana@example.com',
+      domicilio: 'Av. Argentina 100',
+      obraSocial: 'OSDE',
+    }),
     crear: vi.fn().mockResolvedValue({ idPersona: ID_PERSONA }),
+    condiciones: vi.fn().mockResolvedValue([]),
+    actualizar: vi.fn().mockResolvedValue({
+      idPersona: ID_PERSONA,
+      nombre: 'Ana',
+      apellido: 'Destéfano',
+      numeroDocumento: 30123456,
+      fechaNacimiento: '1995-04-12',
+      sexo: 'Femenino',
+      telefono: '+54 299 555-0000',
+      email: 'ana@example.com',
+      domicilio: 'Av. Argentina 100',
+      obraSocial: 'OSDE',
+    }),
     ...overrides,
   };
 }
@@ -46,9 +83,11 @@ function app(
   service = buildService(),
   requirePermiso: RequirePermiso = () => pass,
   authenticate: express.RequestHandler = conAuth,
+  requirePropio: express.RequestHandler = pass,
 ) {
   return createApp({
     pacienteService: service,
+    pacientePropioRequireActor: requirePropio,
     authenticate,
     requirePermiso,
     // Los middlewares de rol de los otros modulos no intervienen acá; se
@@ -133,6 +172,78 @@ describe('GET /pacientes', () => {
   });
 });
 
+describe('GET /pacientes/mio', () => {
+  it('200 con la ficha propia resuelta por el actor', async () => {
+    const service = buildService();
+    const res = await request(
+      app(
+        service,
+        requirePermisoCon(['pacientes.propio'], 'PACIENTE'),
+        conAuth,
+        conActorPropio,
+      ),
+    )
+      .get('/pacientes/mio')
+      .set('X-Rol-Activo', 'rol-r1:h1');
+
+    expect(res.status).toBe(200);
+    expect(res.body.idPersona).toBe(ID_PERSONA);
+    expect(service.obtenerPropio).toHaveBeenCalledWith(
+      expect.objectContaining({ idPersona: ID_PERSONA }),
+    );
+  });
+
+  it('403 sin el permiso pacientes.propio', async () => {
+    const service = buildService();
+    const res = await request(
+      app(service, requirePermisoCon([], 'PACIENTE'), conAuth, conActorPropio),
+    )
+      .get('/pacientes/mio')
+      .set('X-Rol-Activo', 'rol-r1:h1');
+
+    expect(res.status).toBe(403);
+    expect(service.obtenerPropio).not.toHaveBeenCalled();
+  });
+});
+
+describe('catálogo de pacientes: guarda de rol', () => {
+  it('403 para PACIENTE aunque tenga pacientes.ver', async () => {
+    const service = buildService();
+    const res = await request(
+      app(service, requirePermisoCon(['pacientes.ver'], 'PACIENTE')),
+    )
+      .get('/pacientes')
+      .set('X-Rol-Activo', 'rol-r1:h1');
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('FORBIDDEN');
+    expect(service.listar).not.toHaveBeenCalled();
+  });
+
+  it('403 para PACIENTE en la ficha de otro paciente', async () => {
+    const service = buildService();
+    const res = await request(
+      app(service, requirePermisoCon(['pacientes.ver'], 'PACIENTE')),
+    )
+      .get(`/pacientes/${ID_PERSONA}`)
+      .set('X-Rol-Activo', 'rol-r1:h1');
+
+    expect(res.status).toBe(403);
+    expect(service.obtener).not.toHaveBeenCalled();
+  });
+
+  it('200 para MEDICO con pacientes.ver', async () => {
+    const service = buildService();
+    const res = await request(
+      app(service, requirePermisoCon(['pacientes.ver'], 'MEDICO')),
+    )
+      .get('/pacientes')
+      .set('X-Rol-Activo', 'rol-r1:h1');
+
+    expect(res.status).toBe(200);
+  });
+});
+
 describe('GET /pacientes/:idPersona', () => {
   it('200 con la ficha del paciente', async () => {
     const service = buildService();
@@ -175,6 +286,44 @@ describe('GET /pacientes/:idPersona', () => {
 
     expect(res.status).toBe(403);
     expect(service.obtener).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /pacientes/:idPersona/condiciones', () => {
+  it('200 con las condiciones derivadas de estudios aceptados', async () => {
+    const condiciones = [
+      {
+        id: 'c1',
+        nombre: 'Hipertensión',
+        tipo: 'Crónica',
+        descripcion: null,
+      },
+    ];
+    const service = buildService({
+      condiciones: vi.fn().mockResolvedValue(condiciones),
+    });
+    const res = await request(app(service)).get(
+      `/pacientes/${ID_PERSONA}/condiciones`,
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ condiciones });
+    expect(service.condiciones).toHaveBeenCalledWith(ID_PERSONA);
+  });
+
+  it('400 con id que no es uuid', async () => {
+    const res = await request(app()).get('/pacientes/no-es-uuid/condiciones');
+    expect(res.status).toBe(400);
+  });
+
+  it('403 sin el permiso pacientes.ver', async () => {
+    const service = buildService();
+    const res = await request(app(service, requirePermisoCon([]))).get(
+      `/pacientes/${ID_PERSONA}/condiciones`,
+    );
+
+    expect(res.status).toBe(403);
+    expect(service.condiciones).not.toHaveBeenCalled();
   });
 });
 
@@ -298,5 +447,139 @@ describe('POST /pacientes', () => {
 
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('DOCUMENTO_DUPLICADO');
+  });
+});
+
+describe('POST /personas', () => {
+  it('201 y crea la persona con telefono de contacto', async () => {
+    const service = buildService();
+    const res = await request(app(service)).post('/personas').send({
+      nombre: 'Ana',
+      apellido: 'Destéfano',
+      numeroDocumento: 30123456,
+      sexo: 'Femenino',
+      telefono: '+54 299 555-0000',
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ idPersona: ID_PERSONA });
+    expect(service.crear).toHaveBeenCalledWith(
+      expect.objectContaining({
+        numeroDocumento: 30123456,
+        telefono: '+54 299 555-0000',
+      }),
+    );
+  });
+
+  it('201 con email en lugar de telefono', async () => {
+    const service = buildService();
+    const res = await request(app(service)).post('/personas').send({
+      nombre: 'Ana',
+      apellido: 'Destéfano',
+      numeroDocumento: 30123456,
+      sexo: 'Femenino',
+      email: 'ana@example.com',
+    });
+
+    expect(res.status).toBe(201);
+  });
+
+  it('400 sin telefono ni email', async () => {
+    const service = buildService();
+    const res = await request(app(service)).post('/personas').send({
+      nombre: 'Ana',
+      apellido: 'Destéfano',
+      numeroDocumento: 30123456,
+      sexo: 'Femenino',
+    });
+
+    expect(res.status).toBe(400);
+    expect(service.crear).not.toHaveBeenCalled();
+  });
+
+  it('400 con body invalido aunque el permiso falte (validacion primero)', async () => {
+    const res = await request(app(buildService(), requirePermisoCon([])))
+      .post('/personas')
+      .send({});
+    expect(res.status).toBe(400);
+  });
+
+  it('401 sin autenticar', async () => {
+    const res = await request(app(buildService(), () => pass, unauthorized))
+      .post('/personas')
+      .send({
+        nombre: 'Ana',
+        apellido: 'Destéfano',
+        numeroDocumento: 30123456,
+        sexo: 'Femenino',
+        telefono: '2995550000',
+      });
+    expect(res.status).toBe(401);
+  });
+
+  it('403 sin el permiso pacientes.crear', async () => {
+    const service = buildService();
+    const res = await request(app(service, requirePermisoCon([])))
+      .post('/personas')
+      .send({
+        nombre: 'Ana',
+        apellido: 'Destéfano',
+        numeroDocumento: 30123456,
+        sexo: 'Femenino',
+        telefono: '2995550000',
+      });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('PERMISO_INSUFICIENTE');
+    expect(service.crear).not.toHaveBeenCalled();
+  });
+});
+
+describe('PATCH /pacientes/:idPersona', () => {
+  const CUERPO = {
+    nombre: 'Ana María',
+    telefono: '+54 299 555-1111',
+    obraSocial: 'IAPOS',
+  };
+
+  it('200 con la ficha actualizada y propaga el body', async () => {
+    const service = buildService();
+    const res = await request(app(service))
+      .patch(`/pacientes/${ID_PERSONA}`)
+      .send(CUERPO);
+
+    expect(res.status).toBe(200);
+    expect(service.actualizar).toHaveBeenCalledWith(ID_PERSONA, CUERPO);
+  });
+
+  it('400 con body vacio', async () => {
+    const service = buildService();
+    const res = await request(app(service))
+      .patch(`/pacientes/${ID_PERSONA}`)
+      .send({});
+
+    expect(res.status).toBe(400);
+    expect(service.actualizar).not.toHaveBeenCalled();
+  });
+
+  it('400 si intenta cambiar el documento (campo no permitido)', async () => {
+    const service = buildService();
+    const res = await request(app(service))
+      .patch(`/pacientes/${ID_PERSONA}`)
+      .send({ numeroDocumento: 99999999 });
+
+    expect(res.status).toBe(400);
+    expect(service.actualizar).not.toHaveBeenCalled();
+  });
+
+  it('403 sin pacientes.gestionar', async () => {
+    const service = buildService();
+    const res = await request(app(service, requirePermisoCon([])))
+      .patch(`/pacientes/${ID_PERSONA}`)
+      .send(CUERPO);
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('PERMISO_INSUFICIENTE');
+    expect(service.actualizar).not.toHaveBeenCalled();
   });
 });

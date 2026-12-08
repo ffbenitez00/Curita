@@ -2,10 +2,35 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { ActorHospital } from '../src/lib/auth-context.js';
 import type {
+  ArchivoSubido,
+  EstudioArchivos,
+} from '../src/modules/estudio/estudio.archivos.js';
+import type {
   EstadoEstudioActual,
+  EstudioDetalle,
   EstudioRepository,
 } from '../src/modules/estudio/estudio.repository.js';
 import { createEstudioService } from '../src/modules/estudio/estudio.service.js';
+
+const ESTUDIO_BASE: EstudioDetalle = {
+  id: 'e1',
+  idPaciente: 'p1',
+  idHospital: null,
+  descripcion: 'Hemograma',
+  fechaEstudio: null,
+  observaciones: null,
+  adjuntoUrl: null,
+  fechaAlta: new Date('2026-01-01T00:00:00Z'),
+  pacienteNombre: 'Ana',
+  pacienteApellido: 'Pérez',
+  pacienteNumeroDocumento: 12345678,
+  estado: 'pendiente',
+  numeroEstado: 1,
+  cantidadAdjuntos: 0,
+  condiciones: [],
+  adjuntos: [],
+  historial: [],
+};
 
 function buildRepository(
   overrides: Partial<EstudioRepository> = {},
@@ -13,20 +38,51 @@ function buildRepository(
   return {
     listar: vi.fn().mockResolvedValue({ filas: [], total: 0 }),
     crear: vi.fn().mockResolvedValue({ id: 'e1' }),
+    obtener: vi.fn().mockResolvedValue(ESTUDIO_BASE),
+    actualizar: vi.fn().mockResolvedValue({ id: 'e1', clavesEliminadas: [] }),
+    darDeBaja: vi.fn().mockResolvedValue({ claves: [] }),
     registrarEstado: vi.fn().mockResolvedValue({
       numero: 2,
       estado: 'en_revision',
       idUsuario: 'u1',
+      observacion: null,
       fecha: new Date('2026-01-01T00:00:00Z'),
     }),
     obtenerEstadoActual: vi.fn().mockResolvedValue(undefined),
-    asociarCondicion: vi.fn().mockResolvedValue(undefined),
+    condicionesInvalidas: vi.fn().mockResolvedValue([]),
+    listarCondicionesActivas: vi.fn().mockResolvedValue([]),
+    obtenerAdjunto: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   };
 }
 
-function buildService(repository = buildRepository()) {
-  return { service: createEstudioService({ repository }), repository };
+function buildArchivos(
+  overrides: Partial<EstudioArchivos> = {},
+): EstudioArchivos {
+  return {
+    guardar: vi.fn().mockResolvedValue([
+      {
+        clave: 'clave-1',
+        nombreOriginal: 'estudio.pdf',
+        mime: 'application/pdf',
+        tamano: 1024,
+      },
+    ]),
+    eliminar: vi.fn().mockResolvedValue(undefined),
+    ruta: vi.fn().mockReturnValue('/privado/estudios/clave-1.pdf'),
+    ...overrides,
+  };
+}
+
+function buildService(
+  repository = buildRepository(),
+  archivos = buildArchivos(),
+) {
+  return {
+    service: createEstudioService({ repository, archivos }),
+    repository,
+    archivos,
+  };
 }
 
 function actor(overrides: Partial<ActorHospital> = {}): ActorHospital {
@@ -44,8 +100,18 @@ const ESTADO_PENDIENTE: EstadoEstudioActual = {
   numero: 1,
   estado: 'pendiente',
   idUsuario: null,
+  observacion: null,
   fecha: new Date('2026-01-01T00:00:00Z'),
 };
+
+function archivo(size = 1024): ArchivoSubido {
+  return {
+    path: 'C:/tmp/estudio.pdf',
+    originalname: 'estudio.pdf',
+    size,
+    mimetype: 'application/pdf',
+  };
+}
 
 describe('createEstudioService.listar', () => {
   it('pasa los filtros del query al repositorio', async () => {
@@ -215,6 +281,306 @@ describe('createEstudioService.crear', () => {
   });
 });
 
+describe('createEstudioService.crear (paciente y archivos)', () => {
+  const body = {
+    idPaciente: 'otro',
+    descripcion: 'Hemograma',
+    adjuntoUrl: null,
+    idCondiciones: ['c1'],
+  };
+
+  it('un PACIENTE solo crea estudios a su nombre y sin hospital', async () => {
+    const { service, repository } = buildService();
+
+    await service.crear(
+      actor({ roles: ['PACIENTE'], rolesGlobal: [], idPersona: 'p1' }),
+      body,
+      [archivo()],
+    );
+
+    expect(repository.crear).toHaveBeenCalledWith(
+      expect.objectContaining({
+        idPaciente: 'p1',
+        idHospital: null,
+        adjuntos: [expect.objectContaining({ clave: 'clave-1', tamano: 1024 })],
+      }),
+    );
+  });
+
+  it('un PACIENTE no puede crear un estudio sin archivos', async () => {
+    const { service, repository, archivos } = buildService();
+
+    await expect(
+      service.crear(
+        actor({ roles: ['PACIENTE'], rolesGlobal: [], idPersona: 'p1' }),
+        body,
+      ),
+    ).rejects.toMatchObject({ status: 400, code: 'ARCHIVO_REQUERIDO' });
+
+    expect(repository.crear).not.toHaveBeenCalled();
+    expect(archivos.guardar).not.toHaveBeenCalled();
+  });
+
+  it('rechaza mas de 10 archivos en una carga', async () => {
+    const { service } = buildService();
+
+    await expect(
+      service.crear(
+        actor(),
+        body,
+        Array.from({ length: 11 }, () => archivo()),
+      ),
+    ).rejects.toMatchObject({ status: 400, code: 'ARCHIVOS_DEMASIADOS' });
+  });
+
+  it('rechaza un archivo de mas de 20 MB', async () => {
+    const { service } = buildService();
+
+    await expect(
+      service.crear(actor(), body, [archivo(20 * 1024 * 1024 + 1)]),
+    ).rejects.toMatchObject({ status: 400, code: 'ARCHIVO_TAMANO' });
+  });
+
+  it('rechaza un estudio de mas de 50 MB acumulados', async () => {
+    const { service } = buildService();
+
+    await expect(
+      service.crear(
+        actor(),
+        body,
+        Array.from({ length: 3 }, () => archivo(20 * 1024 * 1024)),
+      ),
+    ).rejects.toMatchObject({ status: 400, code: 'ESTUDIO_TAMANO' });
+  });
+
+  it('si el repositorio falla, elimina los archivos ya guardados', async () => {
+    const repository = buildRepository({
+      crear: vi.fn().mockRejectedValue(new Error('boom')),
+    });
+    const { service, archivos } = buildService(repository);
+
+    await expect(service.crear(actor(), body, [archivo()])).rejects.toThrow(
+      'boom',
+    );
+
+    expect(archivos.eliminar).toHaveBeenCalledWith(['clave-1']);
+  });
+});
+
+describe('createEstudioService.actualizar y eliminar', () => {
+  const ADJUNTO = {
+    id: 'ad-1',
+    nombreOriginal: 'estudio.pdf',
+    mime: 'application/pdf',
+    tamano: 1024,
+    fechaAlta: new Date('2026-01-01T00:00:00Z'),
+  };
+
+  function estudio(overrides: Partial<EstudioDetalle> = {}): EstudioDetalle {
+    return {
+      ...ESTUDIO_BASE,
+      adjuntos: [ADJUNTO],
+      cantidadAdjuntos: 1,
+      ...overrides,
+    };
+  }
+
+  function owner(overrides: Partial<ActorHospital> = {}): ActorHospital {
+    return actor({
+      roles: ['PACIENTE'],
+      rolesGlobal: [],
+      idPersona: 'p1',
+      ...overrides,
+    });
+  }
+
+  it('un PACIENTE solo edita un estudio propio y pendiente', async () => {
+    const { service, repository } = buildService(
+      buildRepository({ obtener: vi.fn().mockResolvedValue(estudio()) }),
+    );
+
+    await service.actualizar(owner(), 'e1', {
+      descripcion: 'Hemograma nuevo',
+      idsAdjuntosEliminar: [],
+    });
+
+    expect(repository.actualizar).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'e1', descripcion: 'Hemograma nuevo' }),
+    );
+  });
+
+  it('oculta el estudio de otro paciente al editar', async () => {
+    const { service, repository } = buildService(
+      buildRepository({
+        obtener: vi.fn().mockResolvedValue(estudio({ idPaciente: 'p2' })),
+      }),
+    );
+
+    await expect(
+      service.actualizar(owner(), 'e1', {
+        descripcion: 'x',
+        idsAdjuntosEliminar: [],
+      }),
+    ).rejects.toMatchObject({ status: 404, code: 'ESTUDIO_NO_ENCONTRADO' });
+
+    expect(repository.actualizar).not.toHaveBeenCalled();
+  });
+
+  it('no deja editar un estudio que ya no esta pendiente', async () => {
+    const { service } = buildService(
+      buildRepository({
+        obtener: vi.fn().mockResolvedValue(estudio({ estado: 'en_revision' })),
+      }),
+    );
+
+    await expect(
+      service.actualizar(owner(), 'e1', {
+        descripcion: 'x',
+        idsAdjuntosEliminar: [],
+      }),
+    ).rejects.toMatchObject({ status: 409, code: 'ESTUDIO_NO_EDITABLE' });
+  });
+
+  it('permite un PATCH con solo archivos nuevos', async () => {
+    const { service, repository, archivos } = buildService(
+      buildRepository({ obtener: vi.fn().mockResolvedValue(estudio()) }),
+    );
+
+    await service.actualizar(owner(), 'e1', { idsAdjuntosEliminar: [] }, [
+      archivo(),
+    ]);
+
+    expect(archivos.guardar).toHaveBeenCalledWith([archivo()]);
+    expect(repository.actualizar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'e1',
+        adjuntosAgregar: [expect.objectContaining({ clave: 'clave-1' })],
+      }),
+    );
+  });
+
+  it('rechaza un PATCH sin campos ni archivos', async () => {
+    const { service } = buildService(
+      buildRepository({ obtener: vi.fn().mockResolvedValue(estudio()) }),
+    );
+
+    await expect(
+      service.actualizar(owner(), 'e1', { idsAdjuntosEliminar: [] }),
+    ).rejects.toMatchObject({
+      status: 400,
+      code: 'SIN_CAMBIOS',
+    });
+  });
+
+  it('no permite quitar un adjunto de otro estudio', async () => {
+    const { service } = buildService(
+      buildRepository({ obtener: vi.fn().mockResolvedValue(estudio()) }),
+    );
+
+    await expect(
+      service.actualizar(owner(), 'e1', {
+        idsAdjuntosEliminar: ['ad-ajeno'],
+      }),
+    ).rejects.toMatchObject({ status: 400, code: 'ADJUNTO_INVALIDO' });
+  });
+
+  it('no permite que un estudio quede sin archivos', async () => {
+    const { service } = buildService(
+      buildRepository({ obtener: vi.fn().mockResolvedValue(estudio()) }),
+    );
+
+    await expect(
+      service.actualizar(owner(), 'e1', {
+        idsAdjuntosEliminar: ['ad-1'],
+      }),
+    ).rejects.toMatchObject({ status: 400, code: 'ARCHIVO_REQUERIDO' });
+  });
+
+  it('elimina solo estudios propios y pendientes', async () => {
+    const { service, repository, archivos } = buildService(
+      buildRepository({
+        obtener: vi.fn().mockResolvedValue(estudio()),
+        darDeBaja: vi.fn().mockResolvedValue({ claves: ['clave-1'] }),
+      }),
+    );
+
+    await service.eliminar(owner(), 'e1');
+
+    expect(repository.darDeBaja).toHaveBeenCalledWith('e1');
+    expect(archivos.eliminar).toHaveBeenCalledWith(['clave-1']);
+  });
+
+  it('no deja eliminar un estudio aceptado', async () => {
+    const { service } = buildService(
+      buildRepository({
+        obtener: vi.fn().mockResolvedValue(estudio({ estado: 'aceptado' })),
+      }),
+    );
+
+    await expect(service.eliminar(owner(), 'e1')).rejects.toMatchObject({
+      status: 409,
+      code: 'ESTUDIO_NO_EDITABLE',
+    });
+  });
+});
+
+describe('createEstudioService.descargarAdjunto', () => {
+  const ADJUNTO = {
+    clave: 'clave-1',
+    nombreOriginal: 'estudio.pdf',
+    mime: 'application/pdf',
+    tamano: 1024,
+  };
+
+  it('resuelve la ruta privada para un archivo del estudio', async () => {
+    const { service } = buildService(
+      buildRepository({
+        obtenerAdjunto: vi.fn().mockResolvedValue(ADJUNTO),
+      }),
+    );
+
+    await expect(
+      service.descargarAdjunto(actor(), 'e1', 'ad-1'),
+    ).resolves.toEqual({
+      ruta: '/privado/estudios/clave-1.pdf',
+      nombreOriginal: 'estudio.pdf',
+      mime: 'application/pdf',
+      tamano: 1024,
+    });
+  });
+
+  it('oculta los archivos de estudios de otro paciente', async () => {
+    const { service, repository } = buildService(
+      buildRepository({
+        obtener: vi.fn().mockResolvedValue({
+          ...ESTUDIO_BASE,
+          idPaciente: 'p2',
+        }),
+      }),
+    );
+
+    await expect(
+      service.descargarAdjunto(
+        actor({ roles: ['PACIENTE'], rolesGlobal: [], idPersona: 'p1' }),
+        'e1',
+        'ad-1',
+      ),
+    ).rejects.toMatchObject({ status: 404, code: 'ESTUDIO_NO_ENCONTRADO' });
+
+    expect(repository.obtenerAdjunto).not.toHaveBeenCalled();
+  });
+
+  it('devuelve 404 si el adjunto no pertenece al estudio', async () => {
+    const { service } = buildService(
+      buildRepository({ obtenerAdjunto: vi.fn().mockResolvedValue(undefined) }),
+    );
+
+    await expect(
+      service.descargarAdjunto(actor(), 'e1', 'ad-1'),
+    ).rejects.toMatchObject({ status: 404, code: 'ADJUNTO_NO_ENCONTRADO' });
+  });
+});
+
 describe('createEstudioService.registrarEstado', () => {
   it('deja avanzar de pendiente a en_revision', async () => {
     const { service, repository } = buildService(
@@ -233,6 +599,7 @@ describe('createEstudioService.registrarEstado', () => {
       idEstudio: 'e1',
       idUsuario: 'u1',
       estado: 'en_revision',
+      observacion: null,
     });
     expect(resultado.numero).toBe(2);
   });
@@ -315,6 +682,60 @@ describe('createEstudioService.registrarEstado', () => {
     ).rejects.toMatchObject({ status: 409, code: 'TRANSICION_INVALIDA' });
   });
 
+  it('deja rechazar un estudio en revision', async () => {
+    const { service, repository } = buildService(
+      buildRepository({
+        obtenerEstadoActual: vi.fn().mockResolvedValue({
+          ...ESTADO_PENDIENTE,
+          numero: 2,
+          estado: 'en_revision',
+        }),
+        registrarEstado: vi.fn().mockResolvedValue({
+          numero: 3,
+          estado: 'rechazado',
+          idUsuario: 'u1',
+          observacion: 'No se lee',
+          fecha: new Date('2026-01-01T00:00:00Z'),
+        }),
+      }),
+    );
+
+    const resultado = await service.registrarEstado({
+      idEstudio: 'e1',
+      estado: 'rechazado',
+      idUsuario: 'u1',
+      observacion: 'No se lee',
+    });
+
+    expect(repository.registrarEstado).toHaveBeenCalledWith({
+      idEstudio: 'e1',
+      idUsuario: 'u1',
+      estado: 'rechazado',
+      observacion: 'No se lee',
+    });
+    expect(resultado.estado).toBe('rechazado');
+  });
+
+  it('no deja volver a cambiar un estudio rechazado', async () => {
+    const { service } = buildService(
+      buildRepository({
+        obtenerEstadoActual: vi.fn().mockResolvedValue({
+          ...ESTADO_PENDIENTE,
+          numero: 3,
+          estado: 'rechazado',
+        }),
+      }),
+    );
+
+    await expect(
+      service.registrarEstado({
+        idEstudio: 'e1',
+        estado: 'en_revision',
+        idUsuario: 'u1',
+      }),
+    ).rejects.toMatchObject({ status: 409, code: 'TRANSICION_INVALIDA' });
+  });
+
   it('devuelve 404 si el estudio no tiene estados', async () => {
     const { service, repository } = buildService(
       buildRepository({
@@ -382,6 +803,7 @@ describe('createEstudioService.obtenerEstadoActual', () => {
       numero: 3,
       estado: 'aceptado',
       idUsuario: 'u2',
+      observacion: null,
       fecha: new Date('2026-02-01T00:00:00Z'),
     };
     const { service } = buildService(
@@ -390,7 +812,9 @@ describe('createEstudioService.obtenerEstadoActual', () => {
       }),
     );
 
-    await expect(service.obtenerEstadoActual('e1')).resolves.toEqual(vigente);
+    await expect(service.obtenerEstadoActual(actor(), 'e1')).resolves.toEqual(
+      vigente,
+    );
   });
 
   it('devuelve 404 si el estudio no existe', async () => {
@@ -400,7 +824,9 @@ describe('createEstudioService.obtenerEstadoActual', () => {
       }),
     );
 
-    await expect(service.obtenerEstadoActual('e1')).rejects.toMatchObject({
+    await expect(
+      service.obtenerEstadoActual(actor(), 'e1'),
+    ).rejects.toMatchObject({
       status: 404,
       code: 'ESTUDIO_NO_ENCONTRADO',
     });

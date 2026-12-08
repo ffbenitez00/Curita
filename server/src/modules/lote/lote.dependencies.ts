@@ -50,9 +50,27 @@ export const loteOpciones = {
     hospitalIdBody: 'hospitalId',
     permitirAlcanceGlobal: true,
   },
+  /**
+   * `GET /recetas`: listado del sistema, no el portal del paciente ni el de
+   * emisiones propias. Solo roles con `recetas.ver_todos` pueden entrar; el
+   * médico usa `/recetas/emitidas` y el paciente `/recetas/mias`. Permite omitir
+   * hospitalId en la dispensación cross-hospital con `idPaciente` explícito.
+   */
+  recetasTodas: {
+    roles: [ROLES.SUPER_ADMIN, ROLES.FARMACEUTA, ROLES.AUDITOR],
+    hospitalIdQuery: 'hospitalId',
+    hospitalIdBody: 'hospitalId',
+    hospitalIdOpcional: true,
+    permitirAlcanceGlobal: true,
+  },
   // Alta de stock: lo hace la farmacia del hospital, no un profesional.
   admin: {
     roles: [ROLES.HOSPITAL_ADMIN, ROLES.SUPER_ADMIN, ROLES.FARMACEUTA],
+    hospitalIdQuery: 'hospitalId',
+    hospitalIdBody: 'hospitalId',
+    // En las rutas reales `requireHospital` ya valida el hospital; este gate
+    // solo decide el rol y usa la vista activa si no viene explicito.
+    hospitalIdOpcional: true,
     permitirAlcanceGlobal: true,
   },
   // Operaciones de farmacia: dispensación y cambios de estado de stock o de receta.
@@ -64,11 +82,16 @@ export const loteOpciones = {
       ROLES.ENFERMERO,
       ROLES.FARMACEUTA,
     ],
+    hospitalIdQuery: 'hospitalId',
+    hospitalIdBody: 'hospitalId',
+    hospitalIdOpcional: true,
     permitirAlcanceGlobal: true,
   },
   // Prescribir: `receta.id_persona` referencia `medico.id_persona`.
   medico: {
     roles: [ROLES.MEDICO, ROLES.SUPER_ADMIN],
+    hospitalIdQuery: 'hospitalId',
+    hospitalIdBody: 'hospitalId',
     permitirAlcanceGlobal: true,
   },
   /**
@@ -96,6 +119,7 @@ export const loteOpciones = {
 } satisfies Record<string, ActorOpciones>;
 
 export const loteRequireHospital = requireActor(loteOpciones.hospital);
+export const loteRequireRecetasTodas = requireActor(loteOpciones.recetasTodas);
 export const loteRequireAdmin = requireActor(loteOpciones.admin);
 export const loteRequireOperacionFarmacia = requireActor(
   loteOpciones.operacionFarmacia,

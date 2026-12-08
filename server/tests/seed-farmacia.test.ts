@@ -119,4 +119,12 @@ describe('FARMACOS_SEED (consistencia de las contraindicaciones)', () => {
       expect(farmaco.unidad.length).toBeLessThanOrEqual(20);
     }
   });
+
+  it('asigna un GTIN de 14 dígitos único a cada fármaco', () => {
+    const gtines = FARMACOS_SEED.map((f) => f.gtin);
+    expect(new Set(gtines).size).toBe(gtines.length);
+    for (const gtin of gtines) {
+      expect(gtin).toMatch(/^\d{14}$/);
+    }
+  });
 });
