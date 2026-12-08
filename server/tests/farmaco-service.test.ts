@@ -50,6 +50,7 @@ function errorDe(codigo: string, constraint: string): Error {
 
 const CUERPO: CrearFarmacoBody = {
   nombreComercial: 'Paracetamol 500 mg',
+  gtin: '77900000000001',
   descripcion: 'Analgesico',
   presentacion: 'Caja x 20 comprimidos',
   cantidad: 500,
@@ -166,6 +167,7 @@ describe('createFarmacoService.crear', () => {
 
     expect(repository.crear).toHaveBeenCalledWith({
       nombreComercial: 'Paracetamol 500 mg',
+      gtin: '77900000000001',
       descripcion: 'Analgesico',
       presentacion: 'Caja x 20 comprimidos',
       cantidad: 500,
@@ -187,6 +189,7 @@ describe('createFarmacoService.crear', () => {
 
     await service.crear({
       nombreComercial: 'Ibuprofeno',
+      gtin: '77900000000002',
       principiosActivos: [],
       excipientes: [],
       contraindicadoEn: [],
@@ -309,6 +312,20 @@ describe('createFarmacoService.crear', () => {
     await expect(service.crear(CUERPO)).rejects.toMatchObject({
       status: 400,
       code: 'AUTOCONTRAINDICACION',
+    });
+  });
+
+  it('traduce un GTIN repetido a 400 con el error en el campo', async () => {
+    const { service } = buildService(
+      buildRepository({
+        crear: vi.fn().mockRejectedValue(errorDe('23505', 'farmaco_gtin_uidx')),
+      }),
+    );
+
+    await expect(service.crear(CUERPO)).rejects.toMatchObject({
+      status: 400,
+      code: 'GTIN_DUPLICADO',
+      details: [{ field: 'gtin' }],
     });
   });
 

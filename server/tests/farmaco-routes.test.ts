@@ -107,7 +107,11 @@ function app(
   });
 }
 
-const CUERPO = { nombreComercial: 'Paracetamol 500 mg', cantidad: 500 };
+const CUERPO = {
+  nombreComercial: 'Paracetamol 500 mg',
+  gtin: '77900000000001',
+  cantidad: 500,
+};
 
 describe('GET /farmacos', () => {
   it('responde 200 con filas y total', async () => {
@@ -255,10 +259,21 @@ describe('POST /farmacos', () => {
     expect(service.crear).not.toHaveBeenCalled();
   });
 
+  it('responde 400 con un GTIN que no tiene 14 dígitos', async () => {
+    const service = buildService();
+    const res = await request(app(service))
+      .post('/farmacos')
+      .send({ ...CUERPO, gtin: '7790000000001' });
+
+    expect(res.status).toBe(400);
+    expect(service.crear).not.toHaveBeenCalled();
+  });
+
   it('acepta un farmaco sin composicion ni contraindicaciones', async () => {
     const service = buildService();
     const res = await request(app(service)).post('/farmacos').send({
       nombreComercial: 'Ibuprofeno',
+      gtin: '77900000000002',
     });
 
     expect(res.status).toBe(201);

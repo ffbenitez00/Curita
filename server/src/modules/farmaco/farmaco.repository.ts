@@ -1,4 +1,5 @@
 import { and, asc, count, eq, ilike, isNull, or } from 'drizzle-orm';
+import type { SQL } from 'drizzle-orm';
 
 import type { Executor } from '../../db.js';
 import {
@@ -11,10 +12,12 @@ import {
   farmacoPA,
   principioActivo,
 } from '../../db/schema/index.js';
+import { ordenar, ordenarTexto, type DireccionOrden } from '../../lib/orden.js';
 
 export type FarmacoListado = {
   id: string;
   nombreComercial: string;
+  gtin: string;
   descripcion: string | null;
   presentacion: string | null;
   cantidad: number | null;
@@ -84,6 +87,7 @@ export type ExcipienteFarmaco = {
 
 export type CrearFarmacoInput = {
   nombreComercial: string;
+  gtin: string;
   descripcion: string | null;
   presentacion: string | null;
   cantidad: number | null;
@@ -116,6 +120,7 @@ export interface FarmacoRepository {
     search: string,
     limit: number,
     offset: number,
+    opciones?: { orden?: string; direccion?: DireccionOrden },
   ): Promise<{ filas: FarmacoListado[]; total: number }>;
   listarCondiciones(): Promise<CondicionListada[]>;
   listarPrincipiosActivos(): Promise<PrincipioActivoListado[]>;
@@ -142,10 +147,28 @@ function escaparLike(termino: string): string {
   return termino.replace(/[\\%_]/g, (caracter) => `\\${caracter}`);
 }
 
+function ordenListadoFarmaco(
+  orden: string,
+  direccion: DireccionOrden | undefined,
+): SQL[] {
+  const desempate = ordenar(farmaco.id, 'asc');
+
+  switch (orden) {
+    case 'presentacion':
+      return [ordenarTexto(farmaco.presentacion, direccion), desempate];
+    case 'contenido':
+      return [ordenar(farmaco.cantidad, direccion), desempate];
+    case 'nombreComercial':
+    default:
+      return [ordenarTexto(farmaco.nombreComercial, direccion), desempate];
+  }
+}
+
 function columnasFarmaco() {
   return {
     id: farmaco.id,
     nombreComercial: farmaco.nombreComercial,
+    gtin: farmaco.gtin,
     descripcion: farmaco.descripcion,
     presentacion: farmaco.presentacion,
     cantidad: farmaco.cantidad,
@@ -185,13 +208,14 @@ export function createFarmacoRepository(
       };
     },
 
-    async buscarPorTexto(search, limit, offset) {
+    async buscarPorTexto(search, limit, offset, opciones = {}) {
       const termino = search.trim();
       // Sin termino se lista todo el catalogo activo: el `ilike` sobre un patron
       // vacio igual filtraria por cadenas con texto, no es un comodin.
       const filtro = termino
         ? or(
             ilike(farmaco.nombreComercial, `%${escaparLike(termino)}%`),
+            ilike(farmaco.gtin, `%${escaparLike(termino)}%`),
             ilike(farmaco.descripcion, `%${escaparLike(termino)}%`),
             ilike(farmaco.laboratorio, `%${escaparLike(termino)}%`),
           )!
@@ -200,6 +224,10 @@ export function createFarmacoRepository(
         ? and(isNull(farmaco.fechaBaja), filtro)!
         : isNull(farmaco.fechaBaja);
 
+      const ordenamientos = opciones.orden
+        ? ordenListadoFarmaco(opciones.orden, opciones.direccion)
+        : [ordenarTexto(farmaco.nombreComercial, 'asc')];
+
       const [filas, [{ total }]] = await Promise.all([
         executor
           .select(columnasFarmaco())
@@ -207,7 +235,7 @@ export function createFarmacoRepository(
           .where(condiciones)
           // El nombre comercial ordena por igual que la relevancia y es estable:
           // la busqueda es por texto y no hay indice full-text todavia.
-          .orderBy(asc(farmaco.nombreComercial))
+          .orderBy(...ordenamientos)
           .limit(limit)
           .offset(offset),
         executor.select({ total: count() }).from(farmaco).where(condiciones),
@@ -261,6 +289,7 @@ export function createFarmacoRepository(
           .insert(farmaco)
           .values({
             nombreComercial: input.nombreComercial,
+            gtin: input.gtin,
             descripcion: input.descripcion,
             presentacion: input.presentacion,
             cantidad: input.cantidad,
@@ -281,6 +310,7 @@ export function createFarmacoRepository(
           .update(farmaco)
           .set({
             nombreComercial: input.nombreComercial,
+            gtin: input.gtin,
             descripcion: input.descripcion,
             presentacion: input.presentacion,
             cantidad: input.cantidad,
@@ -544,18 +574,39 @@ async function leerContraindicaciones(
         nombreComercial: farmaco.nombreComercial,
       })
       .from(contraindicadoCon)
+      // La pareja es simetrica: el "otro" farmaco puede estar en cualquiera de
+      // las dos columnas. Se unen solo las filas que apuntan al base consultado
+      // y se toma la columna opuesta.
       .innerJoin(
         farmaco,
-        eq(farmaco.id, contraindicadoCon.idFarmacoRelacionado),
+        or(
+          and(
+            eq(contraindicadoCon.idFarmaco, idFarmaco),
+            eq(farmaco.id, contraindicadoCon.idFarmacoRelacionado),
+          ),
+          and(
+            eq(contraindicadoCon.idFarmacoRelacionado, idFarmaco),
+            eq(farmaco.id, contraindicadoCon.idFarmaco),
+          ),
+        )!,
       )
       .where(
         and(
-          eq(contraindicadoCon.idFarmaco, idFarmaco),
+          or(
+            eq(contraindicadoCon.idFarmaco, idFarmaco),
+            eq(contraindicadoCon.idFarmacoRelacionado, idFarmaco),
+          ),
           isNull(contraindicadoCon.fechaBaja),
         ),
       )
       .orderBy(asc(farmaco.nombreComercial)),
   ]);
 
-  return { en, con };
+  // Datos historicos pueden tener la misma pareja cargada en ambos sentidos.
+  // El detalle se presenta una sola vez por farmaco relacionado.
+  const relacionados = [
+    ...new Map(con.map((item) => [item.idFarmaco, item])).values(),
+  ];
+
+  return { en, con: relacionados };
 }

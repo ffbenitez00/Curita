@@ -50,8 +50,7 @@ export function LoteEstadoModal({
       onOpenChange={handleOpenChange}
       title={titulo}
       description={
-        descripcion ??
-        `Lote ${lote.id.slice(0, 8)} · ${lote.idFarmaco.slice(0, 8)}`
+        descripcion ?? `Lote ${lote.codigoLote} · ${lote.farmacoNombre}`
       }
       confirmLabel={confirmLabel}
       isLoading={isSubmitting}

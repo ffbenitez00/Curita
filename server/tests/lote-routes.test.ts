@@ -18,7 +18,13 @@ function buildService(overrides: Partial<LoteService> = {}): LoteService {
     listar: vi.fn().mockResolvedValue({ filas: [], total: 0 }),
     listarStock: vi.fn().mockResolvedValue({ lotes: [], totalDisponible: 0 }),
     listarRecetas: vi.fn().mockResolvedValue({ filas: [], total: 0 }),
+    obtenerAlertasReceta: vi
+      .fn()
+      .mockResolvedValue({ condiciones: [], recetas: [] }),
+    listarMisRecetas: vi.fn().mockResolvedValue({ filas: [], total: 0 }),
+    listarMisEmisiones: vi.fn().mockResolvedValue({ filas: [], total: 0 }),
     crear: vi.fn().mockResolvedValue({ id: LOTE }),
+    actualizar: vi.fn().mockResolvedValue({ id: LOTE }),
     registrarEstadoLote: vi.fn().mockResolvedValue({
       numero: 2,
       estado: 'vencido',
@@ -32,6 +38,9 @@ function buildService(overrides: Partial<LoteService> = {}): LoteService {
       fecha: '2026-01-01T00:00:00.000Z',
     }),
     crearReceta: vi.fn().mockResolvedValue({ id: RECETA }),
+    crearRecetas: vi.fn().mockResolvedValue({ ids: [RECETA] }),
+    actualizarReceta: vi.fn().mockResolvedValue({ id: RECETA }),
+    darDeBajaReceta: vi.fn().mockResolvedValue(undefined),
     obtenerRecetaDetalle: vi.fn().mockResolvedValue(undefined),
     registrarEstadoReceta: vi.fn().mockResolvedValue({
       numero: 2,
@@ -104,6 +113,7 @@ function app(
   return createApp({
     loteService: service,
     loteRequireHospital: opciones.requireHospital ?? enHospital(),
+    loteRequireRecetasTodas: opciones.requireHospital ?? enHospital(),
     loteRequireAdmin: opciones.requireAdmin ?? pass,
     loteRequireMedico: opciones.requireMedico ?? pass,
     loteRequireOperacionFarmacia: opciones.requireOperacionFarmacia ?? pass,
@@ -115,7 +125,10 @@ function app(
 
 const CUERPO_LOTE = {
   hospitalId: HOSPITAL,
+  codigoLote: 'LOTE-001',
   idFarmaco: FARMACO,
+  fechaFabricacion: '2026-01-01',
+  fechaVencimiento: '2027-01-01',
   cantidad: 100,
 };
 
@@ -257,11 +270,156 @@ describe('GET /recetas', () => {
     );
   });
 
-  it('400 sin hospitalId', async () => {
+  it('200 sin hospitalId cuando el alcance lo permite (cross-hospital)', async () => {
     const service = buildService();
-    const res = await request(app(service)).get('/recetas');
+    const res = await request(app(service)).get(
+      '/recetas?idPaciente=' + RECETA,
+    );
+
+    expect(res.status).toBe(200);
+    expect(service.listarRecetas).toHaveBeenCalled();
+  });
+});
+
+describe('GET /recetas/mias', () => {
+  it('responde 200 con las recetas del actor, sin hospitalId', async () => {
+    const service = buildService();
+    const res = await request(app(service)).get(
+      '/recetas/mias?estado=disponible&pagina=2',
+    );
+
+    expect(res.status).toBe(200);
+    expect(service.listarMisRecetas).toHaveBeenCalledWith(
+      expect.objectContaining({ idPersona: null }),
+      expect.objectContaining({
+        estado: 'disponible',
+        pagina: 2,
+        porPagina: 20,
+      }),
+    );
+  });
+
+  it('400 si el estado no pertenece al enum', async () => {
+    const service = buildService();
+    const res = await request(app(service)).get('/recetas/mias?estado=otro');
 
     expect(res.status).toBe(400);
+    expect(service.listarMisRecetas).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /recetas/emitidas', () => {
+  it('responde 200 y pasa el query al service', async () => {
+    const service = buildService();
+    const res = await request(app(service)).get(
+      '/recetas/emitidas?estado=disponible&q=Paracetamol&pagina=2',
+    );
+
+    expect(res.status).toBe(200);
+    expect(service.listarMisEmisiones).toHaveBeenCalledWith(
+      expect.objectContaining({ idPersona: null }),
+      expect.objectContaining({
+        estado: 'disponible',
+        q: 'Paracetamol',
+        pagina: 2,
+        porPagina: 20,
+      }),
+      [],
+    );
+  });
+
+  it('acepta idPersona para consultar las emisiones de otro médico', async () => {
+    const idPersona = '22222222-2222-4222-8222-222222222222';
+    const service = buildService();
+    const res = await request(app(service)).get(
+      `/recetas/emitidas?idPersona=${idPersona}`,
+    );
+
+    expect(res.status).toBe(200);
+    expect(service.listarMisEmisiones).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ idPersona }),
+      [],
+    );
+  });
+
+  it('400 si idPersona no es un UUID', async () => {
+    const service = buildService();
+    const res = await request(app(service)).get(
+      '/recetas/emitidas?idPersona=no-es-uuid',
+    );
+
+    expect(res.status).toBe(400);
+    expect(service.listarMisEmisiones).not.toHaveBeenCalled();
+  });
+
+  it('400 si el estado no pertenece al enum', async () => {
+    const service = buildService();
+    const res = await request(app(service)).get(
+      '/recetas/emitidas?estado=otro',
+    );
+
+    expect(res.status).toBe(400);
+    expect(service.listarMisEmisiones).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /recetas/alertas', () => {
+  const PACIENTE = '66666666-6666-4666-8666-666666666666';
+
+  it('responde 200 con las alertas del paciente y fármaco', async () => {
+    const alertas = {
+      condiciones: [{ id: 'cond1', nombre: 'Insuficiencia renal' }],
+      recetas: [],
+    };
+    const service = buildService({
+      obtenerAlertasReceta: vi.fn().mockResolvedValue(alertas),
+    });
+    const res = await request(app(service)).get(
+      `/recetas/alertas?hospitalId=${HOSPITAL}&idPaciente=${PACIENTE}&idFarmaco=${FARMACO}`,
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(alertas);
+    expect(service.obtenerAlertasReceta).toHaveBeenCalledWith(
+      expect.objectContaining({ roles: ['HOSPITAL_ADMIN'] }),
+      { hospitalId: HOSPITAL, idPaciente: PACIENTE, idFarmaco: FARMACO },
+    );
+  });
+
+  it('400 sin idPaciente', async () => {
+    const res = await request(app()).get(
+      `/recetas/alertas?hospitalId=${HOSPITAL}&idFarmaco=${FARMACO}`,
+    );
+
+    expect(res.status).toBe(400);
+  });
+
+  it('exige el rol de médico', async () => {
+    const res = await request(
+      app(buildService(), { requireMedico: forbidden }),
+    ).get(
+      `/recetas/alertas?hospitalId=${HOSPITAL}&idPaciente=${PACIENTE}&idFarmaco=${FARMACO}`,
+    );
+
+    expect(res.status).toBe(403);
+  });
+
+  it('exige recetas.emitir', async () => {
+    const service = buildService();
+    const res = await request(
+      app(service, {
+        requirePermiso: requirePermisoCon(['recetas.ver']),
+      }),
+    )
+      .get(
+        `/recetas/alertas?hospitalId=${HOSPITAL}&idPaciente=${PACIENTE}&idFarmaco=${FARMACO}`,
+      )
+      .set('X-Rol-Activo', 'rol-r1:h1');
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('PERMISO_INSUFICIENTE');
+    expect(service.obtenerAlertasReceta).not.toHaveBeenCalled();
   });
 });
 
@@ -275,6 +433,28 @@ describe('POST /lotes', () => {
     expect(service.crear).toHaveBeenCalledWith(
       expect.objectContaining({ roles: ['HOSPITAL_ADMIN'] }),
       expect.objectContaining({ idFarmaco: FARMACO, cantidad: 100 }),
+    );
+  });
+
+  it('acepta un lote sin fecha de fabricación', async () => {
+    const service = buildService();
+    const sinFabricacion = {
+      hospitalId: HOSPITAL,
+      codigoLote: 'LOTE-SIN-FAB',
+      idFarmaco: FARMACO,
+      fechaVencimiento: '2027-01-01',
+      cantidad: 100,
+    };
+
+    const res = await request(app(service)).post('/lotes').send(sinFabricacion);
+
+    expect(res.status).toBe(201);
+    expect(service.crear).toHaveBeenCalledWith(
+      expect.any(Object),
+      expect.objectContaining({ codigoLote: 'LOTE-SIN-FAB' }),
+    );
+    expect(vi.mocked(service.crear).mock.calls[0]?.[1]).not.toHaveProperty(
+      'fechaFabricacion',
     );
   });
 
@@ -345,24 +525,17 @@ describe('POST /lotes', () => {
     expect(res.status).toBe(400);
   });
 
-  it('acepta fechas opcionales en ISO', async () => {
+  it('rechaza fechas con formato inválido', async () => {
     const service = buildService();
     const res = await request(app(service))
       .post('/lotes')
       .send({
         ...CUERPO_LOTE,
-        fechaFabricacion: '2026-01-01',
-        fechaVencimiento: '2027-01-01T00:00:00.000Z',
+        fechaFabricacion: '2026-01-01T00:00:00.000Z',
       });
 
-    expect(res.status).toBe(201);
-    expect(service.crear).toHaveBeenCalledWith(
-      expect.objectContaining({ roles: ['HOSPITAL_ADMIN'] }),
-      expect.objectContaining({
-        fechaFabricacion: expect.any(Date),
-        fechaVencimiento: expect.any(Date),
-      }),
-    );
+    expect(res.status).toBe(400);
+    expect(service.crear).not.toHaveBeenCalled();
   });
 });
 
@@ -819,5 +992,110 @@ describe('permisos de lotes (createRequirePermiso)', () => {
 
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('PERMISO_INSUFICIENTE');
+  });
+});
+
+describe('GET /recetas con soloVigentes', () => {
+  it('acepta soloVigentes=true y lo pasa al service', async () => {
+    const service = buildService();
+    const res = await request(app(service)).get(
+      `/recetas?hospitalId=${HOSPITAL}&soloVigentes=true`,
+    );
+
+    expect(res.status).toBe(200);
+    expect(service.listarRecetas).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ soloVigentes: true }),
+      expect.any(Array),
+    );
+  });
+});
+
+describe('POST /recetas/lote', () => {
+  const CUERPO = {
+    hospitalId: HOSPITAL,
+    idPaciente: '66666666-6666-4666-8666-666666666666',
+    recetas: [
+      {
+        idFarmaco: FARMACO,
+        unidades: 10,
+        dosis: '1 cada 8 h',
+      },
+    ],
+  };
+
+  it('responde 201 con los ids creados', async () => {
+    const service = buildService({
+      crearRecetas: vi.fn().mockResolvedValue({ ids: [RECETA] }),
+    });
+    const res = await request(app(service)).post('/recetas/lote').send(CUERPO);
+
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ ids: [RECETA] });
+    expect(service.crearRecetas).toHaveBeenCalled();
+  });
+
+  it('403 sin rol de m�dico', async () => {
+    const service = buildService();
+    const res = await request(app(service, { requireMedico: forbidden }))
+      .post('/recetas/lote')
+      .send(CUERPO);
+
+    expect(res.status).toBe(403);
+    expect(service.crearRecetas).not.toHaveBeenCalled();
+  });
+});
+
+describe('PATCH /recetas/:id', () => {
+  const CUERPO = {
+    hospitalId: HOSPITAL,
+    idFarmaco: FARMACO,
+    dosis: 'Nueva dosis',
+  };
+
+  it('responde 200 con el id actualizado', async () => {
+    const service = buildService({
+      actualizarReceta: vi.fn().mockResolvedValue({ id: RECETA }),
+    });
+    const res = await request(app(service))
+      .patch(`/recetas/${RECETA}`)
+      .send(CUERPO);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ id: RECETA });
+  });
+
+  it('403 sin rol de m�dico', async () => {
+    const service = buildService();
+    const res = await request(app(service, { requireMedico: forbidden }))
+      .patch(`/recetas/${RECETA}`)
+      .send(CUERPO);
+
+    expect(res.status).toBe(403);
+    expect(service.actualizarReceta).not.toHaveBeenCalled();
+  });
+});
+
+describe('DELETE /recetas/:id', () => {
+  it('responde 204 al dar de baja', async () => {
+    const service = buildService({
+      darDeBajaReceta: vi.fn().mockResolvedValue(undefined),
+    });
+    const res = await request(app(service)).delete(
+      `/recetas/${RECETA}?hospitalId=${HOSPITAL}`,
+    );
+
+    expect(res.status).toBe(204);
+    expect(service.darDeBajaReceta).toHaveBeenCalled();
+  });
+
+  it('403 sin rol de m�dico', async () => {
+    const service = buildService();
+    const res = await request(
+      app(service, { requireMedico: forbidden }),
+    ).delete(`/recetas/${RECETA}?hospitalId=${HOSPITAL}`);
+
+    expect(res.status).toBe(403);
+    expect(service.darDeBajaReceta).not.toHaveBeenCalled();
   });
 });

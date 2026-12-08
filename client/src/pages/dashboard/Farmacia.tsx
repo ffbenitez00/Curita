@@ -1,6 +1,6 @@
 import { Button, Tabs } from '@heroui/react';
 import { Package, Plus } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { DispensarPanel } from '@/components/farmacia/DispensarPanel';
@@ -10,12 +10,15 @@ import { FarmacosTable } from '@/components/farmacia/FarmacosTable';
 import { LoteEstadoModal } from '@/components/farmacia/LoteEstadoModal';
 import { LoteFormModal } from '@/components/farmacia/LoteFormModal';
 import { LotesTable } from '@/components/farmacia/LotesTable';
-import { HospitalScopeSelect } from '@/components/usuarios/HospitalScopeSelect';
+import { SeleccionHospital } from '@/components/hospitales/SeleccionHospital';
 import { Modal } from '@/components/ui/Modal';
 import { Pagination } from '@/components/ui/Pagination';
 import { SearchField } from '@/components/ui/SearchField';
+import { HospitalScopeSelect } from '@/components/usuarios/HospitalScopeSelect';
+import { useAbrirFormularioIA } from '@/context/ia-formularios';
 import { useVista } from '@/context/VistaContextValue';
 import { useCondiciones } from '@/hooks/useCondiciones';
+import { leerRolActivo } from '@/lib/rol-activo';
 import {
   useActualizarFarmaco,
   useBuscarFarmacos,
@@ -27,19 +30,26 @@ import {
   useFarmacoDetalle,
   usePrincipiosActivos,
 } from '@/hooks/useFarmacos';
+import { useHospitalScope } from '@/hooks/useHospitalScope';
+import { useImagenLoteIA } from '@/hooks/useImagenLoteIA';
+import { usePreferenciaImagenLotes } from '@/hooks/usePreferenciaImagenLotes';
+import { useTieneRolAsignado } from '@/hooks/useTieneRolAsignado';
 import {
+  useActualizarLote,
   useAltaLote,
   useLotes,
   useRegistrarEstadoLote,
   useStockLoteFarmaco,
 } from '@/hooks/useLotes';
+import { useOrdenTabla } from '@/hooks/useOrdenTabla';
 import { usePacientes } from '@/hooks/usePacientes';
 import { useDispensarReceta, useRecetas } from '@/hooks/useRecetas';
-import { useHospitales } from '@/hooks/useUsuarios';
 import { useTienePermiso } from '@/hooks/useTienePermiso';
 import { erroresPorCampo, mensajeDeError } from '@/lib/api-errors';
+import { aParametrosOrden } from '@/lib/tabla';
 import type { CrearFarmacoRequest, FarmacoListado } from '@/types/farmaco';
 import type {
+  ActualizarLoteRequest,
   CrearLoteRequest,
   EstadoLote,
   Lote,
@@ -50,44 +60,90 @@ import type { RecetaListado } from '@/types/receta';
 
 type PestanaFarmacia = 'catalogo' | 'stock' | 'dispensar';
 
-const POR_PAGINA = 20;
+const POR_PAGINA = 10;
+const COLUMNAS_ORDEN_CATALOGO = [
+  'nombreComercial',
+  'presentacion',
+  'contenido',
+] as const;
+const COLUMNAS_ORDEN_STOCK = [
+  'farmaco',
+  'cantidad',
+  'disponible',
+  'vencimiento',
+  'estado',
+] as const;
 
 export default function Farmacia() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const pestana = (searchParams.get('pestana') ??
-    'catalogo') as PestanaFarmacia;
-  const hospitalId = searchParams.get('hospitalId') ?? '';
+  const pestana = (searchParams.get('pestana') ?? 'stock') as PestanaFarmacia;
   const qCatalogo = searchParams.get('q') ?? '';
   const pagina = Number(searchParams.get('pagina') ?? '1');
   const paginaCatalogo = Number(searchParams.get('paginaCatalogo') ?? '1');
 
+  const {
+    hospitalId,
+    hospitales,
+    isPending: isHospitalesLoading,
+    setHospitalId,
+    requiereSeleccion,
+    esGlobal,
+    puedeCambiarPorContexto,
+  } = useHospitalScope();
+
+  // Catálogo y stock tienen parámetros de orden propios: cambiar uno no debe
+  // reordenar la otra tabla ni pisar su página.
+  const { sortDescriptor: sortCatalogo, onSortChange: onSortCatalogo } =
+    useOrdenTabla({
+      columnas: COLUMNAS_ORDEN_CATALOGO,
+      paramOrden: 'ordenCatalogo',
+      paramDireccion: 'direccionCatalogo',
+      paramPagina: 'paginaCatalogo',
+    });
+  const { orden: ordenCatalogo, direccion: direccionCatalogo } =
+    aParametrosOrden(sortCatalogo);
+  const { sortDescriptor: sortStock, onSortChange: onSortStock } =
+    useOrdenTabla({
+      columnas: COLUMNAS_ORDEN_STOCK,
+      paramOrden: 'ordenStock',
+      paramDireccion: 'direccionStock',
+      paramPagina: 'pagina',
+    });
+  const { orden: ordenStock, direccion: direccionStock } =
+    aParametrosOrden(sortStock);
+
   const tienePermiso = useTienePermiso();
   const puedeGestionarFarmacos = tienePermiso('farmacos.gestionar');
+  const puedeVerLotes = tienePermiso('lotes.ver');
   const puedeRecibir = tienePermiso('lotes.recibir');
   const puedeDarDeBaja = tienePermiso('lotes.dar_de_baja');
-  // La dispensación por receta la habilita `recetas.dispensar` (FARMACEUTA,
-  // HOSPITAL_ADMIN y SUPER_ADMIN). Los lotes no se dispensan por sí solos.
+  const puedeVerRecetas = tienePermiso('recetas.ver');
   const puedeVerDispensar = tienePermiso('recetas.dispensar');
   // Edición y baja del catálogo global: solo la vista SUPER_ADMIN sin hospital.
   const { vistaActiva } = useVista();
   const esSuperAdminGlobal =
     vistaActiva?.nombre === 'SUPER_ADMIN' && vistaActiva.idHospital === null;
 
-  const { hospitales, isPending: isHospitalesLoading } = useHospitales();
-
   // ---- Catálogo ----
   const [busquedaLocal, setBusquedaLocal] = useState(qCatalogo);
-  const busqueda = useBuscarFarmacos(qCatalogo, {
-    permitirVacio: true,
-    pagina: paginaCatalogo,
-    porPagina: POR_PAGINA,
-  });
+  const catalogoActivo = pestana === 'catalogo';
   const [ficha, setFicha] = useState<FarmacoListado | null>(null);
-  const detalle = useFarmacoDetalle(ficha?.id ?? null);
   // Alta y edición comparten el formulario; el `key` lo remonta al cambiar.
   const [form, setForm] = useState<
     { modo: 'alta' } | { modo: 'edicion'; farmaco: FarmacoListado } | null
   >(null);
+  const formCatalogoAbierto = catalogoActivo && Boolean(form);
+  const busqueda = useBuscarFarmacos(qCatalogo, {
+    permitirVacio: true,
+    pagina: paginaCatalogo,
+    porPagina: POR_PAGINA,
+    orden: ordenCatalogo,
+    direccion: direccionCatalogo,
+    enabled: catalogoActivo && puedeGestionarFarmacos,
+  });
+  const detalle = useFarmacoDetalle(ficha?.id ?? null, {
+    enabled: catalogoActivo && puedeGestionarFarmacos,
+  });
   const crearFarmaco = useCrearFarmaco();
   const actualizarFarmaco = useActualizarFarmaco();
   const darDeBajaFarmaco = useDarDeBajaFarmaco();
@@ -96,56 +152,74 @@ export default function Farmacia() {
   const [farmacoBaja, setFarmacoBaja] = useState<FarmacoListado | null>(null);
   const detalleEditar = useFarmacoDetalle(
     form?.modo === 'edicion' ? form.farmaco.id : null,
+    { enabled: catalogoActivo && puedeGestionarFarmacos },
   );
 
-  const { principiosActivos } = usePrincipiosActivos();
-  const { excipientes } = useExcipientes();
-  const { condiciones } = useCondiciones();
+  const { principiosActivos } = usePrincipiosActivos({
+    enabled: formCatalogoAbierto,
+  });
+  const { excipientes } = useExcipientes({ enabled: formCatalogoAbierto });
+  const { condiciones } = useCondiciones({
+    enabled: formCatalogoAbierto,
+  });
   const [busquedaCon, setBusquedaCon] = useState('');
-  const con = useBuscarFarmacos(busquedaCon);
+  const [paginaCon, setPaginaCon] = useState(1);
+  const con = useBuscarFarmacos(busquedaCon, {
+    permitirVacio: formCatalogoAbierto,
+    pagina: paginaCon,
+    porPagina: 5,
+    enabled: formCatalogoAbierto,
+  });
 
   // ---- Stock ----
+  const qStock = searchParams.get('qStock') ?? '';
+  const rolActivoSincronizado =
+    vistaActiva !== null && leerRolActivo() === vistaActiva.id;
+  const stockHabilitado =
+    pestana === 'stock' &&
+    puedeVerLotes &&
+    !!hospitalId &&
+    rolActivoSincronizado;
   const lotes = useLotes({
-    hospitalId,
+    hospitalId: stockHabilitado ? hospitalId : '',
+    q: qStock || undefined,
+    orden: ordenStock,
+    direccion: direccionStock,
     pagina: pagina || 1,
     porPagina: POR_PAGINA,
   });
   const altaLote = useAltaLote();
+  const actualizarLote = useActualizarLote();
   const estadoLote = useRegistrarEstadoLote();
   const [loteFormAbierto, setLoteFormAbierto] = useState(false);
+  /** Remonta la modal solo al abrirla, no cuando cambia la búsqueda por GTIN. */
+  const [formLoteVersion, setFormLoteVersion] = useState(0);
+  const [loteEditar, setLoteEditar] = useState<Lote | null>(null);
+  const [farmacoPrecargadoLote, setFarmacoPrecargadoLote] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
   const [loteBaja, setLoteBaja] = useState<Lote | null>(null);
   const [loteDescartar, setLoteDescartar] = useState<Lote | null>(null);
   const [busquedaLote, setBusquedaLote] = useState('');
-  const farmacosLote = useBuscarFarmacos(busquedaLote);
-  // Nombres de fármacos vistos por la página (ficha, alta de lote): el listado
-  // de lotes solo trae `idFarmaco`, y `GET /farmacos` exige un término.
-  const [nombresConocidos, setNombresConocidos] = useState<FarmacoListado[]>(
-    [],
-  );
-
-  function recordarFarmaco(farmaco: FarmacoListado | undefined) {
-    if (!farmaco) return;
-    setNombresConocidos((prev) =>
-      prev.some((actual) => actual.id === farmaco.id)
-        ? prev
-        : [...prev, farmaco],
-    );
-  }
-
-  const nombresFarmacos = useMemo(
-    () => new Map(nombresConocidos.map((f) => [f.id, f.nombreComercial])),
-    [nombresConocidos],
-  );
-
-  // Con un solo hospital no hay selector: se elige solo para que el Stock o la
-  // Dispensación tengan ámbito y las tablas puedan consultar.
-  useEffect(() => {
-    const necesitaHospital = pestana === 'stock' || pestana === 'dispensar';
-    if (!necesitaHospital || hospitalId || hospitales.length === 0) return;
-    const next = new URLSearchParams(searchParams);
-    next.set('hospitalId', hospitales[0].id);
-    setSearchParams(next, { replace: true });
-  }, [pestana, hospitalId, hospitales, searchParams, setSearchParams]);
+  const [paginaLote, setPaginaLote] = useState(1);
+  const farmacosLote = useBuscarFarmacos(busquedaLote, {
+    permitirVacio: true,
+    pagina: paginaLote,
+    porPagina: 5,
+    enabled:
+      loteFormAbierto && puedeRecibir && !loteEditar && !farmacoPrecargadoLote,
+  });
+  const { habilitado: imagenLotesHabilitada } = usePreferenciaImagenLotes();
+  const tieneRolFarmaceuta = useTieneRolAsignado('FARMACEUTA');
+  const imagenLotesIAHabilitada =
+    imagenLotesHabilitada &&
+    tieneRolFarmaceuta &&
+    loteFormAbierto &&
+    puedeRecibir &&
+    !loteEditar;
+  const imagenLoteIA = useImagenLoteIA(imagenLotesIAHabilitada);
+  const { limpiar: limpiarImagenIA } = imagenLoteIA;
 
   function setParam(nombre: string, valor: string, reiniciarPagina = true) {
     const next = new URLSearchParams(searchParams);
@@ -193,6 +267,19 @@ export default function Farmacia() {
     setForm({ modo: 'alta' });
   }
 
+  // Cada formulario vive en una pestaña distinta: la carga guiada cambia la
+  // pestaña primero y luego abre el alta, igual que el botón de la pantalla.
+  useAbrirFormularioIA('farmaco', () => {
+    if (!puedeGestionarFarmacos) return;
+    setParam('pestana', 'catalogo');
+    abrirFormFarmaco();
+  });
+  useAbrirFormularioIA('lote', () => {
+    if (!puedeRecibir) return;
+    setParam('pestana', 'stock');
+    abrirAltaLote();
+  });
+
   function abrirEdicionFarmaco(farmaco: FarmacoListado) {
     setForm({ modo: 'edicion', farmaco });
   }
@@ -222,17 +309,59 @@ export default function Farmacia() {
 
   function cerrarFormLote() {
     setLoteFormAbierto(false);
+    setLoteEditar(null);
+    setFarmacoPrecargadoLote(null);
+    setBusquedaLote('');
     altaLote.reset();
+    actualizarLote.reset();
+    limpiarImagenIA();
+    setFormLoteVersion((version) => version + 1);
   }
 
-  async function recibirLote(payload: CrearLoteRequest) {
+  function abrirAltaLote(farmaco?: { id: string; nombre: string }) {
+    setLoteEditar(null);
+    if (farmaco) {
+      setFarmacoPrecargadoLote({ id: farmaco.id, label: farmaco.nombre });
+    } else {
+      setFarmacoPrecargadoLote(null);
+    }
+    // No precargar búsqueda/código/fechas: solo el fármaco sugerido.
+    setBusquedaLote('');
+    setPaginaLote(1);
+    altaLote.reset();
+    limpiarImagenIA();
+    setFormLoteVersion((version) => version + 1);
+    setLoteFormAbierto(true);
+  }
+
+  function abrirEditarLote(lote: Lote) {
+    setLoteEditar(lote);
+    setFarmacoPrecargadoLote({ id: lote.idFarmaco, label: lote.farmacoNombre });
+    setBusquedaLote('');
+    setPaginaLote(1);
+    actualizarLote.reset();
+    limpiarImagenIA();
+    setFormLoteVersion((version) => version + 1);
+    setLoteFormAbierto(true);
+  }
+
+  async function guardarLote(payload: CrearLoteRequest) {
     try {
-      recordarFarmaco(
-        farmacosLote.farmacos.find(
-          (farmaco) => farmaco.id === payload.idFarmaco,
-        ),
-      );
-      await altaLote.mutateAsync(payload);
+      if (loteEditar) {
+        const actualizarPayload: ActualizarLoteRequest = {
+          hospitalId: payload.hospitalId,
+          codigoLote: payload.codigoLote,
+          fechaFabricacion: payload.fechaFabricacion,
+          fechaVencimiento: payload.fechaVencimiento,
+          cantidad: payload.cantidad,
+        };
+        await actualizarLote.mutateAsync({
+          id: loteEditar.id,
+          payload: actualizarPayload,
+        });
+      } else {
+        await altaLote.mutateAsync(payload);
+      }
       cerrarFormLote();
     } catch {
       // El error ya quedó en la mutación: se muestra en el form y en el toast.
@@ -269,16 +398,31 @@ export default function Farmacia() {
     { search: dniBuscado, pagina: 1, porPagina: 10 },
     { enabled: buscandoPorDni },
   );
-  // Sin paciente elegido el `hospitalId` va vacío: así `useRecetas` no dispara
-  // y no trae todas las recetas del hospital.
+  // Sin paciente elegido o sin permisos necesarios, no consultar recetas.
+  // Dispensar requiere ver recetas y poder dispensar; stock de lote requiere lotes.ver.
+  const recetasHabilitadas =
+    pestana === 'dispensar' &&
+    puedeVerDispensar &&
+    puedeVerRecetas &&
+    !!paciente;
   const recetas = useRecetas({
-    hospitalId: paciente ? hospitalId : '',
+    ...(recetasHabilitadas ? {} : { hospitalId: '' }),
     pagina: 1,
     porPagina: 50,
-    idPaciente: paciente?.idPersona,
+    idPaciente: recetasHabilitadas ? paciente?.idPersona : undefined,
     estado: 'disponible',
+    soloVigentes: true,
   });
-  const stock = useStockLoteFarmaco(hospitalId, receta?.idFarmaco);
+  const stockHabilitadoDispensar =
+    pestana === 'dispensar' &&
+    puedeVerDispensar &&
+    puedeVerLotes &&
+    !!hospitalId &&
+    !!receta?.idFarmaco;
+  const stock = useStockLoteFarmaco(
+    stockHabilitadoDispensar ? hospitalId : '',
+    stockHabilitadoDispensar ? receta?.idFarmaco : null,
+  );
   const dispensar = useDispensarReceta();
 
   function buscarPaciente(dni: string) {
@@ -312,14 +456,16 @@ export default function Farmacia() {
         id: receta.id,
         payload: { hospitalId, idLote: lote.id, cantidad },
       });
-      // Se limpia la selección: las pendientes cambiaron y la receta pudo quedar
-      // consumida, así que conviene elegir de nuevo sobre la lista refrescada.
       setReceta(null);
       setLote(null);
     } catch {
       // El error ya quedó en la mutación: se muestra en el panel y en el toast.
     }
   }
+
+  const pestanaRequiereHospital =
+    pestana === 'stock' || pestana === 'dispensar';
+  void pestanaRequiereHospital;
 
   return (
     <section className="space-y-6">
@@ -337,42 +483,43 @@ export default function Farmacia() {
         selectedKey={pestana}
         onSelectionChange={(key) => setParam('pestana', String(key))}
       >
-        <Tabs.List>
-          <Tabs.Tab id="catalogo">Catálogo</Tabs.Tab>
+        <Tabs.List className="w-full gap-1 rounded-xl border border-border bg-pale-grey/60 p-1 *:rounded-lg *:px-4 *:py-2 *:text-sm *:font-medium *:text-primary-dark/60 *:transition-colors *:hover:text-primary-dark *:data-[selected=true]:bg-pure-white *:data-[selected=true]:text-primary-dark *:data-[selected=true]:shadow-sm">
           <Tabs.Tab id="stock">Stock</Tabs.Tab>
           {puedeVerDispensar ? (
             <Tabs.Tab id="dispensar">Dispensar</Tabs.Tab>
           ) : null}
+          <Tabs.Tab id="catalogo">Catálogo</Tabs.Tab>
         </Tabs.List>
 
         <Tabs.Panel id="catalogo" className="space-y-6">
-          <div className="flex flex-wrap items-end gap-3">
-            <SearchField
-              value={busquedaLocal}
-              onChange={setBusquedaLocal}
-              onSearch={buscarCatalogo}
-              placeholder="Buscar por nombre, presentación o laboratorio…"
-              className="min-w-72"
-            />
-            {puedeGestionarFarmacos ? (
-              <Button variant="primary" onPress={abrirFormFarmaco}>
-                <Plus className="size-4" aria-hidden="true" />
-                Nuevo fármaco
-              </Button>
-            ) : null}
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="flex flex-wrap items-end gap-3">
+              <SearchField
+                value={busquedaLocal}
+                onChange={setBusquedaLocal}
+                onSearch={buscarCatalogo}
+                placeholder="Buscar por nombre, GTIN, presentación o laboratorio…"
+                className="min-w-72"
+              />
+              {puedeGestionarFarmacos ? (
+                <Button variant="primary" onPress={abrirFormFarmaco}>
+                  <Plus className="size-4" aria-hidden="true" />
+                  Nuevo fármaco
+                </Button>
+              ) : null}
+            </div>
           </div>
 
           <FarmacosTable
             farmacos={busqueda.farmacos}
             isLoading={busqueda.isPending}
             isError={busqueda.isError}
-            onVerFicha={(farmaco) => {
-              recordarFarmaco(farmaco);
-              setFicha(farmaco);
-            }}
+            onVerFicha={(farmaco) => setFicha(farmaco)}
             puedeAdministrar={esSuperAdminGlobal}
             onEditar={abrirEdicionFarmaco}
             onDarDeBaja={setFarmacoBaja}
+            sortDescriptor={sortCatalogo}
+            onSortChange={onSortCatalogo}
           />
 
           {busqueda.totalPaginas > 1 ? (
@@ -431,8 +578,15 @@ export default function Farmacia() {
               condiciones={condiciones}
               busquedaCon={{
                 busqueda: busquedaCon,
-                onBusqueda: setBusquedaCon,
+                onBusqueda: (v) => {
+                  setBusquedaCon(v);
+                  setPaginaCon(1);
+                },
                 opciones: con.farmacos,
+                pagina: paginaCon,
+                totalPaginas: con.totalPaginas,
+                onPagina: setPaginaCon,
+                isLoading: con.isPending,
               }}
               onSubmit={(payload) => void enviarFarmaco(payload)}
             />
@@ -460,69 +614,133 @@ export default function Farmacia() {
         </Tabs.Panel>
 
         <Tabs.Panel id="stock" className="space-y-6">
-          <div className="flex flex-wrap items-end gap-3">
-            <HospitalScopeSelect
+          {!puedeVerLotes ? (
+            <p className="rounded-lg border border-border bg-pure-white p-6 text-center text-sm text-primary-dark/60">
+              Tu rol actual no tiene permiso para ver el stock de lotes.
+            </p>
+          ) : requiereSeleccion ? (
+            <SeleccionHospital
               hospitales={hospitales}
-              value={hospitalId}
-              onChange={(id) => setParam('hospitalId', id)}
               isLoading={isHospitalesLoading}
-              className="w-64"
+              onSelect={(id) => setHospitalId(id)}
+              titulo="Elegí un hospital para ver el stock"
             />
-            {puedeRecibir ? (
-              <Button
-                variant="primary"
-                isDisabled={!hospitalId}
-                onPress={() => setLoteFormAbierto(true)}
-              >
-                <Package className="size-4" aria-hidden="true" />
-                Recibir lote
-              </Button>
-            ) : null}
-          </div>
-
-          {!hospitalId ? (
+          ) : !hospitalId ? (
             <p className="rounded-lg border border-border bg-pure-white p-6 text-center text-sm text-primary-dark/60">
               {isHospitalesLoading
                 ? 'Cargando hospitales...'
-                : 'Elegí un hospital para ver su stock.'}
+                : 'No hay un hospital disponible para esta sección.'}
             </p>
           ) : (
-            <LotesTable
-              lotes={lotes.data.filas}
-              nombresFarmacos={nombresFarmacos}
-              isLoading={lotes.isPending}
-              isError={lotes.isError}
-              onRetry={() => void lotes.refetch()}
-              puedeDarDeBaja={puedeDarDeBaja}
-              onDarDeBaja={setLoteBaja}
-              onDescartar={setLoteDescartar}
-            />
+            <>
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div className="flex flex-wrap items-end gap-3">
+                  <SearchField
+                    value={qStock}
+                    onChange={(valor) => setParam('qStock', valor)}
+                    placeholder="Buscar por fármaco, GTIN o código de lote…"
+                    className="max-w-sm min-w-72"
+                  />
+                  {puedeRecibir ? (
+                    <Button
+                      variant="primary"
+                      isDisabled={!hospitalId || requiereSeleccion}
+                      onPress={() => abrirAltaLote()}
+                    >
+                      <Package className="size-4" aria-hidden="true" />
+                      Recibir lote
+                    </Button>
+                  ) : null}
+                </div>
+                <HospitalScopeSelect
+                  hospitales={hospitales}
+                  value={hospitalId}
+                  onChange={(id) => {
+                    setHospitalId(id);
+                    setReceta(null);
+                    setLote(null);
+                  }}
+                  isLoading={isHospitalesLoading}
+                  esGlobal={esGlobal}
+                  puedeCambiarPorContexto={puedeCambiarPorContexto}
+                  className="w-full sm:w-[22rem] lg:w-[28rem]"
+                />
+              </div>
+              <LotesTable
+                lotes={lotes.data.filas}
+                isLoading={lotes.isPending}
+                isError={lotes.isError}
+                errorMessage={mensajeDeError(lotes.error)}
+                onRetry={() => void lotes.refetch()}
+                puedeRecibir={puedeRecibir}
+                puedeDarDeBaja={puedeDarDeBaja}
+                onAgregarLote={(grupo) =>
+                  abrirAltaLote({
+                    id: grupo.idFarmaco,
+                    nombre: grupo.farmacoNombre,
+                  })
+                }
+                onEditarLote={abrirEditarLote}
+                onDarDeBaja={setLoteBaja}
+                onDescartar={setLoteDescartar}
+                sortDescriptor={sortStock}
+                onSortChange={onSortStock}
+              />
+
+              {lotes.data.totalPaginas > 1 ? (
+                <Pagination
+                  pagina={lotes.data.pagina}
+                  totalPaginas={lotes.data.totalPaginas}
+                  isLoading={lotes.isPending}
+                  onPageChange={(valor) =>
+                    setParam('pagina', String(valor), false)
+                  }
+                  renderInfo={(lotePagina, totalPaginas) =>
+                    `Página ${lotePagina} de ${totalPaginas} · ${lotes.data.total} lotes`
+                  }
+                />
+              ) : null}
+            </>
           )}
 
-          {lotes.data.totalPaginas > 1 ? (
-            <Pagination
-              pagina={lotes.data.pagina}
-              totalPaginas={lotes.data.totalPaginas}
-              isLoading={lotes.isPending}
-              onPageChange={(valor) => setParam('pagina', String(valor), false)}
-              renderInfo={(lotePagina, totalPaginas) =>
-                `Página ${lotePagina} de ${totalPaginas} · ${lotes.data.total} lotes`
-              }
-            />
-          ) : null}
-
           <LoteFormModal
+            key={
+              loteFormAbierto
+                ? `${loteEditar ? `editar-${loteEditar.id}` : 'nuevo'}-${formLoteVersion}`
+                : 'cerrado'
+            }
             isOpen={loteFormAbierto}
             onOpenChange={(abierto) => {
               if (!abierto) cerrarFormLote();
             }}
             hospitalId={hospitalId}
+            lote={loteEditar}
             farmacos={farmacosLote.farmacos}
             busqueda={busquedaLote}
-            onBusqueda={setBusquedaLote}
-            isSubmitting={altaLote.isPending}
-            errorMessage={mensajeDeError(altaLote.error)}
-            onSubmit={(payload) => void recibirLote(payload)}
+            onBusqueda={(v) => {
+              // Al buscar (por nombre o por el GTIN leído) se descarta la
+              // precarga: el usuario está eligiendo el fármaco del lote.
+              if (v) setFarmacoPrecargadoLote(null);
+              setBusquedaLote(v);
+              setPaginaLote(1);
+            }}
+            pagina={paginaLote}
+            totalPaginas={farmacosLote.totalPaginas}
+            onPagina={setPaginaLote}
+            isLoading={farmacosLote.isPending}
+            farmacoPrecargado={farmacoPrecargadoLote}
+            isSubmitting={altaLote.isPending || actualizarLote.isPending}
+            errorMessage={mensajeDeError(
+              altaLote.error ?? actualizarLote.error,
+            )}
+            onSubmit={(payload) => void guardarLote(payload)}
+            iaHabilitada={imagenLotesIAHabilitada}
+            camposIA={imagenLoteIA.campos}
+            errorIA={imagenLoteIA.error}
+            isLeyendoIA={imagenLoteIA.isLoading}
+            iaSinModelo={imagenLoteIA.sinModelo}
+            onLeerImagen={(archivo) => imagenLoteIA.leer(archivo, hospitalId)}
+            onLimpiarIA={limpiarImagenIA}
           />
 
           <LoteEstadoModal
@@ -561,32 +779,73 @@ export default function Farmacia() {
         {puedeVerDispensar ? (
           <Tabs.Panel id="dispensar" className="space-y-6">
             {!hospitalId ? (
-              <p className="rounded-lg border border-border bg-pure-white p-6 text-center text-sm text-primary-dark/60">
-                {isHospitalesLoading
-                  ? 'Cargando hospitales...'
-                  : 'Elegí un hospital para dispensar.'}
-              </p>
-            ) : (
-              <DispensarPanel
-                pacientes={pacientes.data.filas}
-                buscandoPacientes={buscandoPorDni && pacientes.isPending}
-                buscoPacientes={buscandoPorDni}
-                paciente={paciente}
-                onBuscar={buscarPaciente}
-                onSeleccionarPaciente={seleccionarPaciente}
-                onCambiarPaciente={cambiarPaciente}
-                recetas={recetas.data.filas}
-                cargandoRecetas={paciente !== null && recetas.isPending}
-                receta={receta}
-                onSeleccionarReceta={seleccionarReceta}
-                lotes={stock.lotes}
-                cargandoLotes={receta !== null && stock.isPending}
-                lote={lote}
-                onSeleccionarLote={setLote}
-                enviando={dispensar.isPending}
-                errorMessage={mensajeDeError(dispensar.error)}
-                onConfirmar={(cantidad) => void confirmarDispensacion(cantidad)}
+              <SeleccionHospital
+                hospitales={hospitales}
+                isLoading={isHospitalesLoading}
+                onSelect={(id) => setHospitalId(id)}
+                titulo="Elegí un hospital para dispensar"
               />
+            ) : (
+              <>
+                <div className="flex justify-end">
+                  <HospitalScopeSelect
+                    hospitales={hospitales}
+                    value={hospitalId}
+                    onChange={(id) => {
+                      setHospitalId(id);
+                      setReceta(null);
+                      setLote(null);
+                    }}
+                    isLoading={isHospitalesLoading}
+                    esGlobal={esGlobal}
+                    puedeCambiarPorContexto={puedeCambiarPorContexto}
+                    className="w-full sm:w-[22rem] lg:w-[28rem]"
+                  />
+                </div>
+                <DispensarPanel
+                  pacientes={pacientes.data.filas}
+                  buscandoPacientes={buscandoPorDni && pacientes.isPending}
+                  buscoPacientes={buscandoPorDni}
+                  paciente={paciente}
+                  onBuscar={buscarPaciente}
+                  onSeleccionarPaciente={seleccionarPaciente}
+                  onCambiarPaciente={cambiarPaciente}
+                  recetas={recetas.data.filas}
+                  cargandoRecetas={paciente !== null && recetas.isPending}
+                  errorRecetas={
+                    paciente !== null && (recetas.isError || !puedeVerRecetas)
+                  }
+                  errorRecetasMessage={
+                    !puedeVerRecetas
+                      ? 'Tu rol actual no tiene permiso para ver recetas.'
+                      : mensajeDeError(recetas.error)
+                  }
+                  receta={receta}
+                  onSeleccionarReceta={seleccionarReceta}
+                  lotes={stock.lotes}
+                  cargandoLotes={
+                    receta !== null && puedeVerLotes && stock.isPending
+                  }
+                  errorLotes={
+                    receta !== null && (stock.isError || !puedeVerLotes)
+                  }
+                  errorLotesMessage={
+                    !puedeVerLotes
+                      ? 'Tu rol actual no tiene permiso para ver el stock de lotes.'
+                      : mensajeDeError(stock.error)
+                  }
+                  lote={lote}
+                  onSeleccionarLote={(fila) => {
+                    setLote(fila);
+                    dispensar.reset();
+                  }}
+                  enviando={dispensar.isPending}
+                  errorMessage={mensajeDeError(dispensar.error)}
+                  onConfirmar={(cantidad) =>
+                    void confirmarDispensacion(cantidad)
+                  }
+                />
+              </>
             )}
           </Tabs.Panel>
         ) : null}

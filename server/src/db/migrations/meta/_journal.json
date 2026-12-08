@@ -78,6 +78,69 @@
       "when": 1791405561283,
       "tag": "0010_flawless_flatman",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1792369098091,
+      "tag": "0011_next_hiroim",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1792373376481,
+      "tag": "0012_lean_wolfsbane",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1793930946971,
+      "tag": "0013_dazzling_shinko_yamashiro",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1794188178069,
+      "tag": "0014_grey_black_knight",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1794194758029,
+      "tag": "0015_flat_vin_gonzales",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1795392080316,
+      "tag": "0016_nice_archangel",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796011365736,
+      "tag": "0017_shallow_zuras",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796172779726,
+      "tag": "0018_omniscient_rumiko_fujikawa",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796521782503,
+      "tag": "0019_estado_ausente",
+      "breakpoints": true
     }
   ]
 }

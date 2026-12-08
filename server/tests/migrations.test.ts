@@ -404,3 +404,66 @@ describe('migración 0008: farmacia', () => {
     );
   });
 });
+
+describe('migración 0011: consultorio en turno', () => {
+  const migration = readMigration('0011_');
+
+  it('agrega turno.id_consultorio con FK set null', () => {
+    expect(migration).toContain(
+      'ALTER TABLE "turno" ADD COLUMN "id_consultorio" uuid',
+    );
+    expect(
+      statementWith(migration, 'turno_id_consultorio_consultorio_id_fk'),
+    ).toContain('ON DELETE set null');
+  });
+
+  it('backfillea desde el ultimo estado antes de borrar la columna vieja', () => {
+    const backfill = migration.indexOf('UPDATE "turno" AS t');
+    const drop = migration.indexOf(
+      'ALTER TABLE "estado_turno" DROP COLUMN "id_consultorio"',
+    );
+
+    expect(backfill).toBeGreaterThan(-1);
+    expect(drop).toBeGreaterThan(backfill);
+    expect(migration).toContain('ORDER BY et."numero" DESC');
+  });
+
+  it('crea el indice por hospital, consultorio y fecha', () => {
+    expect(
+      statementWith(migration, 'turno_hospital_consultorio_fecha_idx'),
+    ).toContain('("id_hospital","id_consultorio","fecha")');
+  });
+
+  it('elimina la FK y la columna de estado_turno', () => {
+    expect(migration).toContain(
+      'ALTER TABLE "estado_turno" DROP CONSTRAINT "estado_turno_id_consultorio_consultorio_id_fk"',
+    );
+    expect(migration).toContain(
+      'ALTER TABLE "estado_turno" DROP COLUMN "id_consultorio"',
+    );
+  });
+});
+
+describe('migración 0012: rechazo de estudios', () => {
+  const migration = readMigration('0012_');
+
+  it('agrega el valor rechazado al enum sin recrearlo', () => {
+    expect(migration).toContain(
+      'ALTER TYPE "public"."estado_estudio_enum" ADD VALUE \'rechazado\'',
+    );
+    // Recrear el tipo perderia los estados ya registrados.
+    expect(migration).not.toContain('DROP TYPE');
+  });
+});
+
+describe('migración 0019: estado ausente del turno', () => {
+  const migration = readMigration('0019_');
+
+  it('agrega el valor ausente al enum sin recrearlo', () => {
+    expect(migration).toContain(
+      'ALTER TYPE "public"."estado_turno_enum" ADD VALUE \'ausente\'',
+    );
+    // Los turnos ya registrados conservan su estado.
+    expect(migration).not.toContain('DROP TYPE');
+  });
+});

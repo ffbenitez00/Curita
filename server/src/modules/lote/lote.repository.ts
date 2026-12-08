@@ -14,6 +14,8 @@ import { alias } from 'drizzle-orm/pg-core';
 
 import type { Executor } from '../../db.js';
 import {
+  condicion,
+  contraindicadoEn,
   estadoLote,
   estadoReceta,
   farmaco,
@@ -24,13 +26,19 @@ import {
   persona,
   receta,
   retiro,
+  usuario,
 } from '../../db/schema/index.js';
 import { estadoLoteEnum } from '../../db/schema/lote.js';
 import { estadoRecetaEnum } from '../../db/schema/receta.js';
+import { hoyGmt3 } from '../../lib/fecha-hora.js';
+import { ordenar, ordenarTexto, type DireccionOrden } from '../../lib/orden.js';
+import { logoUrlSql } from '../hospital/hospital.logo.js';
 
-// `persona` se une dos veces (paciente y medico): alias obligatorios.
+// `persona` se une varias veces (paciente, medico y autor del estado): alias
+// obligatorios.
 const personaPaciente = alias(persona, 'persona_paciente');
 const personaMedico = alias(persona, 'persona_medico');
+const personaEstado = alias(persona, 'persona_estado');
 
 export type EstadoLote = (typeof estadoLoteEnum.enumValues)[number];
 export type EstadoReceta = (typeof estadoRecetaEnum.enumValues)[number];
@@ -56,10 +64,26 @@ export type EstadoRecetaActual = {
   fecha: Date;
 };
 
+/**
+ * Fila del historial de una receta. `usuarioNombre`/`usuarioApellido` quedan en
+ * null cuando la transicion fue automatica (`idUsuario` null).
+ */
+export type CambioEstadoReceta = {
+  numero: number;
+  estado: EstadoReceta;
+  idUsuario: string | null;
+  usuarioNombre: string | null;
+  usuarioApellido: string | null;
+  fecha: Date;
+};
+
 export type LoteListado = {
   id: string;
+  codigoLote: string;
   idHospital: string;
   idFarmaco: string;
+  /** Nombre comercial del fármaco, resuelto por join en el listado. */
+  farmacoNombre: string;
   fechaFabricacion: Date | null;
   fechaVencimiento: Date | null;
   cantidad: number;
@@ -74,6 +98,7 @@ export type LoteListado = {
  */
 export type StockLote = {
   id: string;
+  codigoLote: string;
   fechaVencimiento: Date | null;
   cantidadDisponible: number;
 };
@@ -89,18 +114,46 @@ export type RecetaListado = {
   pacienteNombre: string;
   pacienteApellido: string;
   farmacoNombre: string;
+  /** Nombre del hospital que emitio la receta (util en el portal paciente). */
+  hospitalNombre: string;
   unidades: number | null;
   /**
    * Unidades que todavia se pueden retirar: `unidades` menos la suma de los
    * retiros vigentes. Es `null` cuando la receta no fija `unidades` (sin tope).
    */
   unidadesPendientes: number | null;
+  /** Suma de retiros vigentes; se usa para habilitar la edición. */
+  unidadesRetiradas: number;
   dosis: string | null;
   descripcion: string | null;
   fechaVencimiento: string | null;
   /** `timestamptz` de emision: el listado muestra la fecha de la receta. */
   fechaAlta: Date;
   estado: EstadoReceta | null;
+  /** Ultimo cambio de estado con su autor, para el listado. */
+  ultimoCambioEstado: CambioEstadoReceta | null;
+};
+
+export type AlertaCondicion = {
+  id: string;
+  nombre: string;
+};
+
+export type AlertaReceta = {
+  id: string;
+  idFarmaco: string;
+  farmacoNombre: string;
+  fechaVencimiento: string | null;
+  dosis: string | null;
+  unidadesPendientes: number | null;
+};
+
+/** Alertas de seguridad al prescribir un fármaco para un paciente. */
+export type AlertasReceta = {
+  /** Condiciones vigentes del paciente contraindicadas con el fármaco. */
+  condiciones: AlertaCondicion[];
+  /** Recetas vigentes del paciente con interacción farmaco × farmaco. */
+  recetas: AlertaReceta[];
 };
 
 /**
@@ -113,12 +166,16 @@ export type RecetaDetalle = {
   idHospital: string;
   /** `id_persona` del paciente: sirve para el alcance de fila (`ver` propio). */
   idPaciente: string;
+  /** `id_persona` del médico prescriptor: también puede ver el detalle. */
+  idPersona: string;
   unidades: number | null;
   dosis: string | null;
   descripcion: string | null;
   fechaVencimiento: string | null;
   fechaAlta: Date;
   estado: EstadoReceta | null;
+  /** Historial completo de estados, en orden cronologico. */
+  historial: CambioEstadoReceta[];
   paciente: {
     nombre: string;
     apellido: string;
@@ -141,6 +198,8 @@ export type RecetaDetalle = {
   hospital: {
     id: string;
     nombre: string;
+    /** URL opaca del logo; `null` si el hospital no tiene. */
+    logoUrl: string | null;
     cuit: string;
     telefono: string | null;
     direccion: string | null;
@@ -152,25 +211,56 @@ export type RecetaDetalle = {
 export type ListarLoteInput = {
   idHospital: string;
   idFarmaco?: string;
+  /** Búsqueda por nombre/presentación/laboratorio o prefijo de id de lote. */
+  q?: string;
+  orden?: string;
+  direccion?: DireccionOrden;
   limit: number;
   offset: number;
 };
 
 export type ListarRecetaInput = {
-  idHospital: string;
+  /** Ausente en el portal del paciente: sus recetas cruzan hospitales. */
+  idHospital?: string;
   idFarmaco?: string;
   idPaciente?: string;
+  /** Médico prescriptor: acota la vista propia del médico. */
+  idPersona?: string;
+  /** Búsqueda por paciente (nombre/apellido/DNI) o fármaco. */
+  q?: string;
   /** Estado vigente de la receta (`disponible`, `consumida`, `vencida`). */
   estado?: EstadoReceta;
+  /** Excluye recetas con fecha de vencimiento anterior a hoy (GMT-3). */
+  soloVigentes?: boolean;
+  orden?: string;
+  direccion?: DireccionOrden;
   limit: number;
   offset: number;
+  /** Cuando es true, limit/offset paginan por pacientes (usuarios). */
+  paginarPorPaciente?: boolean;
+};
+
+export type AlertasRecetaInput = {
+  idPaciente: string;
+  idFarmaco: string;
+  /** Fecha local GMT-3 (AAAA-MM-DD) para evaluar vencimientos. */
+  fechaHoy: string;
 };
 
 export type CrearLoteInput = {
   idHospital: string;
+  codigoLote: string;
   idFarmaco: string;
   fechaFabricacion: Date | null;
-  fechaVencimiento: Date | null;
+  fechaVencimiento: Date;
+  cantidad: number;
+};
+
+export type ActualizarLoteInput = {
+  idLote: string;
+  codigoLote: string;
+  fechaFabricacion: Date | null;
+  fechaVencimiento: Date;
   cantidad: number;
 };
 
@@ -178,6 +268,24 @@ export type CrearRecetaInput = {
   idHospital: string;
   idPaciente: string;
   idPersona: string;
+  idFarmaco: string;
+  unidades: number | null;
+  dosis: string | null;
+  descripcion: string | null;
+  fechaVencimiento: string | null;
+};
+
+export type CrearRecetasLoteInput = {
+  idHospital: string;
+  idPaciente: string;
+  idPersona: string;
+  recetas: Array<
+    Omit<CrearRecetaInput, 'idHospital' | 'idPaciente' | 'idPersona'>
+  >;
+};
+
+export type ActualizarRecetaInput = {
+  idReceta: string;
   idFarmaco: string;
   unidades: number | null;
   dosis: string | null;
@@ -236,11 +344,15 @@ export interface LoteRepository {
     idHospital: string;
     idFarmaco: string;
   }): Promise<{ lotes: StockLote[]; totalDisponible: number }>;
-  listarRecetas(
-    input: ListarRecetaInput,
-  ): Promise<{ filas: RecetaListado[]; total: number }>;
+  listarRecetas(input: ListarRecetaInput): Promise<{
+    filas: RecetaListado[];
+    total: number;
+    totalPacientes?: number;
+  }>;
+  obtenerAlertasReceta(input: AlertasRecetaInput): Promise<AlertasReceta>;
   buscarPorId(idLote: string): Promise<LoteListado | undefined>;
   crear(input: CrearLoteInput): Promise<{ id: string }>;
+  actualizar(input: ActualizarLoteInput): Promise<{ id: string } | undefined>;
   registrarEstadoLote(input: {
     idLote: string;
     idUsuario: string;
@@ -254,6 +366,11 @@ export interface LoteRepository {
     cantidad: number;
   }): Promise<DescontarResultado>;
   crearReceta(input: CrearRecetaInput): Promise<{ id: string }>;
+  crearRecetas(input: CrearRecetasLoteInput): Promise<{ ids: string[] }>;
+  actualizarReceta(
+    input: ActualizarRecetaInput,
+  ): Promise<{ id: string } | undefined>;
+  darDeBajaReceta(idReceta: string): Promise<{ id: string } | undefined>;
   obtenerReceta(idReceta: string): Promise<RecetaListado | undefined>;
   obtenerRecetaDetalle(idReceta: string): Promise<RecetaDetalle | undefined>;
   registrarEstadoReceta(input: {
@@ -275,21 +392,58 @@ function condicionesLote(filtro: ListarLoteInput): SQL {
   if (filtro.idFarmaco) {
     condiciones.push(eq(lote.idFarmaco, filtro.idFarmaco));
   }
+  if (filtro.q) {
+    const patron = `%${filtro.q}%`;
+    const codigo = filtro.q.toLowerCase();
+    condiciones.push(
+      sql`(
+        ${farmaco.nombreComercial} ilike ${patron}
+        or ${farmaco.gtin} ilike ${patron}
+        or ${farmaco.presentacion} ilike ${patron}
+        or ${farmaco.laboratorio} ilike ${patron}
+        or lower(${lote.codigoLote}) like ${`${codigo}%`}
+        or lower(${lote.id}::text) like ${`${codigo}%`}
+      )`,
+    );
+  }
 
   return and(...condiciones)!;
 }
 
 function condicionesReceta(filtro: ListarRecetaInput): SQL {
-  const condiciones: SQL[] = [
-    eq(receta.idHospital, filtro.idHospital),
-    isNull(receta.fechaBaja),
-  ];
+  const condiciones: SQL[] = [isNull(receta.fechaBaja)];
 
+  if (filtro.idHospital) {
+    condiciones.push(eq(receta.idHospital, filtro.idHospital));
+  }
   if (filtro.idFarmaco) {
     condiciones.push(eq(receta.idFarmaco, filtro.idFarmaco));
   }
   if (filtro.idPaciente) {
     condiciones.push(eq(receta.idPaciente, filtro.idPaciente));
+  }
+  if (filtro.idPersona) {
+    condiciones.push(eq(receta.idPersona, filtro.idPersona));
+  }
+  if (filtro.q) {
+    const patron = `%${filtro.q}%`;
+    const dni = Number(filtro.q.replace(/\D/g, ''));
+    const condicionesQ: SQL[] = [
+      sql`${personaPaciente.nombre} ilike ${patron}`,
+      sql`${personaPaciente.apellido} ilike ${patron}`,
+      sql`${farmaco.nombreComercial} ilike ${patron}`,
+    ];
+    if (Number.isInteger(dni) && dni > 0) {
+      condicionesQ.push(
+        sql`cast(${personaPaciente.numeroDocumento} as text) ilike ${patron}`,
+      );
+    }
+    condiciones.push(sql`(${sql.join(condicionesQ, sql` or `)})`);
+  }
+  if (filtro.soloVigentes) {
+    condiciones.push(
+      sql`(${receta.fechaVencimiento} is null or ${receta.fechaVencimiento} >= ${hoyGmt3()})`,
+    );
   }
   // El estado no es una columna de `receta`: vive en `estado_receta` y solo vale
   // el vigente (el de mayor `numero` sin fecha de baja). Se filtra con un
@@ -360,11 +514,36 @@ function columnasEstadoReceta() {
   };
 }
 
+/** Estados activos de una receta, con el nombre del autor si lo tuvieron. */
+function historialReceta(
+  executor: Executor,
+  idReceta: string,
+): Promise<CambioEstadoReceta[]> {
+  return executor
+    .select({
+      numero: estadoReceta.numero,
+      estado: estadoReceta.estado,
+      idUsuario: estadoReceta.idUsuario,
+      usuarioNombre: personaEstado.nombre,
+      usuarioApellido: personaEstado.apellido,
+      fecha: estadoReceta.fechaAlta,
+    })
+    .from(estadoReceta)
+    .leftJoin(usuario, eq(usuario.id, estadoReceta.idUsuario))
+    .leftJoin(personaEstado, eq(personaEstado.id, usuario.idPersona))
+    .where(
+      and(eq(estadoReceta.idReceta, idReceta), isNull(estadoReceta.fechaBaja)),
+    )
+    .orderBy(asc(estadoReceta.numero));
+}
+
 function columnasLote() {
   return {
     id: lote.id,
+    codigoLote: lote.codigoLote,
     idHospital: lote.idHospital,
     idFarmaco: lote.idFarmaco,
+    farmacoNombre: farmaco.nombreComercial,
     fechaFabricacion: lote.fechaFabricacion,
     fechaVencimiento: lote.fechaVencimiento,
     cantidad: lote.cantidad,
@@ -419,6 +598,84 @@ function unidadesPendientesExpr(retiros: ReturnType<typeof retirosPorReceta>) {
   end`;
 }
 
+/** Estado vigente del lote (mayor `numero` activo) como valor ordenable. */
+const ESTADO_LOTE_ORDEN = sql`(
+  SELECT e.estado
+  FROM estado_lote e
+  WHERE e.id_lote = ${lote.id}
+    AND e.fecha_baja IS NULL
+  ORDER BY e.numero DESC
+  LIMIT 1
+)`;
+
+/** Estado vigente de la receta (mayor `numero` activo) como valor ordenable. */
+const ESTADO_RECETA_ORDEN = sql`(
+  SELECT e.estado
+  FROM estado_receta e
+  WHERE e.id_receta = ${receta.id}
+    AND e.fecha_baja IS NULL
+  ORDER BY e.numero DESC
+  LIMIT 1
+)`;
+
+function ordenListadoLote(
+  orden: string,
+  direccion: DireccionOrden | undefined,
+): SQL[] {
+  const desempate = ordenar(lote.id, 'asc');
+
+  switch (orden) {
+    case 'cantidad':
+      return [ordenar(lote.cantidad, direccion), desempate];
+    case 'disponible':
+      return [ordenar(lote.cantidadDisponible, direccion), desempate];
+    case 'vencimiento':
+      return [ordenar(lote.fechaVencimiento, direccion), desempate];
+    case 'estado':
+      return [ordenarTexto(ESTADO_LOTE_ORDEN, direccion), desempate];
+    case 'farmaco':
+    default:
+      return [ordenarTexto(farmaco.nombreComercial, direccion), desempate];
+  }
+}
+
+function ordenListadoReceta(
+  orden: string,
+  direccion: DireccionOrden | undefined,
+  retiros: ReturnType<typeof retirosPorReceta>,
+): SQL[] {
+  const desempate = ordenar(receta.id, 'asc');
+
+  switch (orden) {
+    case 'farmaco':
+      return [ordenarTexto(farmaco.nombreComercial, direccion), desempate];
+    case 'pendientes':
+      return [ordenar(unidadesPendientesExpr(retiros), direccion), desempate];
+    case 'fecha':
+      return [ordenar(receta.fechaAlta, direccion), desempate];
+    case 'estado':
+      return [ordenarTexto(ESTADO_RECETA_ORDEN, direccion), desempate];
+    case 'apellido':
+      return [
+        ordenarTexto(personaPaciente.apellido, direccion),
+        ordenarTexto(personaPaciente.nombre, direccion),
+        desempate,
+      ];
+    case 'nombre':
+      return [
+        ordenarTexto(personaPaciente.nombre, direccion),
+        ordenarTexto(personaPaciente.apellido, direccion),
+        desempate,
+      ];
+    default:
+      return [
+        ordenarTexto(personaPaciente.apellido, direccion),
+        ordenarTexto(personaPaciente.nombre, direccion),
+        desempate,
+      ];
+  }
+}
+
 export function createLoteRepository(
   executor: Executor,
   transaction: TransactionRunner,
@@ -427,15 +684,24 @@ export function createLoteRepository(
     async listar(filtro) {
       const condiciones = condicionesLote(filtro);
 
+      const ordenamientos = filtro.orden
+        ? ordenListadoLote(filtro.orden, filtro.direccion)
+        : [asc(lote.fechaVencimiento), asc(lote.id)];
+
       const [filas, [{ total }]] = await Promise.all([
         executor
           .select(columnasLote())
           .from(lote)
+          .innerJoin(farmaco, eq(lote.idFarmaco, farmaco.id))
           .where(condiciones)
-          .orderBy(asc(lote.fechaVencimiento), asc(lote.id))
+          .orderBy(...ordenamientos)
           .limit(filtro.limit)
           .offset(filtro.offset),
-        executor.select({ total: count() }).from(lote).where(condiciones),
+        executor
+          .select({ total: count() })
+          .from(lote)
+          .innerJoin(farmaco, eq(lote.idFarmaco, farmaco.id))
+          .where(condiciones),
       ]);
 
       return {
@@ -451,6 +717,7 @@ export function createLoteRepository(
       const filas = await executor
         .select({
           id: lote.id,
+          codigoLote: lote.codigoLote,
           fechaVencimiento: lote.fechaVencimiento,
           cantidadDisponible: lote.cantidadDisponible,
         })
@@ -461,6 +728,8 @@ export function createLoteRepository(
             eq(lote.idFarmaco, input.idFarmaco),
             isNull(lote.fechaBaja),
             gt(lote.cantidadDisponible, 0),
+            // Un lote vencido no es stock dispensable aunque conserve saldo.
+            sql`(${lote.fechaVencimiento} is null or ${lote.fechaVencimiento} >= ${hoyGmt3()})`,
           ),
         )
         // Vencimiento mas cercano primero (los sin fecha van al final).
@@ -472,8 +741,9 @@ export function createLoteRepository(
 
       return {
         lotes: disponibles.map(
-          ({ id, fechaVencimiento, cantidadDisponible }) => ({
+          ({ id, codigoLote, fechaVencimiento, cantidadDisponible }) => ({
             id,
+            codigoLote,
             fechaVencimiento,
             cantidadDisponible,
           }),
@@ -489,14 +759,61 @@ export function createLoteRepository(
       const condiciones = condicionesReceta(filtro);
       const retiros = retirosPorReceta(executor);
 
-      const [filas, [{ total }]] = await Promise.all([
-        executor
+      const ordenamientos = filtro.orden
+        ? ordenListadoReceta(filtro.orden, filtro.direccion, retiros)
+        : [desc(receta.fechaAlta), asc(receta.id)];
+
+      if (filtro.paginarPorPaciente) {
+        const [pacientes, [{ totalPacientes }]] = await Promise.all([
+          executor
+            .selectDistinct({
+              idPaciente: receta.idPaciente,
+              pacienteApellido: personaPaciente.apellido,
+              pacienteNombre: personaPaciente.nombre,
+            })
+            .from(receta)
+            .innerJoin(paciente, eq(receta.idPaciente, paciente.idPersona))
+            .innerJoin(
+              personaPaciente,
+              eq(paciente.idPersona, personaPaciente.id),
+            )
+            .innerJoin(farmaco, eq(receta.idFarmaco, farmaco.id))
+            .where(condiciones)
+            .orderBy(
+              asc(personaPaciente.apellido),
+              asc(personaPaciente.nombre),
+              asc(receta.idPaciente),
+            )
+            .limit(filtro.limit)
+            .offset(filtro.offset),
+          executor
+            .select({
+              totalPacientes: count(sql`distinct ${receta.idPaciente}`),
+            })
+            .from(receta)
+            .innerJoin(paciente, eq(receta.idPaciente, paciente.idPersona))
+            .innerJoin(
+              personaPaciente,
+              eq(paciente.idPersona, personaPaciente.id),
+            )
+            .innerJoin(farmaco, eq(receta.idFarmaco, farmaco.id))
+            .where(condiciones),
+        ]);
+
+        const idsPaciente = pacientes.map((p) => p.idPaciente);
+        if (idsPaciente.length === 0) {
+          return { filas: [], total: 0, totalPacientes };
+        }
+
+        const filas = await executor
           .select({
             ...columnasReceta(),
             pacienteNombre: personaPaciente.nombre,
             pacienteApellido: personaPaciente.apellido,
             farmacoNombre: farmaco.nombreComercial,
+            hospitalNombre: hospital.nombre,
             unidadesPendientes: unidadesPendientesExpr(retiros),
+            unidadesRetiradas: sql<number>`coalesce(${retiros.cantidadRetirada}, 0)::int`,
           })
           .from(receta)
           .leftJoin(retiros, eq(retiros.idReceta, receta.id))
@@ -506,8 +823,44 @@ export function createLoteRepository(
             eq(paciente.idPersona, personaPaciente.id),
           )
           .innerJoin(farmaco, eq(receta.idFarmaco, farmaco.id))
+          .innerJoin(hospital, eq(receta.idHospital, hospital.id))
+          .where(and(condiciones, inArray(receta.idPaciente, idsPaciente)))
+          .orderBy(
+            asc(personaPaciente.apellido),
+            asc(personaPaciente.nombre),
+            asc(receta.idPaciente),
+            ...ordenamientos,
+          );
+
+        return {
+          filas: await conEstadoReceta(executor, filas),
+          total: filas.length,
+          totalPacientes,
+        };
+      }
+
+      const [filas, [{ total }]] = await Promise.all([
+        executor
+          .select({
+            ...columnasReceta(),
+            pacienteNombre: personaPaciente.nombre,
+            pacienteApellido: personaPaciente.apellido,
+            farmacoNombre: farmaco.nombreComercial,
+            hospitalNombre: hospital.nombre,
+            unidadesPendientes: unidadesPendientesExpr(retiros),
+            unidadesRetiradas: sql<number>`coalesce(${retiros.cantidadRetirada}, 0)::int`,
+          })
+          .from(receta)
+          .leftJoin(retiros, eq(retiros.idReceta, receta.id))
+          .innerJoin(paciente, eq(receta.idPaciente, paciente.idPersona))
+          .innerJoin(
+            personaPaciente,
+            eq(paciente.idPersona, personaPaciente.id),
+          )
+          .innerJoin(farmaco, eq(receta.idFarmaco, farmaco.id))
+          .innerJoin(hospital, eq(receta.idHospital, hospital.id))
           .where(condiciones)
-          .orderBy(desc(receta.fechaAlta), asc(receta.id))
+          .orderBy(...ordenamientos)
           .limit(filtro.limit)
           .offset(filtro.offset),
         executor.select({ total: count() }).from(receta).where(condiciones),
@@ -519,10 +872,107 @@ export function createLoteRepository(
       };
     },
 
+    async obtenerAlertasReceta(input) {
+      const retiros = retirosPorReceta(executor);
+      const pendientes = unidadesPendientesExpr(retiros);
+
+      const [condiciones, recetas] = await Promise.all([
+        // Condición vigente = estudio activo del paciente con estado actual
+        // `aceptado`; el vínculo con la condición también tiene que estar
+        // activo. La contraindicación se busca en `contraindicado_en`.
+        executor
+          .selectDistinct({
+            id: condicion.id,
+            nombre: condicion.nombre,
+          })
+          .from(contraindicadoEn)
+          .innerJoin(condicion, eq(condicion.id, contraindicadoEn.idCondicion))
+          .where(
+            and(
+              eq(contraindicadoEn.idFarmaco, input.idFarmaco),
+              isNull(contraindicadoEn.fechaBaja),
+              isNull(condicion.fechaBaja),
+              sql`EXISTS (
+                SELECT 1
+                FROM estudio_condicion ec
+                JOIN estudio es ON es.id = ec.id_estudio
+                WHERE ec.id_condicion = ${condicion.id}
+                  AND ec.fecha_baja IS NULL
+                  AND es.id_paciente = ${input.idPaciente}
+                  AND es.fecha_baja IS NULL
+                  AND EXISTS (
+                    SELECT 1
+                    FROM estado_estudio ee
+                    WHERE ee.id_estudio = es.id
+                      AND ee.fecha_baja IS NULL
+                      AND ee.estado = 'aceptado'
+                      AND ee.numero = (
+                        SELECT max(ee2.numero)
+                        FROM estado_estudio ee2
+                        WHERE ee2.id_estudio = es.id
+                          AND ee2.fecha_baja IS NULL
+                      )
+                  )
+              )`,
+            ),
+          )
+          .orderBy(asc(condicion.nombre)),
+        // Receta no vencida = activa, estado vigente `disponible`, sin vencer y
+        // con unidades pendientes (o sin tope de unidades). Solo alerta si
+        // existe una interacción farmaco × farmaco activa en cualquier sentido.
+        executor
+          .select({
+            id: receta.id,
+            idFarmaco: receta.idFarmaco,
+            farmacoNombre: farmaco.nombreComercial,
+            fechaVencimiento: receta.fechaVencimiento,
+            dosis: receta.dosis,
+            unidadesPendientes: pendientes,
+          })
+          .from(receta)
+          .leftJoin(retiros, eq(retiros.idReceta, receta.id))
+          .innerJoin(farmaco, eq(farmaco.id, receta.idFarmaco))
+          .where(
+            and(
+              eq(receta.idPaciente, input.idPaciente),
+              isNull(receta.fechaBaja),
+              sql`EXISTS (
+                SELECT 1
+                FROM estado_receta er
+                WHERE er.id_receta = ${receta.id}
+                  AND er.fecha_baja IS NULL
+                  AND er.estado = 'disponible'
+                  AND er.numero = (
+                    SELECT max(er2.numero)
+                    FROM estado_receta er2
+                    WHERE er2.id_receta = ${receta.id}
+                      AND er2.fecha_baja IS NULL
+                  )
+              )`,
+              sql`(${receta.fechaVencimiento} IS NULL OR ${receta.fechaVencimiento} >= ${input.fechaHoy})`,
+              sql`(${receta.unidades} IS NULL OR (${receta.unidades} - coalesce(${retiros.cantidadRetirada}, 0)) > 0)`,
+              sql`EXISTS (
+                SELECT 1
+                FROM contraindicado_con cc
+                WHERE cc.fecha_baja IS NULL
+                  AND (
+                    (cc.id_farmaco = ${input.idFarmaco} AND cc.id_farmaco_relacionado = ${receta.idFarmaco})
+                    OR (cc.id_farmaco = ${receta.idFarmaco} AND cc.id_farmaco_relacionado = ${input.idFarmaco})
+                  )
+              )`,
+            ),
+          )
+          .orderBy(asc(farmaco.nombreComercial)),
+      ]);
+
+      return { condiciones, recetas };
+    },
+
     async buscarPorId(idLote) {
       const [base] = await executor
         .select(columnasLote())
         .from(lote)
+        .innerJoin(farmaco, eq(lote.idFarmaco, farmaco.id))
         .where(and(eq(lote.id, idLote), isNull(lote.fechaBaja)))
         .limit(1);
 
@@ -548,6 +998,7 @@ export function createLoteRepository(
           .insert(lote)
           .values({
             idHospital: input.idHospital,
+            codigoLote: input.codigoLote,
             idFarmaco: input.idFarmaco,
             fechaFabricacion: input.fechaFabricacion,
             fechaVencimiento: input.fechaVencimiento,
@@ -566,6 +1017,30 @@ export function createLoteRepository(
 
         return { id: creado.id };
       });
+    },
+
+    async actualizar(input) {
+      const [actualizado] = await executor
+        .update(lote)
+        .set({
+          codigoLote: input.codigoLote,
+          fechaFabricacion: input.fechaFabricacion,
+          fechaVencimiento: input.fechaVencimiento,
+          cantidad: input.cantidad,
+          cantidadDisponible: sql`least(${lote.cantidadDisponible}, ${input.cantidad})`,
+          fechaActualizacion: new Date(),
+        })
+        .where(
+          and(
+            eq(lote.id, input.idLote),
+            isNull(lote.fechaBaja),
+            // No permitir reducir la cantidad por debajo de lo ya retirado.
+            sql`${input.cantidad} >= (${lote.cantidad} - ${lote.cantidadDisponible})`,
+          ),
+        )
+        .returning({ id: lote.id });
+
+      return actualizado;
     },
 
     async registrarEstadoLote(input) {
@@ -623,6 +1098,69 @@ export function createLoteRepository(
       });
     },
 
+    async crearRecetas(input) {
+      // La tanda es atómica: o se crean todas las recetas con su estado
+      // inicial, o no se crea ninguna. El caller (consulta médica) muestra un
+      // único error y conserva los borradores.
+      return transaction(async (tx) => {
+        const creadas = await tx
+          .insert(receta)
+          .values(
+            input.recetas.map((item) => ({
+              idHospital: input.idHospital,
+              idPaciente: input.idPaciente,
+              idPersona: input.idPersona,
+              idFarmaco: item.idFarmaco,
+              unidades: item.unidades,
+              dosis: item.dosis,
+              descripcion: item.descripcion,
+              fechaVencimiento: item.fechaVencimiento,
+            })),
+          )
+          .returning({ id: receta.id });
+
+        await tx.insert(estadoReceta).values(
+          creadas.map((creada) => ({
+            idReceta: creada.id,
+            idUsuario: null,
+            estado: ESTADO_INICIAL_RECETA,
+          })),
+        );
+
+        return { ids: creadas.map((creada) => creada.id) };
+      });
+    },
+
+    async actualizarReceta(input) {
+      const [actualizada] = await executor
+        .update(receta)
+        .set({
+          idFarmaco: input.idFarmaco,
+          unidades: input.unidades,
+          dosis: input.dosis,
+          descripcion: input.descripcion,
+          fechaVencimiento: input.fechaVencimiento,
+          fechaActualizacion: new Date(),
+        })
+        .where(and(eq(receta.id, input.idReceta), isNull(receta.fechaBaja)))
+        .returning({ id: receta.id });
+
+      return actualizada;
+    },
+
+    async darDeBajaReceta(idReceta) {
+      const [baja] = await executor
+        .update(receta)
+        .set({
+          fechaBaja: new Date(),
+          fechaActualizacion: new Date(),
+        })
+        .where(and(eq(receta.id, idReceta), isNull(receta.fechaBaja)))
+        .returning({ id: receta.id });
+
+      return baja;
+    },
+
     async obtenerReceta(idReceta) {
       // Mismo shape que `listarRecetas` (`RecetaListado`): los nombres de
       // paciente y farmaco se resuelven con los mismos joins, asi el tipo es
@@ -634,13 +1172,16 @@ export function createLoteRepository(
           pacienteNombre: personaPaciente.nombre,
           pacienteApellido: personaPaciente.apellido,
           farmacoNombre: farmaco.nombreComercial,
+          hospitalNombre: hospital.nombre,
           unidadesPendientes: unidadesPendientesExpr(retiros),
+          unidadesRetiradas: sql<number>`coalesce(${retiros.cantidadRetirada}, 0)::int`,
         })
         .from(receta)
         .leftJoin(retiros, eq(retiros.idReceta, receta.id))
         .innerJoin(paciente, eq(receta.idPaciente, paciente.idPersona))
         .innerJoin(personaPaciente, eq(paciente.idPersona, personaPaciente.id))
         .innerJoin(farmaco, eq(receta.idFarmaco, farmaco.id))
+        .innerJoin(hospital, eq(receta.idHospital, hospital.id))
         .where(and(eq(receta.id, idReceta), isNull(receta.fechaBaja)))
         .limit(1);
 
@@ -648,19 +1189,14 @@ export function createLoteRepository(
         return undefined;
       }
 
-      const [estado] = await executor
-        .select({ estado: estadoReceta.estado })
-        .from(estadoReceta)
-        .where(
-          and(
-            eq(estadoReceta.idReceta, idReceta),
-            isNull(estadoReceta.fechaBaja),
-          ),
-        )
-        .orderBy(desc(estadoReceta.numero))
-        .limit(1);
+      const historial = await historialReceta(executor, idReceta);
+      const vigente = historial.at(-1);
 
-      return { ...base, estado: estado?.estado ?? null };
+      return {
+        ...base,
+        estado: vigente?.estado ?? null,
+        ultimoCambioEstado: vigente ?? null,
+      };
     },
 
     async obtenerRecetaDetalle(idReceta) {
@@ -669,6 +1205,7 @@ export function createLoteRepository(
           id: receta.id,
           idHospital: receta.idHospital,
           idPaciente: receta.idPaciente,
+          idPersona: receta.idPersona,
           unidades: receta.unidades,
           dosis: receta.dosis,
           descripcion: receta.descripcion,
@@ -696,6 +1233,7 @@ export function createLoteRepository(
           hospital: {
             id: hospital.id,
             nombre: hospital.nombre,
+            logoUrl: logoUrlSql(hospital.logoToken),
             cuit: hospital.cuit,
             telefono: hospital.telefono,
             direccion: hospital.direccion,
@@ -717,19 +1255,13 @@ export function createLoteRepository(
         return undefined;
       }
 
-      const [estado] = await executor
-        .select({ estado: estadoReceta.estado })
-        .from(estadoReceta)
-        .where(
-          and(
-            eq(estadoReceta.idReceta, idReceta),
-            isNull(estadoReceta.fechaBaja),
-          ),
-        )
-        .orderBy(desc(estadoReceta.numero))
-        .limit(1);
+      const historial = await historialReceta(executor, idReceta);
 
-      return { ...fila, estado: estado?.estado ?? null };
+      return {
+        ...fila,
+        estado: historial.at(-1)?.estado ?? null,
+        historial,
+      };
     },
 
     async registrarEstadoReceta(input) {
@@ -884,29 +1416,50 @@ async function conEstadoLote<T extends { id: string }>(
 async function conEstadoReceta<T extends { id: string }>(
   executor: Executor,
   filas: T[],
-): Promise<(T & { estado: EstadoReceta | null })[]> {
+): Promise<
+  (T & {
+    estado: EstadoReceta | null;
+    ultimoCambioEstado: CambioEstadoReceta | null;
+  })[]
+> {
   const ids = filas.map((fila) => fila.id);
   if (ids.length === 0) {
-    return filas.map((fila) => ({ ...fila, estado: null }));
+    return filas.map((fila) => ({
+      ...fila,
+      estado: null,
+      ultimoCambioEstado: null,
+    }));
   }
 
   const estados = await executor
-    .select({ idReceta: estadoReceta.idReceta, ...columnasEstadoReceta() })
+    .select({
+      idReceta: estadoReceta.idReceta,
+      ...columnasEstadoReceta(),
+      usuarioNombre: personaEstado.nombre,
+      usuarioApellido: personaEstado.apellido,
+    })
     .from(estadoReceta)
+    .leftJoin(usuario, eq(usuario.id, estadoReceta.idUsuario))
+    .leftJoin(personaEstado, eq(personaEstado.id, usuario.idPersona))
     .where(
       and(inArray(estadoReceta.idReceta, ids), isNull(estadoReceta.fechaBaja)),
     )
     .orderBy(desc(estadoReceta.numero));
 
-  const vigente = new Map<string, EstadoReceta>();
+  const vigente = new Map<string, CambioEstadoReceta>();
   for (const estado of estados) {
     if (!vigente.has(estado.idReceta)) {
-      vigente.set(estado.idReceta, estado.estado);
+      const { idReceta, ...cambio } = estado;
+      vigente.set(idReceta, cambio);
     }
   }
 
-  return filas.map((fila) => ({
-    ...fila,
-    estado: vigente.get(fila.id) ?? null,
-  }));
+  return filas.map((fila) => {
+    const ultimoCambioEstado = vigente.get(fila.id) ?? null;
+    return {
+      ...fila,
+      estado: ultimoCambioEstado?.estado ?? null,
+      ultimoCambioEstado,
+    };
+  });
 }

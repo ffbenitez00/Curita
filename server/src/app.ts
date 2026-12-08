@@ -3,9 +3,14 @@ import express, { type RequestHandler } from 'express';
 
 import { pool } from './db.js';
 import { env } from './env.js';
-import { requirePermiso as defaultRequirePermiso } from './middleware/authorize.dependencies.js';
+import {
+  requirePermisosActivos as defaultRequirePermisosActivos,
+  requirePermiso as defaultRequirePermiso,
+} from './middleware/authorize.dependencies.js';
 import type { RequirePermiso } from './middleware/authorize.js';
 import { errorHandler } from './middleware/error-handler.js';
+import { createAuditoriaMiddleware } from './middleware/auditoria.js';
+import { AppError } from './lib/http-error.js';
 import {
   authDependencies,
   authenticate as defaultAuthenticate,
@@ -15,6 +20,12 @@ import {
   createAuthService,
   type AuthService,
 } from './modules/auth/auth.service.js';
+import {
+  auditoriaRequireActor as defaultAuditoriaRequireActor,
+  auditoriaService as defaultAuditoriaService,
+} from './modules/auditoria/auditoria.dependencies.js';
+import { createAuditoriaRouter } from './modules/auditoria/auditoria.routes.js';
+import type { AuditoriaService } from './modules/auditoria/auditoria.service.js';
 import {
   dashboardRequireRole as defaultDashboardRequireRole,
   dashboardService as defaultDashboardService,
@@ -38,17 +49,44 @@ import {
 import { createEstudioRouter } from './modules/estudio/estudio.routes.js';
 import type { EstudioService } from './modules/estudio/estudio.service.js';
 import {
+  historialPropioRequireActor as defaultHistorialPropioRequireActor,
+  historialRequireActor as defaultHistorialRequireActor,
+  historialRequireActorBody as defaultHistorialRequireActorBody,
+  historialService as defaultHistorialService,
+} from './modules/historial/historial.dependencies.js';
+import { createHistorialRouter } from './modules/historial/historial.routes.js';
+import type { HistorialService } from './modules/historial/historial.service.js';
+import {
   hospitalRequireConfiguracion as defaultHospitalRequireConfiguracion,
   hospitalRequireSuperAdmin as defaultHospitalRequireSuperAdmin,
   hospitalService as defaultHospitalService,
 } from './modules/hospital/hospital.dependencies.js';
 import { createHospitalRouter } from './modules/hospital/hospital.routes.js';
 import type { HospitalService } from './modules/hospital/hospital.service.js';
-import { pacienteService as defaultPacienteService } from './modules/paciente/paciente.dependencies.js';
+import {
+  asistenteService as defaultAsistenteService,
+  imagenLoteService as defaultImagenLoteService,
+  iaService as defaultIaService,
+  redaccionService as defaultRedaccionService,
+  requireRolAsignadoIA as defaultRequireRolAsignadoIA,
+  resumenService as defaultResumenService,
+} from './modules/ia/ia.dependencies.js';
+import type { RequireRolAsignadoIA } from './modules/ia/ia.roles.middleware.js';
+import { createIaRouter } from './modules/ia/ia.routes.js';
+import type { AsistenteService } from './modules/ia/asistente.service.js';
+import type { ImagenLoteService } from './modules/ia/imagen-lote.service.js';
+import type { IaService } from './modules/ia/ia.service.js';
+import type { RedaccionService } from './modules/ia/redaccion.service.js';
+import type { ResumenService } from './modules/ia/resumen.service.js';
+import {
+  pacientePropioRequireActor as defaultPacientePropioRequireActor,
+  pacienteService as defaultPacienteService,
+} from './modules/paciente/paciente.dependencies.js';
 import { createPacienteRouter } from './modules/paciente/paciente.routes.js';
 import type { PacienteService } from './modules/paciente/paciente.service.js';
 import {
   usuarioRequireHospital as defaultUsuarioRequireHospital,
+  usuarioRequireSuperAdminGlobal as defaultUsuarioRequireSuperAdminGlobal,
   usuarioService as defaultUsuarioService,
 } from './modules/usuario/usuario.dependencies.js';
 import { createUsuarioRouter } from './modules/usuario/usuario.routes.js';
@@ -59,6 +97,7 @@ import {
   loteRequireMedico as defaultLoteRequireMedico,
   loteRequireOperacionFarmacia as defaultLoteRequireOperacionFarmacia,
   loteRequireReceta as defaultLoteRequireReceta,
+  loteRequireRecetasTodas as defaultLoteRequireRecetasTodas,
   loteService as defaultLoteService,
 } from './modules/lote/lote.dependencies.js';
 import { createLoteRouter } from './modules/lote/lote.routes.js';
@@ -90,10 +129,14 @@ export type AppDependencies = {
   authService?: AuthService;
   authenticate?: RequestHandler;
   requirePermiso?: RequirePermiso;
+  requirePermisosActivos?: RequestHandler;
+  auditoriaService?: AuditoriaService;
+  auditoriaRequireActor?: RequestHandler;
   dashboardService?: DashboardService;
   dashboardRequireRole?: RequestHandler;
   condicionService?: CondicionService;
   pacienteService?: PacienteService;
+  pacientePropioRequireActor?: RequestHandler;
   profesionalService?: ProfesionalService;
   profesionalRequireActor?: RequestHandler;
   permisoService?: PermisoService;
@@ -101,11 +144,22 @@ export type AppDependencies = {
   permisoRequireSuperAdmin?: RequestHandler;
   estudioService?: EstudioService;
   estudioRequireActor?: RequestHandler;
+  historialService?: HistorialService;
+  historialRequireActor?: RequestHandler;
+  historialRequireActorBody?: RequestHandler;
+  historialPropioRequireActor?: RequestHandler;
   hospitalService?: HospitalService;
   hospitalRequireSuperAdmin?: RequestHandler;
   hospitalRequireConfiguracion?: RequestHandler;
+  iaService?: IaService;
+  asistenteService?: AsistenteService;
+  redaccionService?: RedaccionService;
+  imagenLoteService?: ImagenLoteService;
+  resumenService?: ResumenService;
+  iaRequireRolAsignado?: RequireRolAsignadoIA;
   usuarioService?: UsuarioService;
   usuarioRequireHospital?: RequestHandler;
+  usuarioRequireSuperAdminGlobal?: RequestHandler;
   turnoService?: TurnoService;
   turnoRequireHospital?: RequestHandler;
   turnoRequireAdmin?: RequestHandler;
@@ -116,20 +170,47 @@ export type AppDependencies = {
   farmacoRequireAdminGlobal?: RequestHandler;
   loteService?: LoteService;
   loteRequireHospital?: RequestHandler;
+  loteRequireRecetasTodas?: RequestHandler;
   loteRequireAdmin?: RequestHandler;
   loteRequireOperacionFarmacia?: RequestHandler;
   loteRequireMedico?: RequestHandler;
   loteRequireReceta?: RequestHandler;
 };
 
+const auditoriaNoop: AuditoriaService = {
+  async registrar() {},
+  async listar() {
+    return { filas: [], total: 0 };
+  },
+  async obtener() {
+    throw new AppError(
+      404,
+      'AUDITORIA_NO_ENCONTRADA',
+      'El evento de auditoría no existe.',
+    );
+  },
+};
+
+function auditoriaPorDefecto(): AuditoriaService {
+  // Vitest levanta decenas de requests de mutacion con servicios inyectados y
+  // sin base: la bitacora real solo se usa fuera del entorno de test.
+  return process.env.NODE_ENV === 'test'
+    ? auditoriaNoop
+    : defaultAuditoriaService;
+}
+
 export function createApp({
   authService = createAuthService(authDependencies),
   authenticate = defaultAuthenticate,
   requirePermiso = defaultRequirePermiso,
+  requirePermisosActivos = defaultRequirePermisosActivos,
+  auditoriaService = auditoriaPorDefecto(),
+  auditoriaRequireActor = defaultAuditoriaRequireActor,
   dashboardService = defaultDashboardService,
   dashboardRequireRole = defaultDashboardRequireRole,
   condicionService = defaultCondicionService,
   pacienteService = defaultPacienteService,
+  pacientePropioRequireActor = defaultPacientePropioRequireActor,
   profesionalService = defaultProfesionalService,
   profesionalRequireActor = defaultProfesionalRequireActor,
   permisoService = defaultPermisoService,
@@ -137,11 +218,22 @@ export function createApp({
   permisoRequireSuperAdmin = defaultPermisoRequireSuperAdmin,
   estudioService = defaultEstudioService,
   estudioRequireActor = defaultEstudioRequireActor,
+  historialService = defaultHistorialService,
+  historialRequireActor = defaultHistorialRequireActor,
+  historialRequireActorBody = defaultHistorialRequireActorBody,
+  historialPropioRequireActor = defaultHistorialPropioRequireActor,
   hospitalService = defaultHospitalService,
   hospitalRequireSuperAdmin = defaultHospitalRequireSuperAdmin,
   hospitalRequireConfiguracion = defaultHospitalRequireConfiguracion,
+  iaService = defaultIaService,
+  asistenteService = defaultAsistenteService,
+  redaccionService = defaultRedaccionService,
+  imagenLoteService = defaultImagenLoteService,
+  resumenService = defaultResumenService,
+  iaRequireRolAsignado = defaultRequireRolAsignadoIA,
   usuarioService = defaultUsuarioService,
   usuarioRequireHospital = defaultUsuarioRequireHospital,
+  usuarioRequireSuperAdminGlobal = defaultUsuarioRequireSuperAdminGlobal,
   turnoService = defaultTurnoService,
   turnoRequireHospital = defaultTurnoRequireHospital,
   turnoRequireAdmin = defaultTurnoRequireAdmin,
@@ -152,6 +244,7 @@ export function createApp({
   farmacoRequireAdminGlobal = defaultFarmacoRequireAdminGlobal,
   loteService = defaultLoteService,
   loteRequireHospital = defaultLoteRequireHospital,
+  loteRequireRecetasTodas = defaultLoteRequireRecetasTodas,
   loteRequireAdmin = defaultLoteRequireAdmin,
   loteRequireOperacionFarmacia = defaultLoteRequireOperacionFarmacia,
   loteRequireMedico = defaultLoteRequireMedico,
@@ -160,7 +253,11 @@ export function createApp({
   const app = express();
 
   app.use(cors({ origin: env.corsOrigins }));
-  app.use(express.json());
+  // Limite explicito: el default de Express (100kb) es el mismo, pero dejarlo
+  // escrito evita que un cambio futuro lo amplie sin revisar el contrato de IA.
+  // Las imagenes no viajan por JSON: usan multipart con su propio limite.
+  app.use(express.json({ limit: '100kb' }));
+  app.use(createAuditoriaMiddleware(auditoriaService));
 
   app.get('/ping', (_req, res) => {
     res.json({ message: 'pong' });
@@ -186,6 +283,25 @@ export function createApp({
   app.use(
     '/dashboard',
     createDashboardRouter(dashboardService, authenticate, dashboardRequireRole),
+  );
+  // Hub de IA: diagnostico, asistente, rutas, redaccion e imagenes de lotes.
+  // Las demas features cuelgan del mismo router en sus etapas.
+  app.use(
+    '/',
+    createIaRouter(
+      iaService,
+      authenticate,
+      asistenteService,
+      redaccionService,
+      imagenLoteService,
+      resumenService,
+      requirePermisosActivos,
+      requirePermiso,
+      iaRequireRolAsignado,
+      loteRequireHospital,
+      loteRequireAdmin,
+      historialRequireActorBody,
+    ),
   );
   // Rutas absolutas (`/profesionales`, `/especialidades`), por eso cuelga de `/`.
   app.use(
@@ -222,6 +338,7 @@ export function createApp({
       usuarioService,
       authenticate,
       usuarioRequireHospital,
+      usuarioRequireSuperAdminGlobal,
       requirePermiso,
     ),
   );
@@ -253,10 +370,35 @@ export function createApp({
     '/',
     createCondicionRouter(condicionService, authenticate, requirePermiso),
   );
+  app.use(
+    '/',
+    createAuditoriaRouter(
+      auditoriaService,
+      authenticate,
+      auditoriaRequireActor,
+      requirePermiso,
+    ),
+  );
+  // Historial clinico del paciente, gateado por recepcion en el hospital activo.
+  app.use(
+    '/',
+    createHistorialRouter(
+      historialService,
+      authenticate,
+      historialRequireActor,
+      historialPropioRequireActor,
+      requirePermiso,
+    ),
+  );
   // Catalogo global de pacientes: registro medico, sin alcance por hospital.
   app.use(
     '/',
-    createPacienteRouter(pacienteService, authenticate, requirePermiso),
+    createPacienteRouter(
+      pacienteService,
+      authenticate,
+      pacientePropioRequireActor,
+      requirePermiso,
+    ),
   );
   // `GET /condiciones` no se declara aca: ya lo expone el router de `condicion`,
   // montado antes. Montarlo tambien lo dejaria muerto, porque Express resuelve
@@ -277,6 +419,7 @@ export function createApp({
       loteService,
       authenticate,
       loteRequireHospital,
+      loteRequireRecetasTodas,
       loteRequireAdmin,
       loteRequireMedico,
       loteRequireOperacionFarmacia,

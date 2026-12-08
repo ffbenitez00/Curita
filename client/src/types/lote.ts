@@ -20,8 +20,11 @@ export const ETIQUETAS_ESTADO_LOTE: Record<EstadoLote, string> = {
 /** Fila de `GET /lotes`. */
 export type Lote = {
   id: string;
+  codigoLote: string;
   idHospital: string;
   idFarmaco: string;
+  /** Nombre comercial del fármaco, resuelto por el server. */
+  farmacoNombre: string;
   fechaFabricacion: string | null;
   fechaVencimiento: string | null;
   cantidad: number;
@@ -38,6 +41,7 @@ export type ListarLotesResponse = {
 /** Fila de `GET /lotes/stock`: lote disponible de un fármaco en el hospital. */
 export type StockLote = {
   id: string;
+  codigoLote: string;
   fechaVencimiento: string | null;
   cantidadDisponible: number;
 };
@@ -49,16 +53,31 @@ export type ListarStockResponse = {
 
 export type ListarLotesQuery = {
   hospitalId: string;
+  q?: string;
+  orden?: string;
+  direccion?: 'asc' | 'desc';
   pagina: number;
   porPagina: number;
 };
 
-/** Body de `POST /lotes`: las fechas viajan como `AAAA-MM-DD` o null. */
+/**
+ * Body de `POST /lotes`. `fechaVencimiento` es obligatoria; la fabricación es
+ * opcional porque no siempre viene en el remito o en la simbología.
+ */
 export type CrearLoteRequest = {
   hospitalId: string;
+  codigoLote: string;
   idFarmaco: string;
   fechaFabricacion?: string | null;
-  fechaVencimiento?: string | null;
+  fechaVencimiento: string;
+  cantidad: number;
+};
+
+export type ActualizarLoteRequest = {
+  hospitalId: string;
+  codigoLote: string;
+  fechaFabricacion?: string | null;
+  fechaVencimiento: string;
   cantidad: number;
 };
 

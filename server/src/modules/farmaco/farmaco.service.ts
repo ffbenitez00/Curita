@@ -35,6 +35,7 @@ const IDX_FARMACO_PA = 'farmaco_pa_asignacion_activa_idx';
 const IDX_FARMACO_EX = 'farmaco_ex_asignacion_activa_idx';
 const IDX_CONTRAINDICADO_EN = 'contraindicado_en_asignacion_activa_idx';
 const IDX_CONTRAINDICADO_CON = 'contraindicado_con_asignacion_activa_idx';
+const IDX_FARMACO_GTIN = 'farmaco_gtin_uidx';
 
 const MENSAJE_FARMACO = 'El fármaco no existe.';
 
@@ -78,6 +79,7 @@ export interface FarmacoService {
 function aDatosFarmaco(input: CrearFarmacoBody): CrearFarmacoInput {
   return {
     nombreComercial: input.nombreComercial,
+    gtin: input.gtin,
     descripcion: input.descripcion ?? null,
     presentacion: input.presentacion ?? null,
     cantidad: input.cantidad ?? null,
@@ -157,6 +159,14 @@ function traducirErroresFarmaco(error: unknown): unknown {
       'Un fármaco no puede ser contraindicado consigo mismo.',
     );
   }
+  if (isUniqueViolation(error, IDX_FARMACO_GTIN)) {
+    return new AppError(
+      400,
+      'GTIN_DUPLICADO',
+      'Ya existe un fármaco con ese GTIN.',
+      [{ field: 'gtin', message: 'Ya existe un fármaco con ese GTIN.' }],
+    );
+  }
   // Repetir el mismo principio activo, excipiente, condicion o farmaco dentro
   // del mismo request choca con el indice parcial de asignaciones activas.
   if (
@@ -191,11 +201,17 @@ export function createFarmacoService({
     },
 
     async buscar(input) {
-      return repository.buscarPorTexto(
-        input.search,
-        input.porPagina,
-        (input.pagina - 1) * input.porPagina,
-      );
+      const offset = (input.pagina - 1) * input.porPagina;
+
+      // Sin orden explícito se conserva la firma histórica de tres argumentos.
+      if (!input.orden && !input.direccion) {
+        return repository.buscarPorTexto(input.search, input.porPagina, offset);
+      }
+
+      return repository.buscarPorTexto(input.search, input.porPagina, offset, {
+        orden: input.orden,
+        direccion: input.direccion,
+      });
     },
 
     async listarCondiciones() {

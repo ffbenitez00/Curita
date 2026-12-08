@@ -17,13 +17,20 @@ import type {
  */
 export function buscar(
   search: string,
-  opciones: { pagina?: number; porPagina?: number } = {},
+  opciones: {
+    pagina?: number;
+    porPagina?: number;
+    orden?: string;
+    direccion?: 'asc' | 'desc';
+  } = {},
 ): Promise<ListarFarmacosResponse> {
   const params = new URLSearchParams({
     search: search.trim(),
     pagina: String(opciones.pagina ?? 1),
     porPagina: String(opciones.porPagina ?? 20),
   });
+  if (opciones.orden) params.set('orden', opciones.orden);
+  if (opciones.direccion) params.set('direccion', opciones.direccion);
   return apiFetch<ListarFarmacosResponse>(`/farmacos?${params.toString()}`);
 }
 

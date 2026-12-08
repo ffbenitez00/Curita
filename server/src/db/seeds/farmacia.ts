@@ -25,6 +25,8 @@ export type ExcipienteSeed = {
 
 export type FarmacoSeed = {
   nombreComercial: string;
+  /** GTIN inventado de 14 dígitos, único por fármaco. */
+  gtin: string;
   presentacion: string;
   cantidad: number;
   unidad: string;
@@ -95,6 +97,21 @@ export const PRINCIPIOS_ACTIVOS_SEED = [
     nombreGenerico: 'Amoxicilina + Acido clavulanico',
     nombreQuimico: 'Penicilina semisintetica y betalactamico',
   },
+  {
+    codigoAtc: 'C09AA02',
+    nombreGenerico: 'Enalapril',
+    nombreQuimico: 'Inhibidor de la enzima convertidora de angiotensina',
+  },
+  {
+    codigoAtc: 'C08CA01',
+    nombreGenerico: 'Amlodipino',
+    nombreQuimico: 'Antagonista de calcio dihidropiridinico',
+  },
+  {
+    codigoAtc: 'H03AA01',
+    nombreGenerico: 'Levotiroxina',
+    nombreQuimico: 'Tiroxina sodica',
+  },
 ] satisfies PrincipioActivoSeed[];
 
 export const EXCIPIENTES_SEED = [
@@ -136,9 +153,15 @@ export const EXCIPIENTES_SEED = [
   },
 ] satisfies ExcipienteSeed[];
 
+/** GTIN de demo: rango propio, sin verificador real (ver plan 027). */
+function gtin(indice: number): string {
+  return String(77900000000000 + indice);
+}
+
 export const FARMACOS_SEED = [
   {
     nombreComercial: 'Paracetamol 500 mg',
+    gtin: gtin(1),
     presentacion: 'Comprimidos',
     cantidad: 500,
     unidad: 'mg',
@@ -148,11 +171,12 @@ export const FARMACOS_SEED = [
       ['Almidon de maiz', 'Excipiente'],
       ['Estearato de magnesio', 'Lubificante'],
     ],
-    contraindicadoEn: ['Fiebre'],
-    contraindicadoCon: ['Ibuprofeno 400 mg'],
+    contraindicadoEn: [],
+    contraindicadoCon: [],
   },
   {
     nombreComercial: 'Ibuprofeno 400 mg',
+    gtin: gtin(2),
     presentacion: 'Comprimidos',
     cantidad: 400,
     unidad: 'mg',
@@ -160,10 +184,11 @@ export const FARMACOS_SEED = [
     principioActivo: 'Ibuprofeno',
     excipientes: [['Lactosa', 'Excipiente']],
     contraindicadoEn: ['Asma'],
-    contraindicadoCon: ['Paracetamol 500 mg'],
+    contraindicadoCon: ['Enalapril 10 mg', 'Losartan 50 mg'],
   },
   {
     nombreComercial: 'Amoxicilina 500 mg',
+    gtin: gtin(3),
     presentacion: 'Capsulas',
     cantidad: 500,
     unidad: 'mg',
@@ -175,6 +200,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Trimetoprima 160 mg',
+    gtin: gtin(4),
     presentacion: 'Comprimidos',
     cantidad: 160,
     unidad: 'mg',
@@ -189,6 +215,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Dipirona 500 mg',
+    gtin: gtin(5),
     presentacion: 'Comprimidos',
     cantidad: 500,
     unidad: 'mg',
@@ -199,10 +226,11 @@ export const FARMACOS_SEED = [
       ['Povidona', 'Aglutinante'],
     ],
     contraindicadoEn: ['Hipotension arterial'],
-    contraindicadoCon: ['Losartan 50 mg'],
+    contraindicadoCon: [],
   },
   {
     nombreComercial: 'Losartan 50 mg',
+    gtin: gtin(6),
     presentacion: 'Comprimidos',
     cantidad: 50,
     unidad: 'mg',
@@ -213,10 +241,11 @@ export const FARMACOS_SEED = [
       ['Estearato de magnesio', 'Lubificante'],
     ],
     contraindicadoEn: ['Embarazo'],
-    contraindicadoCon: ['Dipirona 500 mg'],
+    contraindicadoCon: ['Ibuprofeno 400 mg'],
   },
   {
     nombreComercial: 'Omeprazol 20 mg',
+    gtin: gtin(7),
     presentacion: 'Capsulas',
     cantidad: 20,
     unidad: 'mg',
@@ -231,6 +260,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Metformina 850 mg',
+    gtin: gtin(8),
     presentacion: 'Comprimidos',
     cantidad: 850,
     unidad: 'mg',
@@ -245,6 +275,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Salbutamol 100 mcg',
+    gtin: gtin(9),
     presentacion: 'Aerosol para inhalacion',
     cantidad: 100,
     unidad: 'mcg',
@@ -256,6 +287,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Acido acetilsalicilico 100 mg',
+    gtin: gtin(10),
     presentacion: 'Comprimidos',
     cantidad: 100,
     unidad: 'mg',
@@ -270,6 +302,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Amoxicilina + Acido clavulanico 875/125 mg',
+    gtin: gtin(11),
     presentacion: 'Comprimidos',
     cantidad: 875,
     unidad: 'mg',
@@ -284,6 +317,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Paracetamol 1 g',
+    gtin: gtin(12),
     presentacion: 'Comprimidos',
     cantidad: 1000,
     unidad: 'mg',
@@ -298,6 +332,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Paracetamol 120 mg/5 ml',
+    gtin: gtin(13),
     presentacion: 'Jarabe',
     cantidad: 120,
     unidad: 'mg',
@@ -309,6 +344,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Ibuprofeno 600 mg',
+    gtin: gtin(14),
     presentacion: 'Comprimidos',
     cantidad: 600,
     unidad: 'mg',
@@ -323,6 +359,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Ibuprofeno 100 mg/5 ml',
+    gtin: gtin(15),
     presentacion: 'Suspension',
     cantidad: 100,
     unidad: 'mg',
@@ -334,6 +371,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Amoxicilina 250 mg/5 ml',
+    gtin: gtin(16),
     presentacion: 'Suspension',
     cantidad: 250,
     unidad: 'mg',
@@ -345,6 +383,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Amoxicilina 1 g',
+    gtin: gtin(17),
     presentacion: 'Comprimidos',
     cantidad: 1000,
     unidad: 'mg',
@@ -356,6 +395,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Trimetoprima 80 mg',
+    gtin: gtin(18),
     presentacion: 'Comprimidos',
     cantidad: 80,
     unidad: 'mg',
@@ -370,6 +410,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Trimetoprima 200 mg',
+    gtin: gtin(19),
     presentacion: 'Comprimidos',
     cantidad: 200,
     unidad: 'mg',
@@ -381,6 +422,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Dipirona 1 g',
+    gtin: gtin(20),
     presentacion: 'Comprimidos',
     cantidad: 1000,
     unidad: 'mg',
@@ -391,10 +433,11 @@ export const FARMACOS_SEED = [
       ['Povidona', 'Aglutinante'],
     ],
     contraindicadoEn: ['Hipotension arterial'],
-    contraindicadoCon: ['Losartan 50 mg'],
+    contraindicadoCon: [],
   },
   {
     nombreComercial: 'Losartan 100 mg',
+    gtin: gtin(21),
     presentacion: 'Comprimidos',
     cantidad: 100,
     unidad: 'mg',
@@ -409,6 +452,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Losartan 25 mg',
+    gtin: gtin(22),
     presentacion: 'Comprimidos',
     cantidad: 25,
     unidad: 'mg',
@@ -420,6 +464,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Omeprazol 40 mg',
+    gtin: gtin(23),
     presentacion: 'Capsulas',
     cantidad: 40,
     unidad: 'mg',
@@ -431,6 +476,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Omeprazol 10 mg',
+    gtin: gtin(24),
     presentacion: 'Capsulas',
     cantidad: 10,
     unidad: 'mg',
@@ -442,6 +488,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Metformina 500 mg',
+    gtin: gtin(25),
     presentacion: 'Comprimidos',
     cantidad: 500,
     unidad: 'mg',
@@ -453,6 +500,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Metformina 1000 mg',
+    gtin: gtin(26),
     presentacion: 'Comprimidos',
     cantidad: 1000,
     unidad: 'mg',
@@ -467,6 +515,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Salbutamol 200 mcg',
+    gtin: gtin(27),
     presentacion: 'Aerosol para inhalacion',
     cantidad: 200,
     unidad: 'mcg',
@@ -478,6 +527,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Salbutamol 2 mg/5 ml',
+    gtin: gtin(28),
     presentacion: 'Jarabe',
     cantidad: 2,
     unidad: 'mg',
@@ -489,6 +539,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Acido acetilsalicilico 500 mg',
+    gtin: gtin(29),
     presentacion: 'Comprimidos',
     cantidad: 500,
     unidad: 'mg',
@@ -500,6 +551,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Amoxicilina + Acido clavulanico 500/125 mg',
+    gtin: gtin(30),
     presentacion: 'Comprimidos',
     cantidad: 500,
     unidad: 'mg',
@@ -511,6 +563,7 @@ export const FARMACOS_SEED = [
   },
   {
     nombreComercial: 'Amoxicilina + Acido clavulanico 600 mg',
+    gtin: gtin(31),
     presentacion: 'Suspension',
     cantidad: 600,
     unidad: 'mg',
@@ -518,6 +571,45 @@ export const FARMACOS_SEED = [
     principioActivo: 'Amoxicilina + Acido clavulanico',
     excipientes: [['Hipromelosa', 'Saborizante']],
     contraindicadoEn: ['Alergia a penicilina'],
+    contraindicadoCon: [],
+  },
+  {
+    nombreComercial: 'Enalapril 10 mg',
+    gtin: gtin(32),
+    presentacion: 'Comprimidos',
+    cantidad: 10,
+    unidad: 'mg',
+    laboratorio: 'Lab B',
+    principioActivo: 'Enalapril',
+    excipientes: [
+      ['Lactosa', 'Excipiente'],
+      ['Estearato de magnesio', 'Lubificante'],
+    ],
+    contraindicadoEn: ['Embarazo'],
+    contraindicadoCon: ['Losartan 50 mg'],
+  },
+  {
+    nombreComercial: 'Amlodipino 5 mg',
+    gtin: gtin(33),
+    presentacion: 'Comprimidos',
+    cantidad: 5,
+    unidad: 'mg',
+    laboratorio: 'Lab B',
+    principioActivo: 'Amlodipino',
+    excipientes: [['Celulosa microcristalina', 'Excipiente']],
+    contraindicadoEn: ['Hipotension arterial'],
+    contraindicadoCon: [],
+  },
+  {
+    nombreComercial: 'Levotiroxina 100 mcg',
+    gtin: gtin(34),
+    presentacion: 'Comprimidos',
+    cantidad: 100,
+    unidad: 'mcg',
+    laboratorio: 'Lab C',
+    principioActivo: 'Levotiroxina',
+    excipientes: [['Lactosa', 'Excipiente']],
+    contraindicadoEn: [],
     contraindicadoCon: [],
   },
 ] satisfies FarmacoSeed[];
@@ -534,6 +626,8 @@ export type EstadoLoteSeed = 'disponible' | 'vencido' | 'consumido';
  */
 export type LoteSeed = {
   id: string;
+  /** Código externo del lote, único por hospital. */
+  codigoLote: string;
   /** Nombre exacto del hospital en `hospital.nombre`. */
   hospital: string;
   /** Nombre comercial del farmaco en `farmaco.nombre_comercial`. */
@@ -567,6 +661,7 @@ export const LOTES_SEED: LoteSeed[] = [
   // Hospital 0: el del farmaceutico demo, con stock de sobra para dispensar.
   {
     id: '10000000-0000-4000-8000-000000000001',
+    codigoLote: 'PARA-2026-001',
     hospital: H0,
     farmaco: 'Paracetamol 500 mg',
     fechaFabricacion: '2026-01-15',
@@ -576,6 +671,7 @@ export const LOTES_SEED: LoteSeed[] = [
   },
   {
     id: '10000000-0000-4000-8000-000000000002',
+    codigoLote: 'IBU-2026-001',
     hospital: H0,
     farmaco: 'Ibuprofeno 400 mg',
     fechaFabricacion: '2026-02-01',
@@ -585,6 +681,7 @@ export const LOTES_SEED: LoteSeed[] = [
   },
   {
     id: '10000000-0000-4000-8000-000000000003',
+    codigoLote: 'AMOX-2024-001',
     hospital: H0,
     farmaco: 'Amoxicilina 500 mg',
     fechaFabricacion: '2024-09-01',
@@ -594,6 +691,7 @@ export const LOTES_SEED: LoteSeed[] = [
   },
   {
     id: '10000000-0000-4000-8000-000000000004',
+    codigoLote: 'OME-2025-001',
     hospital: H0,
     farmaco: 'Omeprazol 20 mg',
     fechaFabricacion: '2025-06-01',
@@ -610,6 +708,7 @@ export const LOTES_SEED: LoteSeed[] = [
   // Hospitales 1 a 4: al menos un lote cada uno para que su farmacia no este vacia.
   {
     id: '10000000-0000-4000-8000-000000000005',
+    codigoLote: 'LOS-2026-001',
     hospital: H1,
     farmaco: 'Losartan 50 mg',
     fechaFabricacion: '2026-03-01',
@@ -619,6 +718,7 @@ export const LOTES_SEED: LoteSeed[] = [
   },
   {
     id: '10000000-0000-4000-8000-000000000006',
+    codigoLote: 'DIPI-2024-001',
     hospital: H1,
     farmaco: 'Dipirona 500 mg',
     fechaFabricacion: '2024-08-01',
@@ -628,6 +728,7 @@ export const LOTES_SEED: LoteSeed[] = [
   },
   {
     id: '10000000-0000-4000-8000-000000000007',
+    codigoLote: 'MET-2026-001',
     hospital: H2,
     farmaco: 'Metformina 850 mg',
     fechaFabricacion: '2026-04-01',
@@ -637,6 +738,7 @@ export const LOTES_SEED: LoteSeed[] = [
   },
   {
     id: '10000000-0000-4000-8000-000000000008',
+    codigoLote: 'SALB-2026-001',
     hospital: H2,
     farmaco: 'Salbutamol 100 mcg',
     fechaFabricacion: '2026-01-01',
@@ -646,6 +748,7 @@ export const LOTES_SEED: LoteSeed[] = [
   },
   {
     id: '10000000-0000-4000-8000-000000000009',
+    codigoLote: 'TRI-2026-001',
     hospital: H3,
     farmaco: 'Trimetoprima 160 mg',
     fechaFabricacion: '2026-05-01',
@@ -655,6 +758,7 @@ export const LOTES_SEED: LoteSeed[] = [
   },
   {
     id: '10000000-0000-4000-8000-000000000010',
+    codigoLote: 'AAS-2024-001',
     hospital: H3,
     farmaco: 'Acido acetilsalicilico 100 mg',
     fechaFabricacion: '2024-11-01',
@@ -664,11 +768,44 @@ export const LOTES_SEED: LoteSeed[] = [
   },
   {
     id: '10000000-0000-4000-8000-000000000011',
+    codigoLote: 'AMOX-CLAV-2026-001',
     hospital: H4,
     farmaco: 'Amoxicilina + Acido clavulanico 875/125 mg',
     fechaFabricacion: '2026-02-15',
     fechaVencimiento: '2027-05-01',
     cantidad: 10,
+    estado: 'disponible',
+  },
+  // Nuevos fármacos esenciales. El último no tiene fecha de fabricación:
+  // cubre el caso de un remito/DataMatrix que solo trae el vencimiento.
+  {
+    id: '10000000-0000-4000-8000-000000000012',
+    codigoLote: 'ENA-2026-001',
+    hospital: H0,
+    farmaco: 'Enalapril 10 mg',
+    fechaFabricacion: '2026-06-01',
+    fechaVencimiento: '2028-06-01',
+    cantidad: 45,
+    estado: 'disponible',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000013',
+    codigoLote: 'AML-2026-001',
+    hospital: H1,
+    farmaco: 'Amlodipino 5 mg',
+    fechaFabricacion: '2026-07-01',
+    fechaVencimiento: '2028-07-01',
+    cantidad: 30,
+    estado: 'disponible',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000014',
+    codigoLote: 'LEVO-2026-001',
+    hospital: H2,
+    farmaco: 'Levotiroxina 100 mcg',
+    fechaFabricacion: null,
+    fechaVencimiento: '2028-08-01',
+    cantidad: 60,
     estado: 'disponible',
   },
 ];
