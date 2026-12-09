@@ -454,12 +454,21 @@ async function seedFarmacia(): Promise<{
           .returning({ nombre: farmaco.nombreComercial });
 
   // La migracion 0017 backfillea las filas existentes con un rango provisional
-  // para poder poner `gtin` NOT NULL. El seed es la fuente de verdad de los
-  // GTIN: los valores canonicos se aplican aca, en cada corrida.
+  // para poder poner `gtin` NOT NULL. El seed es la fuente de verdad del
+  // catalogo: nombre, GTIN, presentacion y contenido del envase se aplican aca,
+  // en cada corrida. Sin esto, una base ya sembrada conservaria el contenido
+  // viejo (dosis por unidad en vez del total del envase).
   for (const item of FARMACOS_SEED) {
     await db
       .update(farmaco)
-      .set({ gtin: item.gtin, fechaActualizacion: new Date() })
+      .set({
+        gtin: item.gtin,
+        presentacion: item.presentacion,
+        cantidad: item.cantidad,
+        unidad: item.unidad,
+        laboratorio: item.laboratorio,
+        fechaActualizacion: new Date(),
+      })
       .where(eq(farmaco.nombreComercial, item.nombreComercial));
   }
 

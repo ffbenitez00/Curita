@@ -504,7 +504,7 @@ export function FarmacoFormModal({
           <FormField
             name="cantidad"
             label="Contenido del envase"
-            description="Ej.: 20 comprimidos o 60 ml."
+            description="Total de medicamento del envase, no la dosis por unidad. Ej.: 10000 mg (20 comprimidos de 500 mg)."
             errorMessage={erroresForm.cantidad || errores.cantidad}
           >
             <Input
@@ -512,7 +512,7 @@ export function FarmacoFormModal({
               min={1}
               value={values.cantidad}
               onChange={(e) => set('cantidad', e.target.value)}
-              placeholder="20"
+              placeholder="10000"
             />
           </FormField>
           <FormField
@@ -523,7 +523,7 @@ export function FarmacoFormModal({
             <Input
               value={values.unidad}
               onChange={(e) => set('unidad', e.target.value)}
-              placeholder="comprimidos"
+              placeholder="mg"
               maxLength={LIMITES.unidad}
             />
           </FormField>

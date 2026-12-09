@@ -261,7 +261,12 @@ export const FORMULARIOS_IA: readonly FormularioIA[] = [
         regla: 'texto',
         maxLength: 255,
       },
-      { nombre: 'cantidad', etiqueta: 'Cantidad', regla: 'entero', min: 1 },
+      {
+        nombre: 'cantidad',
+        etiqueta: 'Contenido del envase (total)',
+        regla: 'entero',
+        min: 1,
+      },
       { nombre: 'unidad', etiqueta: 'Unidad', regla: 'texto', maxLength: 20 },
     ],
   },

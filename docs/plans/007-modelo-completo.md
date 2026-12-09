@@ -88,7 +88,7 @@ Resueltas con el usuario antes de implementar. No reabrir sin consultarle.
 | Matrícula | `varchar(20)`, única **por profesión** (3 tablas separadas) | Una persona puede ser médico, enfermero y/o farmacéutico, con una matrícula por profesión |
 | `numero_matricula` | `varchar(20)`, no `int` | Las matrículas son alfanuméricas (`MP 12345`) |
 | `hora_inicio` / `hora_fin` | `time()`, no `timestamp` | Son horas del día; `Turno.fecha` ya es `date` |
-| `Farmaco.cantidad` | Se mantiene | Es el contenido del envase (60 ml de gotas, 500 mg de pastillas), no stock |
+| `Farmaco.cantidad` | Se mantiene | Es el contenido **total del envase** (20 comprimidos de 500 mg = 10000 mg; un frasco de 120 ml con 120 mg/5 ml = 2880 mg), no la dosis por unidad ni el stock |
 | `Receta` | Es la prescripción de **un** fármaco | Si un médico indica 2 fármacos se generan 2 recetas |
 | `estudio.id_hospital` | FK nullable con `onDelete: 'set null'` | Una FK nullable no puede referenciar un hospital inexistente |
 | `estado_lote` | Incluye `'vencido'` | `lote.fecha_vencimiento` necesita un estado que lo represente |
@@ -587,8 +587,9 @@ Crear `docs/models/profesional/profesional.sql`, `medico/medico.sql`, `enfermero
 ```ts
 import { pgTable, text, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
 
-// Catalogo de farmacos. `cantidad` es el contenido del envase (60 ml de gotas,
-// 500 mg de pastillas) junto con `unidad`; el stock real vive en `lote`.
+// Catalogo de farmacos. `cantidad` es el contenido total del envase (20
+// comprimidos de 500 mg = 10000 mg) junto con `unidad`; el stock real vive en
+// `lote`. No confundir con la dosis por unidad que figura en el nombre.
 export const farmaco = pgTable('farmaco', {
   id: uuid('id').primaryKey().defaultRandom(),
   nombreComercial: text('nombre_comercial').notNull(),
@@ -2458,7 +2459,7 @@ export type BuscarFarmacoQuery = z.infer<typeof buscarFarmacoQuerySchema>;
 export type CrearFarmacoBody = z.infer<typeof crearFarmacoBodySchema>;
 ```
 
-> `cantidad` + `unidad` en `farmaco` representan el contenido del envase, no stock.
+> `cantidad` + `unidad` en `farmaco` representan el contenido **total del envase** (dosis por unidad × unidades), no stock.
 
 - [ ] **Step 2: Repositorio y servicio**
 

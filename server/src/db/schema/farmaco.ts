@@ -10,8 +10,9 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core';
 
-// Catalogo de farmacos. `cantidad` es el contenido del envase (60 ml de gotas,
-// 500 mg de pastillas) junto con `unidad`; el stock real vive en `lote`.
+// Catalogo de farmacos. `cantidad` es el contenido **total del envase** (20
+// comprimidos de 500 mg = 10000 mg) junto con `unidad`; el stock real vive en
+// `lote`. No confundir con la dosis por unidad que figura en el nombre.
 export const farmaco = pgTable(
   'farmaco',
   {

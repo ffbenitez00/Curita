@@ -22,8 +22,10 @@ export const buscarFarmacoQuerySchema = z.object({
   porPagina: z.coerce.number().int().min(1).max(50).default(20),
 });
 
-// `cantidad` + `unidad` en `farmaco` representan el contenido del envase, no
-// stock: "60 ml de gotas", "500 mg de pastillas". El stock real vive en `lote`.
+// `cantidad` + `unidad` en `farmaco` representan el contenido **total del
+// envase**, no la dosis por unidad ni el stock: "10000 mg" para 20 comprimidos
+// de 500 mg, "2880 mg" para un frasco de 120 ml con 120 mg/5 ml. El stock real
+// vive en `lote`.
 export const crearFarmacoBodySchema = z.object({
   nombreComercial: z
     .string({ message: 'Ingresa el nombre comercial.' })
