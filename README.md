@@ -10,9 +10,9 @@
 
 # Curita
 
-Curita es un sistema de gestión hospitalaria para hospitales públicos. Cubre el
-circuito completo del turno —programación, reserva, recepción, atención y
-recetas—, la farmacia con stock y dispensación, la historia clínica, los
+Curita es un sistema gestor para hospitales públicos. Cubre el
+circuito completo del turno (programación, reserva, recepción, atención y
+recetas), la farmacia con stock y dispensación, la historia clínica, los
 estudios del paciente, la administración de usuarios y hospitales, la auditoría
 y un Hub de IA opcional.
 
